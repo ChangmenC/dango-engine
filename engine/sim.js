@@ -1,32 +1,34 @@
 // The game simulation. Runs identically in Node (headless) and in the browser. Fixed 60 Hz, deterministic.
 import { readGlb, bounds, compose, yawQuat } from './glb.js';
 import { normalize } from './schema.js';
+import { createWalkers } from './walk.js';
 export const DT = 1 / 60;
 const TOUCH = new Set(['coin', 'goal', 'hazard', 'checkpoint', 'spring', 'trigger']);
 const V = (a) => ({ x: a[0], y: a[1], z: a[2] });
 const A = (v) => [v.x, v.y, v.z];
 const wave = (t) => { const p = t - Math.floor(t), u = p < 0.5 ? p * 2 : 2 - p * 2; return u * u * (3 - 2 * u); }; // 0..1..0, eased, no Math.sin
 
-/** RAPIER: an initialised rapier3d module. scene: from normalize(). files: { "assets/x.glb": Uint8Array }. logic: optional module. */
-export function createSim(RAPIER, scene, files = {}, logic = null) {
+/** RAPIER: an initialised rapier3d module. scene: from normalize(). files: { "assets/x.glb": Uint8Array }. logic: optional module. save: what earlier runs and levels kept. */
+export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
   const world = new RAPIER.World({ x: 0, y: scene.gravity, z: 0 });
   world.timestep = DT;
   const things = new Map(), byCollider = new Map(), events = [], modelStats = {};
   const P = scene.player, half = P.height / 2 - P.radius;
-  const state = { frame: 0, status: 'playing', coins: 0, deaths: 0, spawn: [...P.at], facing: [1, 0], hud: '', vars: {} };
+  const state = { frame: 0, status: 'playing', coins: 0, deaths: 0, spawn: [...P.at], facing: [1, 0], hud: '', bars: {}, aim: null, vars: {} };
   let vel = [0, 0, 0], grounded = false, sinceGround = 9, sinceJump = 9, held = false, acted = false, was = {}, groundId = null, spawned = 0;
 
+  let api = null; const walkers = createWalkers({ world, RAPIER, things, scene, mover: (handle) => (handle === null ? [0, 0, 0] : things.get(byCollider.get(handle))?.step ?? [0, 0, 0]), sim: () => api });
   const emit = (type, id, extra) => events.push({ frame: state.frame, type, ...(id ? { id } : {}), ...extra });
-  const register = (t, body, collider) => { things.set(t.id, { ...t, body, collider, alive: true, inside: false }); byCollider.set(collider.handle, t.id); };
+  const register = (t, body, collider) => { things.set(t.id, { ...t, body, collider, alive: true, inside: false }); byCollider.set(collider.handle, t.id); if (t.kind === 'walker') walkers.init(things.get(t.id)); else if (!t.mass && !t.move) walkers.changed(); };
 
   function add(t, descs) {
     const touch = TOUCH.has(t.kind);
-    const type = t.move ? RAPIER.RigidBodyDesc.kinematicVelocityBased() : t.mass > 0 ? RAPIER.RigidBodyDesc.dynamic() : RAPIER.RigidBodyDesc.fixed();
+    const type = t.kind === 'walker' ? RAPIER.RigidBodyDesc.kinematicPositionBased() : t.move ? RAPIER.RigidBodyDesc.kinematicVelocityBased() : t.mass > 0 ? RAPIER.RigidBodyDesc.dynamic() : RAPIER.RigidBodyDesc.fixed();
     const q = yawQuat(t.yaw ?? 0);
     const body = world.createRigidBody(type.setTranslation(...t.at).setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] }));
     const desc = descs ?? (t.box ? RAPIER.ColliderDesc.cuboid(t.box[0] / 2, t.box[1] / 2, t.box[2] / 2) : t.sphere ? RAPIER.ColliderDesc.ball(t.sphere) : RAPIER.ColliderDesc.capsule(Math.max(0.01, t.capsule[1] / 2 - t.capsule[0]), t.capsule[0]));
     desc.setFriction(t.friction ?? 0.8).setRestitution(t.bounce ?? 0).setSensor(touch).setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.ALL);
-    if (t.mass > 0) desc.setMass(t.mass);
+    if (t.mass > 0) desc.setMass(t.mass); if (t.kind === 'walker') desc.setCollisionGroups(0x0002ffff); // a group of its own: walkers and the player pass through each other instead of getting stuck
     register(t, body, world.createCollider(desc, body));
   }
 
@@ -60,12 +62,32 @@ export function createSim(RAPIER, scene, files = {}, logic = null) {
   const moveOffset = (t, frame) => { const k = wave((frame * DT) / t.move.seconds + (t.move.phase ?? 0)); return t.move.to.map((d) => d * k); };
   const teleport = (at) => { body.setTranslation({ x: at[0], y: at[1] + P.height / 2, z: at[2] }, true); body.setNextKinematicTranslation({ x: at[0], y: at[1] + P.height / 2, z: at[2] }); vel = [0, 0, 0]; groundId = null; };
   const die = (cause) => { state.deaths++; emit('died', cause, { at: feet().map((n) => +n.toFixed(2)) }); teleport(state.spawn); };
-  const remove = (id) => { const t = things.get(id); if (t?.alive) { t.alive = false; t.collider.setEnabled(false); } };
+  const remove = (id) => { const t = things.get(id); if (t?.alive) { t.alive = false; t.collider.setEnabled(false); if (!t.mass && !t.move && t.kind !== 'walker' && !TOUCH.has(t.kind)) walkers.changed(); } };
 
-  const api = {
-    scene, state, events, things, modelStats, world, RAPIER,
+  api = {
+    scene, state, events, things, modelStats, world, RAPIER, capsule,
+    /** A plain object that outlives restarts, levels and closing the page: best score, unlocked levels... */
+    save,
     player: { get feet() { return feet(); }, get velocity() { return [...vel]; }, get grounded() { return grounded; }, get ground() { return groundId; }, set velocity(v) { vel = [...v]; }, teleport, die },
     emit, remove, pressed: false,
+    /** Send a walker to 'player', another id or [x, y, z]; it finds the way. null: stand still. { speed, stop: distance to keep }. Event "arrived" when there. */
+    walk(id, goal, o) { walkers.set(id, goal, o); },
+    /** The corners of the way from one place (id or [x, y, z]) to another; null when there is none. */
+    path(from, to) { const p = walkers.ground.path(...[from, to].map((a) => (Array.isArray(a) ? a : api.position(a)))); return p.whole ? p.points : null; },
+    /** Knock somebody (or a thing with mass) in a direction, metres per second; up is +y. */
+    push(id, v) { if (id === 'player') { vel = vel.map((n, i) => n + v[i]); if (v[1] > 0) grounded = false; return; } const t = things.get(id); if (!t) return; if (t.walk) { t.walk.vel = t.walk.vel.map((n, i) => n + v[i]); if (v[1] > 0) t.walk.grounded = false; } else if (t.mass > 0) { const l = t.body.linvel(); t.body.setLinvel({ x: l.x + v[0], y: l.y + v[1], z: l.z + v[2] }, true); } },
+    /** Ids of what is within `radius` of an id or place, nearest first; of one kind if given: near('player', 3, 'walker') */
+    near(from, radius, kind) { const c = Array.isArray(from) ? from : api.position(from); if (!c) return []; return [...things.values()].filter((t) => t.alive && t.id !== from && (!kind || t.kind === kind)).map((t) => { const p = api.position(t.id); return [Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]), t.id]; }).filter((x) => x[0] <= radius).sort((a, b) => a[0] - b[0]).map((x) => x[1]); },
+    /** Eyes of the player, the direction they look in, and what is there: look(50) -> { id, distance } or null */
+    get eye() { const f = feet(); return [f[0], f[1] + P.height * 0.88, f[2]]; },
+    get aim() { return state.aim ?? [state.facing[0], 0, state.facing[1]]; },
+    look(max = 100) { return api.ray(api.eye, api.aim, max); },
+    /** A line of text: without an id in the middle of the screen, with one in a bubble over that head. */
+    say(text, id) { emit('say', id, { text }); },
+    /** A bar over somebody's head, 0 to 1; null takes it away. Bars of the player: sim.state.bars = { HP: 0.8 } */
+    bar(id, part) { const t = things.get(id); if (t) t.bar = part; },
+    /** Play a clip of an animated model once: act('foe', 'Attack'). The player is 'player'. */
+    act(id, clip) { emit('act', id, { clip }); },
     /** tapped('dash'): true only on the frame a key of scene.keys goes down */
     tapped: () => false,
     /** Adds a thing while playing: spawn({ sphere: 0.3, at: [0, 2, 0], mass: 8, velocity: [20, 2, 0] }) -> id */
@@ -74,23 +96,26 @@ export function createSim(RAPIER, scene, files = {}, logic = null) {
       if (errors.length || things.has(t.id)) throw new Error(`spawn: ${errors[0] ?? `id "${t.id}" is already used`}`);
       add(t); if (velocity) things.get(t.id).body.setLinvel(V(velocity), true); return t.id;
     },
-    despawn(id) { const t = things.get(id); if (t) { byCollider.delete(t.collider.handle); world.removeRigidBody(t.body); things.delete(id); } },
-    ray(from, dir, max = 100) {
+    despawn(id) { const t = things.get(id); if (t) { walkers.changed(); byCollider.delete(t.collider.handle); world.removeRigidBody(t.body); things.delete(id); } },
+    /** First thing hit, walkers included; `walls` true: look through walkers. */
+    ray(from, dir, max = 100, walls = false) {
       const l = Math.hypot(...dir) || 1;
-      const hit = world.castRay(new RAPIER.Ray(V(from), V(dir.map((d) => d / l))), max, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, capsule);
+      const hit = world.castRay(new RAPIER.Ray(V(from), V(dir.map((d) => d / l))), max, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, walls ? 0xfffffffd : undefined, capsule);
       return hit ? { id: byCollider.get(hit.collider.handle), distance: hit.timeOfImpact } : null;
     },
     /** ids("wall") -> every living "wall.0", "wall.1"... made by repeat */
     ids(prefix) { return [...things.values()].filter((t) => t.alive && t.id.startsWith(`${prefix}.`)).map((t) => t.id); },
-    position(id) { return id === 'player' ? feet() : (things.has(id) ? A(things.get(id).body.translation()) : null); },
+    position(id) { const t = things.get(id); return id === 'player' ? feet() : !t ? null : t.walk ? walkers.feet(t) : A(t.body.translation()); },
     /** input: { x: -1..1 (right +), z: -1..1 (back +), jump: boolean, action: boolean } */
     step(input = {}) {
       if (state.status !== 'playing') return;
       state.frame++; const names = Object.keys(scene.keys), old = was; was = {}; for (const k of names) was[k] = !!input[k]; api.tapped = (k) => !!was[k] && !old[k]; if (logic?.before) input = logic.before(api, input) ?? input;
+      if (input.look) { const to = Array.isArray(input.look) ? input.look : input.look === 'ahead' ? null : (() => { const t = things.get(input.look); return t ? A(t.body.translation()) : null; })(); if (to) input = { ...input, aim: to.map((v, i) => v - api.eye[i]) }; const [ax, , az] = input.aim ?? api.aim, l = Math.hypot(ax, az) || 1, fx = ax / l, fz = az / l, x = input.x ?? 0, f = -(input.z ?? 0); input = { ...input, x: fx * f - fz * x, z: fz * f + fx * x }; }
+      if (input.aim) { const l = Math.hypot(...input.aim) || 1; state.aim = input.aim.map((n) => n / l); }
       let ride = [0, 0, 0];
       for (const t of things.values()) if (t.move) {
         const o = moveOffset(t, state.frame), now = A(t.body.translation()), step = t.at.map((v, i) => v + o[i] - now[i]);
-        if (t.id === groundId) ride = step;
+        t.step = step; if (t.id === groundId) ride = step;
         t.body.setLinvel(V(step.map((n) => n / DT)), true);
       }
       world.step(); // platforms and crates move first, then the player reacts to where they are now
@@ -109,14 +134,14 @@ export function createSim(RAPIER, scene, files = {}, logic = null) {
       // On the ground, no downward push: snap-to-ground holds the player, and pushing causes one-frame hitches.
       // Rapier's controller swallows walking steps on kinematic bodies, so platforms count as fixed ground while it looks.
       for (const t of things.values()) if (t.move) t.body.setBodyType(RAPIER.RigidBodyType.Fixed, false);
-      ctl.computeColliderMovement(capsule, { x: vel[0] * DT, y: grounded && vel[1] <= 0 ? 0 : vel[1] * DT, z: vel[2] * DT }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS);
-      for (const t of things.values()) if (t.move) t.body.setBodyType(RAPIER.RigidBodyType.KinematicVelocityBased, false);
+      ctl.computeColliderMovement(capsule, { x: vel[0] * DT, y: grounded && vel[1] <= 0 ? 0 : vel[1] * DT, z: vel[2] * DT }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, 0xfffffffd);
+      walkers.step(state.frame); for (const t of things.values()) if (t.move) t.body.setBodyType(RAPIER.RigidBodyType.KinematicVelocityBased, false);
       const d = ctl.computedMovement(), p = body.translation(), stood = grounded;
       grounded = ctl.computedGrounded() && vel[1] <= 0;
       if (vel[1] > 0 && d.y < 1e-3) vel[1] = 0; // bumped the head
       body.setNextKinematicTranslation({ x: p.x + d.x, y: p.y + d.y, z: p.z + d.z });
       const f = feet(); groundId = null;
-      if (grounded) { const under = api.ray([f[0], f[1] + 0.3, f[2]], [0, -1, 0], 0.7); groundId = under?.id ?? null; if (!stood) emit('landed', groundId); }
+      if (grounded) { const under = api.ray([f[0], f[1] + 0.3, f[2]], [0, -1, 0], 0.7, true); groundId = under?.id ?? null; if (!stood) emit('landed', groundId); }
       for (const t of things.values()) {
         if (!TOUCH.has(t.kind) || !t.alive) continue;
         const touching = world.intersectionPair(capsule, t.collider);
@@ -139,27 +164,29 @@ export function createSim(RAPIER, scene, files = {}, logic = null) {
       let h = 2166136261; const f32 = new Float32Array(1), u8 = new Uint8Array(f32.buffer);
       const put = (n) => { f32[0] = n; for (const b of u8) h = Math.imul(h ^ b, 16777619); };
       put(state.frame); put(state.coins); put(state.deaths); feet().forEach(put); vel.forEach(put);
-      for (const t of things.values()) if (t.mass > 0 || t.move) { const p = t.body.translation(); put(p.x); put(p.y); put(p.z); }
+      for (const t of things.values()) if (t.mass > 0 || t.move || t.walk) { const p = t.body.translation(); put(p.x); put(p.y); put(p.z); }
       logic?.hash?.(api, put); return (h >>> 0).toString(16).padStart(8, '0');
     },
   };
   const totalCoins = [...things.values()].filter((t) => t.kind === 'coin').length; state.totalCoins = totalCoins;
   const win = (id) => { if (state.status === 'playing') { state.status = 'won'; emit('won', id, { seconds: +(state.frame * DT).toFixed(2) }); } };
   api.win = win; api.lose = (why) => { if (state.status === 'playing') { state.status = 'lost'; emit('lost', why, { seconds: +(state.frame * DT).toFixed(2) }); } };
+  if (scene.camera.first) { const to = scene.camera.look, d = to ? to.map((v, i) => v - api.eye[i]) : [0, 0, -1], l = Math.hypot(...d) || 1; state.aim = d.map((n) => n / l); }
   world.step(); // builds the query structures so frame 1 can already collide
   logic?.start?.(api);
   return api;
 }
 
-/** "right 60; right+jump 20; wait 30" -> [{ x, z, jump }, ...] one entry per frame. */
+/** "right 60; right+jump 20; wait 30" -> [{ x, z, jump }, ...] one entry per frame. After "look <id>" or "look x,y,z" forward means towards it. */
 export function parseInputs(text, keys = {}) {
-  const frames = [], KEYS = { right: ['x', 1], left: ['x', -1], back: ['z', 1], forward: ['z', -1], jump: ['jump', true], action: ['action', true], wait: null }; for (const k in keys) KEYS[k.toLowerCase()] = [k, true];
+  const frames = [], KEYS = { right: ['x', 1], left: ['x', -1], back: ['z', 1], forward: ['z', -1], jump: ['jump', true], action: ['action', true], wait: null }; for (const k in keys) KEYS[k.toLowerCase()] = [k, true]; let look = null;
   for (const raw of text.split(/[;\n]/).map((s) => s.trim()).filter(Boolean)) {
+    const l = /^look\s+(\S+)$/i.exec(raw); if (l) { const p = l[1].split(',').map(Number); look = p.length === 3 && p.every(Number.isFinite) ? p : l[1]; frames.push({ look }); continue; }
     const m = /^([a-z+]+)(?:\s+(\d+))?$/i.exec(raw);
-    if (!m) throw new Error(`input "${raw}": write "<keys> <frames>", e.g. "right+jump 20".`);
+    if (!m) throw new Error(`input "${raw}": write "<keys> <frames>", e.g. "right+jump 20", or "look <id>".`);
     const one = {};
     for (const k of m[1].toLowerCase().split('+')) { if (!(k in KEYS)) throw new Error(`input "${raw}": unknown key "${k}". Keys: ${Object.keys(KEYS).join(', ')}.`); if (KEYS[k]) one[KEYS[k][0]] = KEYS[k][1]; }
-    for (let i = 0; i < Number(m[2] ?? 1); i++) frames.push(one);
+    for (let i = 0; i < Number(m[2] ?? 1); i++) frames.push(look ? { ...one, look: 'ahead' } : one);
   }
   return frames;
 }

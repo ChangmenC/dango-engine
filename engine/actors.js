@@ -1,0 +1,55 @@
+// Draws everybody who walks: the built-in figure (any number for the price of one) and animated .glb characters. Loaded only when a game has them.
+import * as THREE from 'three/webgpu';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { seeThrough } from './look.js';
+import * as art from './art.js';
+
+const WORDS = { idle: /idle|stand|breath|rest|待机|站/i, walk: /walk|走/i, run: /run|jog|sprint|跑/i, jump: /jump|fall|air|跳/i };
+const cache = new Map();
+const load = (file, bytes) => { if (!cache.has(file)) cache.set(file, new GLTFLoader().parseAsync(bytes.slice().buffer, './').then(({ scene, animations }) => { scene.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; for (const m of [o.material].flat()) seeThrough(m, true); } }); scene.updateMatrixWorld(true); return { scene, clips: animations, box: new THREE.Box3().setFromObject(scene, true) }; })); return cache.get(file); };
+
+/** One animated character with the same functions as art.hero(). It is scaled to `height`, stands on its feet and picks its clips by name. */
+export async function character(stage, { file, bytes, height, turn = 0 }) {
+  const { scene, clips, box } = await load(file, bytes), root = new THREE.Group(), body = clone(scene), k = 1.5 / Math.max(0.01, box.max.y - box.min.y), mid = box.getCenter(new THREE.Vector3());
+  const holder = new THREE.Group(); holder.add(body); holder.scale.setScalar(k); holder.rotation.y = turn * Math.PI / 180; body.position.x -= mid.x; body.position.y -= box.min.y; body.position.z -= mid.z; root.add(holder); stage.add(root); root.scale.setScalar(height / 1.5);
+  const mixer = new THREE.AnimationMixer(body), play = {}, all = clips.map((c) => [c.name, mixer.clipAction(c)]);
+  for (const [k, word] of Object.entries(WORDS)) play[k] = all.find(([n]) => word.test(n))?.[1]; play.walk ??= play.run; play.run ??= play.walk; if (all.length && !play.idle && !play.walk) play.idle = all[0][1];
+  for (const a of new Set(Object.values(play))) if (a) { a.play(); a.setEffectiveWeight(0); } let once = null, yaw = null, phase = 0;
+  return {
+    root, kick() {},
+    act(clip) { const a = all.find(([n]) => n.toLowerCase() === clip.toLowerCase())?.[1] ?? all.find(([n]) => n.toLowerCase().includes(clip.toLowerCase()))?.[1]; if (!a) return false; once?.stop(); once = a.reset().setLoop(THREE.LoopOnce); once.clampWhenFinished = true; once.play(); return true; },
+    update(dt, t, { speed, face, grounded }) {
+      yaw ??= face; const d = ((face - yaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; yaw += d * Math.min(1, dt * 14); root.rotation.y = yaw;
+      if (once && once.time >= once.getClip().duration) { const a = once; once = null; if (!Object.values(play).includes(a)) a.fadeOut(0.15); }
+      const s = speed / (height / 1.5), now = once ?? (!grounded && play.jump ? play.jump : s < 0.25 ? play.idle : s < 3.2 ? play.walk : play.run), f = 1 - Math.exp(-dt * 14);
+      for (const [, a] of all) if (a.isRunning() || a === once) { const w = a.getEffectiveWeight(); a.setEffectiveWeight(w + ((a === now ? 1 : 0) - w) * (dt ? f : 1)); if (a === now && a !== once) a.timeScale = a === play.idle || a === play.jump ? 1 : Math.max(0.5, s / (a === play.run && play.run !== play.walk ? 5 : 1.6)); }
+      mixer.update(dt); if (!play.walk && grounded) { phase += dt * speed * 3; holder.position.y = Math.abs(Math.sin(phase)) * 0.06 * Math.min(1, s / 3); holder.rotation.z = Math.sin(phase) * 0.05 * Math.min(1, s / 3); } // no clip for walking: a little hop instead of sliding
+    },
+  };
+}
+
+/** All walkers. pose(t, k): where a thing is between two steps. */
+export async function createActors({ stage, files, pose, at, puffs }) {
+  let rig, parts, white, fine = 0; const model = (f) => { if (f === fine) return; fine = f; rig = art.hero(new THREE.Group(), '#ffffff', f); parts = []; rig.root.traverse((o) => { if (o.isMesh) parts.push(o); }); white = parts.find((p) => p.userData.suit).material; }; model(1); const blank = rig.swap({ ph: 0, sq: 0, sv: 0, yaw: 0, lean: 0 });
+  let crew = [], drawn = null, run = null, meshes = [], figures = new Map(), waiting = 0; const color = new THREE.Color(), none = new THREE.Matrix4().makeScale(0, 0, 0);
+  const rebuild = (list) => {
+    drawn = list.map((t) => t.id).join(); const old = new Map(crew.map((c) => [c.t.id, c.motion])); crew = list.filter((t) => !t.file).map((t, i) => ({ t, motion: old.get(t.id) ?? { ...blank, yaw: Math.atan2(t.walk.face[0], t.walk.face[1]), ph: i * 1.7 } }));
+    for (const m of meshes) { stage.remove(m); m.dispose(); } model(crew.length > 24 ? 0.5 : 1); meshes = !crew.length ? [] : parts.map((p) => { const m = new THREE.InstancedMesh(p.geometry, p.userData.suit ? white : p.material, crew.length); m.castShadow = p.castShadow; m.receiveShadow = p.receiveShadow; m.frustumCulled = false; if (p.userData.suit) crew.forEach((c, i) => m.setColorAt(i, color.set(c.t.color))); stage.add(m); return m; });
+    for (const [id, f] of figures) if (!list.some((t) => t.id === id)) { stage.remove(f.root); figures.delete(id); }
+    for (const t of list) if (t.file && !figures.has(t.id)) { const slot = { root: new THREE.Group(), update() {}, kick() {}, act() {} }; figures.set(t.id, slot); if (!files[t.file]) throw new Error(`walker "${t.id}": list "${t.file}" in scene.assets so that it is loaded.`); waiting++; character(stage, { file: t.file, bytes: files[t.file], height: t.capsule[1], turn: t.turn }).then((f) => { waiting--; if (figures.get(t.id) === slot) figures.set(t.id, f); else stage.remove(f.root); }); }
+  };
+  return {
+    get ready() { return !waiting; },
+    /** Where the built-in figures are drawn, for tests. */
+    get drawnAt() { const m = new THREE.Matrix4(); return crew.map((c, i) => { meshes[0].getMatrixAt(i, m); return [m.elements[12], m.elements[14]]; }); },
+    tick(sim, dt, clock, k, events) {
+      const list = [...sim.things.values()].filter((t) => t.kind === 'walker'); if (run !== sim || drawn !== list.map((t) => t.id).join()) { run = sim; rebuild(list); } // a restart makes a new simulation with new things
+      for (const e of events) if (e.type === 'act') figures.get(e.id)?.act(e.clip);
+      const state = (t) => { const w = t.walk; pose(t, k); return { speed: Math.hypot(w.vel[0], w.vel[2]), face: Math.atan2(w.face[0], w.face[1]), grounded: w.grounded, vy: w.vel[1], won: false }; };
+      crew.forEach((c, i) => { if (!c.t.alive) { for (const m of meshes) m.setMatrixAt(i, none); if (!c.gone) { c.gone = true; const p = at(c.t); puffs.burst(...p, 14, [c.t.color, '#ffffff']); } return; } c.gone = false; const s = state(c.t), p = at(c.t); rig.swap(c.motion); rig.root.position.set(p[0], p[1] - 0.02, p[2]); rig.root.scale.setScalar(c.t.capsule[1] / 1.5); rig.update(Math.min(dt, 0.05), clock + i * 0.7, s); rig.root.updateMatrixWorld(true); parts.forEach((o, j) => meshes[j].setMatrixAt(i, o.matrixWorld)); c.motion = rig.swap(blank); });
+      for (const m of meshes) m.instanceMatrix.needsUpdate = true;
+      for (const t of list) if (t.file) { const f = figures.get(t.id); f.root.visible = t.alive; if (!t.alive) continue; const s = state(t), p = at(t); f.root.position.set(p[0], p[1] - 0.02, p[2]); f.update(Math.min(dt, 0.05), clock, s); }
+    },
+  };
+}

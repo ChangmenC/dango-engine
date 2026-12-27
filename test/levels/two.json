@@ -1,0 +1,4 @@
+{ "name": "Hooks 2", "win": "none", "logic": "shoot.js", "camera": { "first": true, "look": [0, 1, -8] }, "player": { "at": [0, 0, 0] },
+  "things": [
+    { "id": "floor", "box": [30, 1, 30], "at": [0, -0.5, 0], "skin": "tiles" },
+    { "id": "foe", "kind": "walker", "at": [-3, 0, -8], "repeat": { "count": [3, 1, 1], "step": [3, 0, 0] }, "color": "#d64545" } ] }

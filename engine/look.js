@@ -22,7 +22,7 @@ export async function createLook(scene, container) {
   const look = scene.look, preset = SKIES[scene.sky] ?? SKIES.day, plain = !SKIES[scene.sky];
   const renderer = new THREE.WebGPURenderer({ antialias: true, powerPreference: 'high-performance' });
   await renderer.init();
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = preset.exposure * look.exposure;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = preset.exposure * look.exposure;
   container.appendChild(renderer.domElement);
   const stage = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.1, 600), sunDir = new THREE.Vector3(...(look.sun ?? preset.sun)).normalize();
 

@@ -1,9 +1,9 @@
 // Scene format: one JSON file is the whole level. Validation messages always say what to change.
-export const KINDS = ['solid', 'coin', 'goal', 'hazard', 'checkpoint', 'spring', 'trigger', 'decor', 'light', 'neon', 'effect'];
+export const KINDS = ['solid', 'coin', 'goal', 'hazard', 'checkpoint', 'spring', 'trigger', 'decor', 'light', 'neon', 'effect', 'walker'];
 export const SKINS = ['plain', 'grass', 'planks', 'crate', 'stone', 'tiles', 'asphalt', 'brick', 'wood', 'plaster', 'tatami', 'snow', 'glass', 'building'];
 export const DECOR = ['tree', 'pine', 'bush', 'rock', 'flower', 'sign', 'crate', 'island', 'lamp', 'lantern', 'bench', 'plant', 'cabin'];
 export const BACKDROPS = ['islands', 'sea', 'clouds', 'mountains', 'city', 'none'];
-const TOP = ['name', 'gravity', 'killY', 'player', 'camera', 'sky', 'weather', 'style', 'backdrop', 'hint', 'look', 'models', 'things', 'logic', 'view', 'keys', 'sound', 'win'];
+const TOP = ['name', 'gravity', 'killY', 'player', 'camera', 'sky', 'weather', 'style', 'backdrop', 'hint', 'look', 'models', 'things', 'logic', 'view', 'keys', 'sound', 'win', 'next', 'assets'];
 const TAKEN = ['x', 'z', 'jump', 'action', 'right', 'left', 'forward', 'back', 'wait'];
 export const SKIES = ['day', 'sunset', 'overcast', 'dawn', 'dusk', 'night', 'city', 'storm', 'snow'];
 export const WEATHER = ['rain', 'snow', 'fog', 'petals', 'leaves', 'fireflies', 'dust', 'lightning', 'wet', 'cover', 'wind'], STORM = { rain: 1.5, lightning: 1, wind: 0.8 };
@@ -12,8 +12,8 @@ export const EFFECTS = ['fire', 'smoke', 'steam', 'sparks', 'mist', 'portal', 's
 const LOOK = { exposure: 1, ao: true, bloom: 1, resolution: 1, sun: null, ambient: 1 };
 const THING = ['id', 'kind', 'box', 'sphere', 'capsule', 'at', 'yaw', 'color', 'mass', 'move', 'power', 'friction', 'bounce', 'hidden', 'skin', 'dress', 'repeat', 'model', 'scale', 'glow'];
 const LIGHT = ['id', 'kind', 'at', 'color', 'power', 'reach', 'flicker', 'halo', 'repeat'], EXTRA = { light: LIGHT, neon: [...LIGHT, 'text', 'size', 'yaw', 'down', 'board'], effect: [...LIGHT, 'effect', 'size', 'yaw', 'box'] };
-const MODEL = ['id', 'file', 'at', 'yaw', 'scale', 'collider'];
-const PLAYER = { at: [0, 1, 0], speed: 6, jump: 9, radius: 0.35, height: 1.5, coyote: 0.1, buffer: 0.12, model: null };
+const MODEL = ['id', 'file', 'at', 'yaw', 'scale', 'collider', 'play'], WALKER = ['id', 'kind', 'at', 'yaw', 'color', 'repeat', 'model', 'turn', 'height', 'radius', 'speed', 'harm', 'path'];
+const PLAYER = { at: [0, 1, 0], speed: 6, jump: 9, radius: 0.35, height: 1.5, coyote: 0.1, buffer: 0.12, model: null, turn: 0, color: '#ff7d3b' };
 
 const dist = (a, b) => {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
@@ -27,6 +27,7 @@ const near = (word, list) => {
   return best && dist(word, best) <= 3 ? ` Did you mean "${best}"?` : ` Allowed: ${list.join(', ')}.`;
 };
 const vec = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+const glbName = (f) => typeof f !== 'string' || !/\.glb$/i.test(f) ? 'must be a .glb file next to the scene file. Convert other formats first: dango import <file>.' : /(^|[\\/])\.\.([\\/]|$)|^[\\/]|^\w:/.test(f) ? `"${f}" is outside the game folder; copy the file next to scene.json and use its name.` : null;
 
 /** Returns { scene, errors }. `scene` has every default filled in. */
 export function normalize(raw) {
@@ -37,13 +38,15 @@ export function normalize(raw) {
   keys(raw, TOP, 'scene');
   const scene = {
     name: raw.name ?? 'untitled', gravity: raw.gravity ?? -22, killY: raw.killY ?? -12, sky: raw.sky ?? 'day', look: { ...LOOK, ...(raw.look ?? {}) },
-    win: raw.win ?? 'goal', hint: raw.hint ?? '', backdrop: raw.backdrop ?? (raw.models?.length ? 'clouds' : 'islands'), logic: raw.logic ?? null, view: raw.view ?? null, keys: {}, sound: raw.sound ?? false,
+    win: raw.win ?? 'goal', hint: raw.hint ?? '', backdrop: raw.backdrop ?? (raw.models?.length ? 'clouds' : 'islands'), logic: raw.logic ?? null, view: raw.view ?? null, keys: {}, sound: raw.sound ?? false, next: raw.next ?? null, files: [],
     camera: { offset: [0, 4.5, 10], ...(raw.camera ?? {}) }, player: { ...PLAYER, ...(raw.player ?? {}) }, models: [], things: [], lights: [], effects: [], style: raw.style ?? null,
     weather: raw.weather === 'storm' ? { ...STORM } : typeof raw.weather === 'string' ? { [raw.weather]: 1 } : { ...(raw.weather ?? {}) },
   };
   if (!Number.isFinite(scene.gravity)) err('scene.gravity', 'must be one number, e.g. -22 (Y axis only).');
   if (!['goal', 'all-coins', 'goal+all-coins', 'none'].includes(scene.win)) err('scene.win', 'use "goal", "all-coins", "goal+all-coins" or "none".');
-  keys(scene.camera, ['offset', 'orbit', 'fov'], 'scene.camera');
+  keys(scene.camera, ['offset', 'orbit', 'fov', 'first', 'look'], 'scene.camera'); if (scene.camera.look && !vec(scene.camera.look)) err('scene.camera.look', 'must be [x, y, z], the place a first person player looks at first.'); if (scene.camera.first) scene.camera.fov ??= 75;
+  if (scene.next && (typeof scene.next !== 'string' || !/^[^\\/:]+\.json$/.test(scene.next))) err('scene.next', 'must be the name of the next level\'s .json file in the same folder.');
+  const need = (f, where) => { const bad = glbName(f); if (bad) err(where, bad); else if (!scene.files.includes(f)) scene.files.push(f); };
   if (scene.camera.fov !== undefined && !(scene.camera.fov >= 15 && scene.camera.fov <= 110)) err('scene.camera.fov', 'must be degrees from 15 to 110.');
   for (const f of ['logic', 'view']) if (scene[f] && (typeof scene[f] !== 'string' || !/\.m?js$/.test(scene[f]) || /(^|[\\/])\.\.([\\/]|$)|^[\\/]|^\w:/.test(scene[f]))) err(`scene.${f}`, 'must be the name of a .js file next to the scene file.');
   for (const [name, k] of Object.entries(raw.keys ?? {})) { const l = [k].flat(); if (!/^[a-z]\w*$/i.test(name) || TAKEN.includes(name.toLowerCase())) err(`scene.keys.${name}`, `choose another name; not ${TAKEN.join(', ')}.`); else if (!l.length || !l.every((c) => typeof c === 'string' && /^(Key[A-Z]|Digit\d|Mouse[RM]?|Space|Tab|Enter|Shift(Left|Right)|Control(Left|Right)|[A-Z]\w+)$/.test(c))) err(`scene.keys.${name}`, 'must be key codes such as "KeyE", "Digit1", "ShiftLeft", "MouseR", or a list of them.'); else scene.keys[name] = l; }
@@ -59,6 +62,8 @@ export function normalize(raw) {
   keys(scene.player, Object.keys(PLAYER), 'scene.player');
   if (!vec(scene.player.at)) err('scene.player.at', 'must be [x, y, z] of the FEET.');
   for (const k of ['speed', 'jump', 'radius', 'height']) if (!(scene.player[k] > 0)) err(`scene.player.${k}`, 'must be a number above 0.');
+  if (scene.sound && typeof scene.sound === 'object') for (const [k, v] of Object.entries(scene.sound)) if (typeof v === 'string') { if (!/^[^\\/:]+(\/[^\\/:]+)*\.(mp3|ogg|wav|m4a)$/i.test(v) || v.includes('..')) err(`scene.sound.${k}`, 'must be an .mp3, .ogg, .wav or .m4a file in the game folder, or a computed sound { "from": 300, "to": 90, "time": 0.2 }.'); else if (!scene.files.includes(v)) scene.files.push(v); }
+  if (scene.player.model) need(scene.player.model, 'scene.player.model'); for (const f of raw.assets ?? []) need(f, 'scene.assets');
   if (scene.player.height <= scene.player.radius * 2) err('scene.player.height', `must be larger than 2 x radius (${scene.player.radius * 2}).`);
 
   const ids = new Set(['player']);
@@ -70,8 +75,7 @@ export function normalize(raw) {
   for (const [i, m] of (raw.models ?? []).entries()) {
     const where = `models[${i}]${m.id ? ` "${m.id}"` : ''}`;
     keys(m, MODEL, where); claim(m.id, where);
-    if (typeof m.file !== 'string' || !/\.glb$/i.test(m.file)) err(where, '"file" must be a .glb path relative to the scene file. Convert .blend/.fbx/.obj/.stl first: dango import <file>.');
-    else if (/(^|[\\/])\.\.([\\/]|$)|^[\\/]|^\w:/.test(m.file)) err(where, `"${m.file}" is outside the game folder; copy the file next to scene.json and use its name.`);
+    need(m.file, `${where} "file"`);
     if (m.collider && !['auto', 'mesh', 'hull', 'box', 'none'].includes(m.collider)) err(where, 'collider must be auto, mesh, hull, box or none.');
     if (m.at && !vec(m.at)) err(where, '"at" must be [x, y, z].');
     scene.models.push({ at: [0, 0, 0], yaw: 0, scale: 1, collider: 'auto', ...m });
@@ -97,6 +101,12 @@ export function normalize(raw) {
   };
   for (const [where, t] of list) {
     if (EXTRA[t.kind]) { extra(t, where); continue; }
+    if (t.kind === 'walker') { // `at` is where the feet are, as for the player; inside, every thing is kept by its center
+      const x = { yaw: 0, color: '#4f8df5', height: 1.5, radius: 0.35, speed: 3, turn: 0, harm: false, ...t }; keys(t, WALKER, where); claim(t.id, where); if (!vec(t.at)) { err(where, 'needs "at": [x, y, z] of the FEET.'); continue; }
+      for (const k of ['height', 'radius', 'speed']) if (!(x[k] > 0)) err(where, `"${k}" must be a number above 0.`); if (x.height < x.radius * 2) err(where, `"height" must be at least 2 x radius (${x.radius * 2}).`); if (x.model) need(x.model, `${where} "model"`);
+      if (x.path && !(Array.isArray(x.path) && x.path.every(vec))) err(where, '"path" must be a list of places [[x, y, z], ...] to walk to in turn, for ever.');
+      scene.things.push({ ...x, file: x.model ?? null, model: undefined, mass: 0, friction: 0, bounce: 0, hidden: false, capsule: [x.radius, x.height], at: [x.at[0], x.at[1] + x.height / 2, x.at[2]] }); continue;
+    }
     keys(t, THING, where); claim(t.id, where);
     const kind = t.kind ?? 'solid';
     if (!KINDS.includes(kind)) { err(where, `unknown kind "${kind}".${near(String(kind), KINDS)}`); continue; }

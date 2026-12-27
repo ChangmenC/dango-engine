@@ -178,21 +178,24 @@ export function sign(scene, x, y, z) {
 export function crate(scene, s) { const g = new THREE.Group(), a = std('#d99a55'), b = std('#a86c36'); g.add(box(s * .94, s * .94, s * .94, a, .03)); for (const x of [-1, 1]) for (const y of [-1, 1]) for (const r of [0, 1, 2]) { const e = box(s, s * .14, s * .14, b, .02, 2); e.position.set(0, x * s * .43, y * s * .43); const h = new THREE.Group(); h.add(e); if (r === 1) h.rotation.y = Math.PI / 2; if (r === 2) h.rotation.z = Math.PI / 2; g.add(h); } scene.add(g); return g; }
 export function ball(scene, r) { const geo = paint(new THREE.SphereGeometry(r, 36, 24), (c, x, y, z) => c.set(Math.floor((Math.atan2(z, x) + Math.PI + 1e-4) / (Math.PI / 3)) % 2 ? '#ffffff' : '#ff5a5f')); const m = shadow(new THREE.Mesh(geo, std('#fff', { vertexColors: true, roughness: .35 }))); scene.add(m); return m; }
 
-export function hero(scene) { // origin = feet; capsule r .35, 1.5 m tall
-  const root = new THREE.Group(), body = new THREE.Group(), suit = std('#ff7d3b', { roughness: .45 }), pale = std('#fff6ea', { roughness: .5 }), dark = std('#22364f', { roughness: .25, metalness: .2 });
-  const torso = shadow(new THREE.Mesh(new THREE.CapsuleGeometry(.33, .62, 10, 32), suit)); torso.position.y = .82; body.add(torso);
-  const belt = shadow(new THREE.Mesh(new THREE.TorusGeometry(.325, .05, 10, 36).rotateX(Math.PI / 2), pale)); belt.position.y = .62; body.add(belt);
-  const visor = new THREE.Mesh(new THREE.SphereGeometry(.27, 28, 18).scale(1, .78, .62), dark); visor.position.set(0, 1.14, .19); body.add(visor);
-  const rim = shadow(new THREE.Mesh(new THREE.TorusGeometry(.255, .045, 10, 36).scale(1, .8, 1), pale)); rim.position.set(0, 1.14, .23); body.add(rim);
+export function hero(scene, color = '#ff7d3b', fine = 1 /* 0.5: a quarter of the triangles, for crowds */) { // origin = feet; capsule r .35, 1.5 m tall
+  const s = (n) => Math.max(6, Math.round(n * fine));
+  const root = new THREE.Group(), body = new THREE.Group(), suit = std(color, { roughness: .45 }), pale = std('#fff6ea', { roughness: .5 }), dark = std('#22364f', { roughness: .25, metalness: .2 });
+  const torso = shadow(new THREE.Mesh(new THREE.CapsuleGeometry(.33, .62, s(10), s(32)), suit)); torso.position.y = .82; torso.userData.suit = true; body.add(torso);
+  const belt = shadow(new THREE.Mesh(new THREE.TorusGeometry(.325, .05, s(10), s(36)).rotateX(Math.PI / 2), pale)); belt.position.y = .62; body.add(belt);
+  const visor = new THREE.Mesh(new THREE.SphereGeometry(.27, s(28), s(18)).scale(1, .78, .62), dark); visor.position.set(0, 1.14, .19); body.add(visor);
+  const rim = shadow(new THREE.Mesh(new THREE.TorusGeometry(.255, .045, s(10), s(36)).scale(1, .8, 1), pale)); rim.position.set(0, 1.14, .23); body.add(rim);
   const eye = new THREE.MeshBasicMaterial({ color: new THREE.Color('#8ff4ff').multiplyScalar(1.5) }), eyes = [];
-  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.042, 14, 10).scale(1, 1.5, .5), eye); e.position.set(s * .09, 1.15, .355); body.add(e); eyes.push(e); }
+  for (const m of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.042, s(14), s(10)).scale(1, 1.5, .5), eye); e.position.set(m * .09, 1.15, .355); body.add(e); eyes.push(e); }
   const pack = box(.42, .46, .2, std('#2fa7a0', { roughness: .5 }), .08); pack.position.set(0, .86, -.36); body.add(pack);
-  const ant = shadow(new THREE.Mesh(new THREE.CylinderGeometry(.015, .015, .2, 8), dark)); ant.position.y = 1.52; const tip = new THREE.Mesh(new THREE.SphereGeometry(.05, 14, 10), eye); tip.position.y = 1.63; body.add(ant, tip);
+  const ant = shadow(new THREE.Mesh(new THREE.CylinderGeometry(.015, .015, .2, 8), dark)); ant.position.y = 1.52; const tip = new THREE.Mesh(new THREE.SphereGeometry(.05, s(14), s(10)), eye); tip.position.y = 1.63; body.add(ant, tip);
   const feet = [], hands = [];
-  for (const s of [-1, 1]) { const f = shadow(new THREE.Mesh(new THREE.SphereGeometry(.15, 20, 14).scale(.85, .66, 1.25), dark)); root.add(f); feet.push(f); const h = shadow(new THREE.Mesh(new THREE.SphereGeometry(.1, 18, 12), pale)); body.add(h); hands.push(h); }
+  for (const m of [-1, 1]) { const f = shadow(new THREE.Mesh(new THREE.SphereGeometry(.15, s(20), s(14)).scale(.85, .66, 1.25), dark)); root.add(f); feet.push(f); const h = shadow(new THREE.Mesh(new THREE.SphereGeometry(.1, s(18), s(12)), pale)); body.add(h); hands.push(h); }
   root.add(body); scene.add(root); let ph = 0, sq = 0, sv = 0, yaw = Math.PI / 2, lean = 0;
   return {
-    root, kick(v) { sv += v; },
+    root, kick(v) { sv += v; }, act() {},
+    /** Take over another figure's motion and hand back the present one: one rig can draw a crowd. */
+    swap(m) { const now = { ph, sq, sv, yaw, lean }; ({ ph, sq, sv, yaw, lean } = m); return now; },
     update(dt, t, { speed, face, grounded, vy, won }) {
       let d = ((face - yaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; yaw += d * Math.min(1, dt * 14); root.rotation.y = won ? yaw + 0 : yaw;
       sv += (-sq * 260 - sv * 17) * dt; sq = Math.max(-.3, Math.min(.3, sq + sv * dt)); const st = 1 + sq + (grounded ? Math.sin(t * 2.4) * .008 : Math.min(.1, Math.abs(vy) * .008)); body.scale.set(1 / Math.sqrt(st), st, 1 / Math.sqrt(st));

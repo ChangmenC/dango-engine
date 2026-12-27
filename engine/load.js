@@ -1,5 +1,5 @@
 // Node side: read a scene file with its models and logic, ready for createSim().
-import { readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises'; import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import RAPIER from '@dimforge/rapier3d-deterministic-compat';
@@ -13,7 +13,8 @@ export async function loadScene(file) {
   const { scene, errors } = normalize(raw);
   if (errors.length) throw new SceneError(errors.join('\n'));
   const dir = dirname(resolve(file)), files = {};
-  for (const m of scene.models) try { files[m.file] = new Uint8Array(await readFile(resolve(dir, m.file))); } catch { throw new SceneError(`model "${m.id}": file not found: ${resolve(dir, m.file)}`); }
+  for (const f of scene.files) try { files[f] = new Uint8Array(await readFile(resolve(dir, f))); } catch { throw new SceneError(`model file not found: ${resolve(dir, f)}`); }
+  if (scene.next && !existsSync(resolve(dir, scene.next))) throw new SceneError(`scene.next: file not found: ${resolve(dir, scene.next)}`);
   return { scene, files, dir };
 }
 export async function start(file) {

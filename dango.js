@@ -23,6 +23,7 @@ dango <command> <scene.json>
   perf     scene [--why]             draw calls, triangles, ms per frame; --why: what each feature costs and how to cut it
   serve    scene [--port 5180] [--release]   play it in a browser; F2 = debug mode, --release = without it
   mood                               how to add weather, lights, neon, effects, art styles
+  more                               how to add enemies, animated characters, first person, keys, sound, levels, saves, own drawing
   pack     scene game.html           the finished game as one file: double click to play, phones too
   import   model.blend|fbx|obj|stl|ply|usd|gltf out.glb   convert with Blender (BLENDER_EXE overrides the path)
 
@@ -35,7 +36,7 @@ function serve(scene, port, dbg = null) {
   const roots = { engine: join(HOME, 'engine'), nm: NM, game: dirname(resolve(scene)), ...(dbg ? { debug: join(HOME, 'debug') } : {}) };
   const server = createServer(async (req, res) => {
     const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    if (path === '/') { res.writeHead(302, { location: `/engine/view.html?scene=${encodeURIComponent(basename(scene))}` }); return res.end(); }
+    if (path === '/') { res.writeHead(302, { location: `/engine/view.html?scene=${encodeURIComponent(basename(scene))}&game=${encodeURIComponent(basename(dirname(resolve(scene))))}` }); return res.end(); }
     if (dbg && req.method === 'POST' && path.startsWith('/debug/')) return dbg.handle(req, res, path.slice(7));
     const [, root, ...tail] = path.split('/'), base = roots[root], full = base && clean(join(base, tail.join('/')));
     if (!full || !full.startsWith(base + sep)) { res.writeHead(404); return res.end(); }
@@ -67,7 +68,7 @@ async function withPage(scene, fn) {
   } finally { await Promise.race([own.kill(), new Promise((r) => setTimeout(r, 5000))]); server.close(); server.closeAllConnections(); }
 }
 const run = (sim, text) => { for (const i of parseInputs(text, sim.scene.keys)) sim.step(i); };
-const line = (e) => `${e.frame} ${e.type}${e.id ? ` ${e.id}` : ''}${e.at ? ` at [${e.at.join(', ')}]` : ''}${e.coins ? ` ${e.coins}` : ''}${e.seconds ? ` ${e.seconds}s` : ''}`;
+const line = (e) => `${e.frame} ${e.type}${e.id ? ` ${e.id}` : ''}${e.at ? ` at [${e.at.join(', ')}]` : ''}${e.coins ? ` ${e.coins}` : ''}${e.seconds ? ` ${e.seconds}s` : ''}${e.text ? ` "${e.text}"` : ''}${e.clip ? ` ${e.clip}` : ''}`;
 const commands = {
   async check() { const notes = check(await start(file)); console.log(notes.join('\n') || 'OK: no problems found'); if (notes.some((n) => n.startsWith('ERROR'))) process.exitCode = 1; },
   async describe() { console.log(describe(await start(file))); },
@@ -87,8 +88,8 @@ const commands = {
     const r = await withPage(file, (p) => p.evaluate(async () => { await window.__dango.bench(40); const t = await window.__dango.bench(240); return { ...t, ...window.__dango.info() }; })); console.log(`${r.backend}, draw calls ${r.calls}, triangles ${r.triangles}, ${r.total.toFixed(2)} ms per frame at 1280x720 (script ${r.cpu.toFixed(2)}, waiting for the GPU ${(r.total - r.cpu).toFixed(2)})`); },
   async serve() { await start(file); const s = await serve(file, Number(opt('port')[0] ?? 5180), rest.includes('--release') ? null : (await debugMode())?.debugServer(resolve(file))); console.log(`http://127.0.0.1:${s.address().port}/${existsSync(DEBUG) && !rest.includes('--release') ? '   (F2 in the game: debug mode)' : ''}`); },
   async pack() {
-    const { scene } = await start(file), out = resolve(pos[0] ?? file.replace(/\.json$/, '.html')); if (!/\.html$/i.test(out)) throw new Error('the output must end in .html'); const { pack } = await import('./tools/pack.js'), r = pack(HOME, NM, file, scene, JSON.parse(await readFile(file, 'utf8')), out);
-    console.log(`${out}  ${(r.bytes / 1e6).toFixed(1)} MB, ${r.modules} modules, no debug code`);
+    const { scene } = await start(file), out = resolve(pos[0] ?? file.replace(/\.json$/, '.html')); if (!/\.html$/i.test(out)) throw new Error('the output must end in .html'); const { pack } = await import('./tools/pack.js'), levels = []; for (let f = file, s = scene; f && !levels.some((l) => resolve(l.file) === resolve(f)); f = s.next && join(dirname(file), s.next)) { if (levels.length) s = (await start(f)).scene; levels.push({ file: f, scene: s, raw: JSON.parse(await readFile(f, 'utf8')) }); } const r = pack(HOME, NM, levels, out);
+    console.log(`${out}  ${(r.bytes / 1e6).toFixed(1)} MB, ${r.modules} modules, ${levels.length > 1 ? `${levels.length} levels, ` : ''}no debug code`);
   },
   async knobs() { const d = await debugMode(); if (!d) throw new Error('the debug mode is not installed'); console.log(d.knobs(file, pos)); },
   async notes() { const d = await debugMode(); if (!d) throw new Error('the debug mode is not installed'); console.log(d.notes(file)); },
@@ -102,5 +103,6 @@ const commands = {
   },
 };
 if (cmd === 'mood') console.log(await readFile(join(HOME, 'MOOD.md'), 'utf8'));
+else if (cmd === 'more') console.log(await readFile(join(HOME, 'MORE.md'), 'utf8'));
 else if (!commands[cmd] || !file) { console.log(HELP); process.exitCode = cmd ? 1 : 0; }
-else try { await commands[cmd](); if (cmd !== 'serve') setTimeout(() => process.exit(), 50); } catch (e) { console.error(`ERROR ${e.message}`); process.exitCode = 1; }
+else try { await commands[cmd](); if (/^(shot|perf)$/.test(cmd)) setTimeout(() => process.exit(), 50); /* the browser connection would keep Node alive */ } catch (e) { console.error(`ERROR ${e.message}`); process.exitCode = 1; }

@@ -1,0 +1,8 @@
+{ "name": "Hooks", "win": "goal", "logic": "rules.js", "next": "two.json", "keys": { "dash": ["ShiftLeft"], "call": "KeyC" }, "sound": { "arrived": "bell.wav" },
+  "player": { "at": [0, 0, 0], "model": "robot.glb" }, "camera": { "offset": [0, 5, 8], "orbit": true, "fov": 50 },
+  "things": [
+    { "id": "floor", "box": [30, 1, 16], "at": [6, -0.5, 0], "skin": "stone" },
+    { "id": "wall", "box": [0.6, 3, 9], "at": [5, 1.5, -2], "skin": "brick" },
+    { "id": "foe", "kind": "walker", "at": [9, 0, -4], "model": "robot.glb", "height": 2.2, "speed": 4 },
+    { "id": "folk", "kind": "walker", "at": [-3, 0, 4], "path": [[-3, 0, 4], [3, 0, 6]], "color": "#4ade80" },
+    { "id": "end", "kind": "goal", "at": [18, 1, 4] } ] }

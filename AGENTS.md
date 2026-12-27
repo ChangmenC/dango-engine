@@ -6,7 +6,7 @@ A game is one `scene.json` (plus optional `logic.js`). Built in, do not write th
 Run from this folder: `node dango.js <command> <scene.json>`
 1. `check` finds mistakes and says how to fix them. 2. `play scene "right 60; right+jump 20; wait 30"` runs the level without a browser, prints events, stops when won. 3. `shot scene out.png "right 60 | right+jump 40 | right 90" [--labels]` puts up to 9 moments of one run on a single sheet (cheaper than separate pictures) and reports brightness; `--full` for one large picture. Before you finish, look once at `--full`: small pictures hide flaws, and quality is never traded for tokens; `--labels` writes ids on things.
 Keys: right left forward back jump action wait, joined with `+`, then a number of frames (60 = 1 s).
-`play` options: `--trace 30` (state every 30 frames), `--ask "near player 5"` (12 nearest), `"under player"`, `"where crate1"`, `"ray 0,5,0 0,-1,0"`, `"vars"` (logic state). Also `describe` (sizes, tops, jump range) and `perf`.
+`play` options: `--trace 30` (state every 30 frames), `--ask "near player 5"` (12 nearest), `"under player"`, `"where crate1"`, `"ray 0,5,0 0,-1,0"`, `"vars"` (logic state). Also `describe` (sizes, tops, jump range) and `perf` (`--why`: what each feature costs and how to cut it).
 
 ## scene.json
 ```json
@@ -32,6 +32,8 @@ Keys: right left forward back jump action wait, joined with `+`, then a number o
 - `win`: goal, all-coins, goal+all-coins, none. `backdrop`: islands (sea, clouds, far islands), sea, clouds, mountains, city, none; default islands, or clouds when a model is loaded. `sky`: day, dawn, sunset, dusk, night, city (night above neon), overcast, storm, snow or "#hex".
 - The player returns to the start or checkpoint when the FEET go below `killY` (default -12; the sea lies just above it).
 - Defaults: speed 6, jump 9 (1.8 m high, 4.9 m far), gravity -22, `camera` { offset [0, 4.5, 10] }, `look` { exposure 1, bloom 1, ao true, sun [-9, 15, 9], ambient 1 (light without direction; lower it indoors) }. They already look good; change them only for a reason. What stands between the camera and the player turns into a dotted see-through hole: that is intended.
+
+Enemies and people that find their way (kind "walker"), animated .glb characters, first person, turning camera, own keys, health bars, speech bubbles, knock back, sound and music, more levels, saved progress, own Three.js drawing: `dango more` prints how. Read it before writing any of these yourself.
 
 Weather, wet ground, lamps, neon signs, fire/smoke/portal/sunbeams, art styles (toon, ink, pixel...): `dango mood` prints how. Read it when the game wants any of these; do not build them yourself.
 

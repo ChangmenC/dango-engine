@@ -5,21 +5,21 @@ import { gzipSync } from 'node:zlib';
 const IMPORT = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s*)(["'])([^"'\n]+)\2/g;
 const js = (o) => JSON.stringify(o).replace(/</g, '\\u003c');
 
-/** home: engine folder, nm: node_modules. scene: normalized scene, raw: its JSON. Returns { bytes, modules }. */
-export function pack(home, nm, file, scene, raw, out) {
-  const dir = dirname(resolve(file)), html = readFileSync(join(home, 'engine/view.html'), 'utf8'), bare = JSON.parse(/<script type="importmap">(.*?)<\/script>/s.exec(html)[1]).imports;
-  const real = (url) => join(url.startsWith('/nm/') ? nm : home, url.startsWith('/nm/') ? url.slice(4) : url.slice(1)), lively = Object.values(scene.weather).some((v) => v > 0);
-  const unused = { './style.js': !scene.style, './weather.js': !lively, './effects.js': !scene.effects.length && !scene.lights.length, './sound.js': !scene.sound }, ids = new Map(), mods = [];
+/** home: engine folder, nm: node_modules. levels: [{ file, scene (normalized), raw (its JSON) }], the first one starts. Returns { bytes, modules }. */
+export function pack(home, nm, levels, out) {
+  const { file, scene } = levels[0], dir = dirname(resolve(file)), every = (f) => levels.every((l) => f(l.scene)), html = readFileSync(join(home, 'engine/view.html'), 'utf8'), bare = JSON.parse(/<script type="importmap">(.*?)<\/script>/s.exec(html)[1]).imports;
+  const real = (url) => join(url.startsWith('/nm/') ? nm : home, url.startsWith('/nm/') ? url.slice(4) : url.slice(1));
+  const unused = { './style.js': every((s) => !s.style), './weather.js': every((s) => !Object.values(s.weather).some((v) => v > 0)), './effects.js': every((s) => !s.effects.length && !s.lights.length), './sound.js': every((s) => !s.sound), './actors.js': every((s) => !s.logic && !s.player.model && !s.things.some((t) => t.kind === 'walker')) }, ids = new Map(), mods = [];
   const find = (name, from) => { if (name.startsWith('.')) return join(dirname(from), name); if (bare[name]) return real(bare[name]); const p = Object.keys(bare).find((k) => k.endsWith('/') && name.startsWith(k)); return p ? join(real(bare[p]), name.slice(p.length)) : null; };
   const add = (path) => {
     if (ids.has(path)) return ids.get(path); const id = `m/${ids.size}`; ids.set(path, id); const slot = { id }; mods.push(slot);
     slot.code = readFileSync(path, 'utf8').replace(/^\/\/# sourceMappingURL=.*$/gm, '').replace(IMPORT, (all, head, q, name) => { if (path.startsWith(join(home, 'engine')) && unused[name]) return all; const f = find(name, path); return f && existsSync(f) ? `${head}${q}${add(f)}${q}` : all; }); return id;
   };
-  const start = add(join(home, 'engine/view.js')), logic = scene.logic ? add(resolve(dir, scene.logic)) : null, view = scene.view ? add(resolve(dir, scene.view)) : null, files = Object.fromEntries(scene.models.map((m) => [m.file, readFileSync(resolve(dir, m.file)).toString('base64')]));
+  const start = add(join(home, 'engine/view.js')), packed = Object.fromEntries(levels.map(({ file, scene, raw }) => [basename(file), { scene: raw, logic: scene.logic ? add(resolve(dir, scene.logic)) : null, view: scene.view ? add(resolve(dir, scene.view)) : null }])), files = Object.fromEntries([...new Set(levels.flatMap((l) => l.scene.files))].map((f) => [f, readFileSync(resolve(dir, f)).toString('base64')]));
   // One stream for all code: the parts resemble each other, so it gets smaller that way.
   const data = gzipSync(Buffer.from(JSON.stringify(mods.map((m) => [m.id, m.code]))), { level: 9 }).toString('base64');
-  const boot = `const bin=(s)=>Uint8Array.from(atob(s),(c)=>c.charCodeAt(0)),D=document,G=${js({ scene: raw, logic, view, files })};
-window.__pack={scene:G.scene,logic:G.logic,view:G.view,files:Object.fromEntries(Object.entries(G.files).map(([k,v])=>[k,bin(v)]))};
+  const boot = `const bin=(s)=>Uint8Array.from(atob(s),(c)=>c.charCodeAt(0)),D=document,G=${js({ name: scene.name, first: basename(file), levels: packed, files })};
+window.__pack={...G,files:Object.fromEntries(Object.entries(G.files).map(([k,v])=>[k,bin(v)]))};
 const raw=await new Response(new Blob([bin(D.getElementById('code').textContent)]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
 const map=D.createElement('script');map.type='importmap';map.textContent=JSON.stringify({imports:Object.fromEntries(JSON.parse(raw).map(([k,v])=>[k,URL.createObjectURL(new Blob([v],{type:'text/javascript'}))]))});D.head.append(map);
 const go=D.createElement('script');go.type='module';go.textContent='import "${start}"';D.body.append(go);`;
