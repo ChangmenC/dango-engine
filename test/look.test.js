@@ -17,3 +17,10 @@ test('a wall joined with others disappears when it is removed, and only that one
   const p = shot(scene), q = shot(scene, 'action 1; wait 60'), w = p.w, h = p.h, far = (x, y) => { const a = spot(p, x, y), b = spot(q, x, y); return Math.max(...a.map((v, i) => Math.abs(v - b[i]))); };
   assert.ok(far(w * 0.5, h * 0.42) > 40, 'the middle wall is still there'); assert.ok(far(w * 0.24, h * 0.5) < 30, 'the left wall changed'); assert.ok(far(w * 0.76, h * 0.5) < 30, 'the right wall changed');
 });
+test('people made of parts: drawn, coloured, play their moves; mistakes are explained', async () => {
+  const { normalize } = await import('../engine/schema.js'), base = { sky: 'overcast', backdrop: 'none', win: 'none', player: { at: [0, 0, 4], figure: 'person' }, things: [ground, { id: 'a', kind: 'walker', figure: 'knight', at: [-1.5, 0, 0], height: 1.75, color: '#ff0000' }, { id: 'b', kind: 'walker', figure: 'knight', at: [1.5, 0, 0], height: 1.75, color: '#0000ff' }], figures: { knight: { stance: 'ready', parts: [{ on: 'handR', box: [0.04, 0.04, 1], at: [-0.25, 0.8, 0.5], metal: true }, { on: 'torso', box: [0.7, 0.7, 0.5], at: [0, 1.25, 0] }] } } };
+  writeFileSync(join(tmp, 'act.js'), "export function tick(sim) { if (sim.state.frame === 5) { sim.act('a', 'attack'); sim.act('player', 'cast'); } }\n");
+  const p = shot({ ...base, logic: 'act.js', camera: { offset: [0, 1.5, 6] } }, 'wait 20'); let red = 0, blue = 0; for (let i = 0; i < p.d.length; i += 4) { if (p.d[i] > 110 && p.d[i + 1] < 70 && p.d[i + 2] < 70) red++; if (p.d[i + 2] > 110 && p.d[i] < 70 && p.d[i + 1] < 80) blue++; } assert.ok(red > 800 && blue > 800, `red ${red}, blue ${blue}`);
+  shot({ ...base, player: { at: [0, 0, 4], hold: [{ box: [0.06, 0.1, 0.5], at: [0.2, -0.2, -0.6], metal: true }] }, camera: { first: true, look: [0, 1, 0] } });
+  const wrong = normalize({ ...base, player: { at: [0, 0, 4], figure: 'persn' }, figures: { knight: { parts: [{ on: 'hand', box: [1, 1] }] } } }).errors.join('\n'); assert.match(wrong, /persn.*Did you mean "person"/); assert.match(wrong, /needs "on"/); assert.match(wrong, /\[width, height, depth\]/);
+});

@@ -3,7 +3,7 @@ export const KINDS = ['solid', 'coin', 'goal', 'hazard', 'checkpoint', 'spring',
 export const SKINS = ['plain', 'grass', 'planks', 'crate', 'stone', 'tiles', 'asphalt', 'brick', 'wood', 'plaster', 'tatami', 'snow', 'glass', 'building', 'cobble', 'concrete', 'metal', 'roof', 'dirt', 'sand'];
 export const DECOR = ['tree', 'pine', 'bush', 'rock', 'flower', 'sign', 'crate', 'island', 'lamp', 'lantern', 'bench', 'plant', 'cabin', 'oak'];
 export const BACKDROPS = ['islands', 'sea', 'clouds', 'mountains', 'city', 'none'];
-const TOP = ['name', 'gravity', 'killY', 'player', 'camera', 'sky', 'weather', 'style', 'backdrop', 'hint', 'look', 'models', 'things', 'logic', 'view', 'keys', 'sound', 'win', 'next', 'assets', 'timer', 'labels'];
+const TOP = ['name', 'gravity', 'killY', 'player', 'camera', 'sky', 'weather', 'style', 'backdrop', 'hint', 'look', 'models', 'things', 'logic', 'view', 'keys', 'sound', 'win', 'next', 'assets', 'timer', 'labels', 'figures'];
 const TAKEN = ['x', 'z', 'jump', 'action', 'right', 'left', 'forward', 'back', 'wait'];
 export const SKIES = ['day', 'sunset', 'overcast', 'dawn', 'dusk', 'night', 'city', 'storm', 'snow'];
 export const WEATHER = ['rain', 'snow', 'fog', 'petals', 'leaves', 'fireflies', 'dust', 'lightning', 'wet', 'cover', 'wind'], STORM = { rain: 1.5, lightning: 1, wind: 0.8 };
@@ -12,8 +12,9 @@ export const EFFECTS = ['fire', 'smoke', 'steam', 'sparks', 'mist', 'portal', 's
 const LOOK = { exposure: 1, ao: true, bloom: 1, resolution: 1, sun: null, ambient: 1, clouds: null };
 const THING = ['id', 'kind', 'box', 'sphere', 'capsule', 'at', 'yaw', 'color', 'mass', 'move', 'power', 'friction', 'bounce', 'hidden', 'skin', 'dress', 'repeat', 'model', 'scale', 'glow'];
 const LIGHT = ['id', 'kind', 'at', 'color', 'power', 'reach', 'flicker', 'halo', 'repeat'], EXTRA = { light: LIGHT, neon: [...LIGHT, 'text', 'size', 'yaw', 'down', 'board'], effect: [...LIGHT, 'effect', 'size', 'yaw', 'box'] };
-const MODEL = ['id', 'file', 'at', 'yaw', 'scale', 'collider', 'play'], WALKER = ['id', 'kind', 'at', 'yaw', 'color', 'repeat', 'model', 'turn', 'height', 'radius', 'speed', 'harm', 'path'];
-const PLAYER = { at: [0, 1, 0], speed: 6, jump: 9, radius: 0.35, height: 1.5, coyote: 0.1, buffer: 0.12, model: null, turn: 0, color: '#ff7d3b' };
+const MODEL = ['id', 'file', 'at', 'yaw', 'scale', 'collider', 'play'], WALKER = ['id', 'kind', 'at', 'yaw', 'color', 'repeat', 'model', 'turn', 'height', 'radius', 'speed', 'harm', 'path', 'figure'];
+const FIGURE = ['skin', 'hair', 'cloth', 'legs', 'boots', 'body', 'stance', 'parts'], SHAPE = { box: 3, sphere: 1, capsule: 2, cylinder: 3, cone: 2, torus: 2 }, PART = [...Object.keys(SHAPE), 'on', 'at', 'rot', 'scale', 'color', 'round', 'rough', 'metal', 'glow', 'mirror'], JOINTS = ['hips', 'torso', 'head', 'armL', 'armR', 'handL', 'handR', 'legL', 'legR', 'footL', 'footR'];
+const PLAYER = { at: [0, 1, 0], speed: 6, jump: 9, radius: 0.35, height: 1.5, coyote: 0.1, buffer: 0.12, model: null, figure: null, hold: null, turn: 0, color: '#ff7d3b' };
 
 const dist = (a, b) => {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
@@ -38,7 +39,7 @@ export function normalize(raw) {
   keys(raw, TOP, 'scene');
   const scene = {
     name: raw.name ?? 'untitled', gravity: raw.gravity ?? -22, killY: raw.killY ?? -12, sky: raw.sky ?? 'day', look: { ...LOOK, ...(raw.look ?? {}) },
-    win: raw.win ?? 'goal', hint: raw.hint ?? '', backdrop: raw.backdrop ?? (raw.models?.length ? 'clouds' : 'islands'), logic: raw.logic ?? null, view: raw.view ?? null, keys: {}, sound: raw.sound ?? false, next: raw.next ?? null, files: [], timer: raw.timer ?? true, labels: raw.labels ?? {},
+    win: raw.win ?? 'goal', hint: raw.hint ?? '', backdrop: raw.backdrop ?? (raw.models?.length ? 'clouds' : 'islands'), logic: raw.logic ?? null, view: raw.view ?? null, keys: {}, sound: raw.sound ?? false, next: raw.next ?? null, files: [], timer: raw.timer ?? true, labels: raw.labels ?? {}, figures: { person: {}, ...(raw.figures ?? {}) },
     camera: { offset: [0, 4.5, 10], ...(raw.camera ?? {}) }, player: { ...PLAYER, ...(raw.player ?? {}) }, models: [], things: [], lights: [], effects: [], style: raw.style ?? null,
     weather: raw.weather === 'storm' ? { ...STORM } : typeof raw.weather === 'string' ? { [raw.weather]: 1 } : { ...(raw.weather ?? {}) },
   };
@@ -64,6 +65,13 @@ export function normalize(raw) {
   if (!vec(scene.player.at)) err('scene.player.at', 'must be [x, y, z] of the FEET.');
   for (const k of ['speed', 'jump', 'radius', 'height']) if (!(scene.player[k] > 0)) err(`scene.player.${k}`, 'must be a number above 0.');
   if (scene.sound && typeof scene.sound === 'object') for (const [k, v] of Object.entries(scene.sound)) if (typeof v === 'string') { if (!/^[^\\/:]+(\/[^\\/:]+)*\.(mp3|ogg|wav|m4a)$/i.test(v) || v.includes('..')) err(`scene.sound.${k}`, 'must be an .mp3, .ogg, .wav or .m4a file in the game folder, or a computed sound { "from": 300, "to": 90, "time": 0.2 }.'); else if (!scene.files.includes(v)) scene.files.push(v); }
+  const checkPart = (p, where, joint) => { const s = Object.keys(SHAPE).filter((k) => p[k] !== undefined); keys(p, PART, where); if (joint && !JOINTS.includes(p.on)) err(where, `needs "on": ${JOINTS.join(', ')}.`); if (s.length !== 1) err(where, `needs exactly one shape: ${Object.keys(SHAPE).join(', ')}.`); else if ([p[s[0]]].flat().length !== SHAPE[s[0]] || ![p[s[0]]].flat().every((n) => n > 0 || n === 0 && s[0] === 'cylinder')) err(where, `"${s[0]}" needs ${{ box: '[width, height, depth]', sphere: 'a radius', capsule: '[radius, height]', cylinder: '[radius top, radius bottom, height]', cone: '[radius, height]', torus: '[radius, thickness]' }[s[0]]}.`); for (const k of ['at', 'rot']) if (p[k] !== undefined && !vec(p[k])) err(where, `"${k}" must be [x, y, z].`); };
+  for (const [i, p] of (scene.player.hold ?? []).entries()) checkPart(p, `player.hold[${i}]`, false); if (scene.player.hold && !scene.camera.first) err('scene.player.hold', 'is only seen in first person; give a figure its things as "parts" on handR.');
+  for (const [name, f] of Object.entries(raw.figures ?? {})) {
+    keys(f, FIGURE, `figures.${name}`); if (f.stance && !['none', 'ready', 'aim'].includes(f.stance)) err(`figures.${name}.stance`, 'use "none", "ready" (right hand holds something in front) or "aim" (both arms forward).');
+    for (const [i, p] of (f.parts ?? []).entries()) checkPart(p, `figures.${name}.parts[${i}]`, true);
+  }
+  const known = (f, where) => { if (f && !scene.figures[f]) err(where, `unknown figure "${f}".${near(String(f), Object.keys(scene.figures))}`); }; known(scene.player.figure, 'scene.player.figure');
   if (scene.player.model) need(scene.player.model, 'scene.player.model'); for (const f of raw.assets ?? []) need(f, 'scene.assets');
   if (scene.player.height <= scene.player.radius * 2) err('scene.player.height', `must be larger than 2 x radius (${scene.player.radius * 2}).`);
 
@@ -104,7 +112,7 @@ export function normalize(raw) {
     if (EXTRA[t.kind]) { extra(t, where); continue; }
     if (t.kind === 'walker') { // `at` is where the feet are, as for the player; inside, every thing is kept by its center
       const x = { yaw: 0, color: '#4f8df5', height: 1.5, radius: 0.35, speed: 3, turn: 0, harm: false, ...t }; keys(t, WALKER, where); claim(t.id, where); if (!vec(t.at)) { err(where, 'needs "at": [x, y, z] of the FEET.'); continue; }
-      for (const k of ['height', 'radius', 'speed']) if (!(x[k] > 0)) err(where, `"${k}" must be a number above 0.`); if (x.height < x.radius * 2) err(where, `"height" must be at least 2 x radius (${x.radius * 2}).`); if (x.model) need(x.model, `${where} "model"`);
+      for (const k of ['height', 'radius', 'speed']) if (!(x[k] > 0)) err(where, `"${k}" must be a number above 0.`); if (x.height < x.radius * 2) err(where, `"height" must be at least 2 x radius (${x.radius * 2}).`); if (x.model) need(x.model, `${where} "model"`); known(x.figure, `${where} "figure"`);
       if (x.path && !(Array.isArray(x.path) && x.path.every(vec))) err(where, '"path" must be a list of places [[x, y, z], ...] to walk to in turn, for ever.');
       scene.things.push({ ...x, file: x.model ?? null, model: undefined, mass: 0, friction: 0, bounce: 0, hidden: false, capsule: [x.radius, x.height], at: [x.at[0], x.at[1] + x.height / 2, x.at[2]] }); continue;
     }

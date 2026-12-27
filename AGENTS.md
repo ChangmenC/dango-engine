@@ -33,7 +33,9 @@ Keys: right left forward back jump action wait, joined with `+`, then a number o
 - The player returns to the start or checkpoint when the FEET go below `killY` (default -12; the sea lies just above it).
 - Defaults: speed 6, jump 9 (1.8 m high, 4.9 m far), gravity -22, `camera` { offset [0, 4.5, 10] }, `look` { exposure 1, bloom 1, ao true, sun [-9, 15, 9], ambient 1 (light without direction; lower it indoors), clouds 0 to 1 (default fits the sky) }. They already look good; change them only for a reason. What stands between the camera and the player turns into a dotted see-through hole: that is intended.
 
-Enemies and people that find their way (kind "walker"), animated .glb characters, first person, turning camera, own keys, health bars, speech bubbles, knock back, sound and music, more levels, saved progress, own Three.js drawing: `dango more` prints how. Read it before writing any of these yourself.
+Enemies and people that find their way (kind "walker"), own characters made of parts (`figures`) or animated .glb, things held in first person, first person, turning camera, own keys, health bars, speech bubbles, knock back, sound and music, more levels, saved progress, own Three.js drawing: `dango more` prints how. Read it before writing any of these yourself.
+
+A rich picture costs only data: relief skins (stone, plaster, brick, roof, wood) instead of plain, oak trees, lanterns near the places that matter, sky dusk/sunset/night with weather, roofs and rims on walls, things of three sizes. Judge the first `--full` picture like an art director and improve what is empty, flat or toy-like.
 
 Weather, wet ground, lamps, neon signs, fire/smoke/portal/sunbeams, art styles (toon, ink, pixel...): `dango mood` prints how. Read it when the game wants any of these; do not build them yourself.
 

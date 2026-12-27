@@ -2,11 +2,22 @@
 
 ## People and enemies: `"kind": "walker"`
 `{ "id": "foe", "kind": "walker", "at": [9,0,-4], "color": "#d64545", "speed": 3 }`. `at` = FEET. Also `height` 1.5, `radius` 0.35, `yaw`, `repeat`, `model` "wolf.glb" (its clips Idle, Walk, Run, Jump are found by name; `turn` degrees if it walks sideways), `harm` true (touching it = back to the checkpoint), `path` [[x,y,z],...] (walks there in turn for ever, no logic needed).
-Drawn, animated, instanced (100 cost about 3 ms), find the way around walls and hazards, climb 0.35 m steps, fall. They pass through each other and the player softly: distance is your rule. In logic.js:
+`figure` "person" or an own one (below; default is a toy robot). Drawn, animated, instanced (100 cost about 3 ms), find the way around walls and hazards, climb 0.35 m steps, fall. They pass through each other and the player softly: distance is your rule. In logic.js:
 - `sim.walk(id, 'player' | id | [x,y,z] | null, { speed, stop })` once is enough, it keeps following; stop = distance to keep. Event `arrived`.
 - `sim.near('player', 3, 'walker')` ids, nearest first; measured from feet to feet (things: their center). `sim.path(from, to)` corners or null. `sim.push(id or 'player', [vx,vy,vz])` knock back, dash.
 - `sim.act(id, 'Attack')` plays a clip once. `sim.bar(id, 0.6)` health bar, null removes. `sim.say('text', id)` bubble, without id in the middle of the screen. `sim.state.bars = { HP: [80, 100] }` bars of the player.
 - `sim.remove(id)`: falls over, gone after 0.9 s (a clip called Death is used if the model has one). `sim.spawn({ kind: 'walker', at, ... })`, `sim.despawn(id)` at once. A model used only by spawn must be in `"assets": ["wolf.glb"]`.
+
+## Own people without a modelling program: `"figures"`
+`"figure": "person"` on a walker or on `player` draws a real human shape in clothes (`color`) instead of the toy robot. Own ones at the top of scene.json:
+```json
+"figures": { "ronin": { "cloth": "own", "legs": "#1d1b22", "skin": "#e3b18f", "hair": "none", "boots": "#222", "stance": "ready", "parts": [
+  { "on": "head", "cone": [0.34, 0.2], "at": [0, 1.8, 0], "color": "#b08d52" },
+  { "on": "hips", "cylinder": [0.19, 0.3, 0.5], "at": [0, 0.78, 0] },
+  { "on": "handR", "box": [0.02, 0.05, 1], "at": [-0.25, 0.8, 0.5], "color": "#e8eef5", "metal": true } ] } }
+```
+"own" or no `color` = the colour of the walker. `at` is measured on a person 1.75 m tall who stands with hanging arms, feet at 0, looking to +z, right hand at [-0.25, 0.8, 0]. `on`: hips torso head armL armR handL handR legL legR footL footR (handX = forearm, footX = lower leg). Shapes: box [w,h,d], sphere r, capsule [r,h], cylinder [top,bottom,h], cone [r,h], torus [r,thick]; also rot [x,y,z] degrees, scale, round, rough, metal, glow (3), `mirror` true (same on the other side). `"body": false`: only your parts (robot, monster). `stance`: ready (holds something), aim (both arms forward). Walking, running, jumping, breathing, falling are built in; `sim.act(id, ...)`: attack, shoot, cast, hit, wave. Any number costs about 11 draw calls per figure kind. 8 to 15 parts make a character; use `"height": 1.75`.
+First person: `"player": { "hold": [ { "box": [0.06,0.1,0.5], "at": [0.22,-0.2,-0.6], "metal": true }, ... ] }` is what the hands hold, measured from the eye (x right, -z forward; same shapes, build a sleeve and a hand too). Sways, sinks, `sim.act('player', 'shoot')` recoils, `'attack'` swings. In view.js `hand.at(x, y, z)` = that place in the world (muzzle).
 
 ## Player
 `"player": { "model": "hero.glb", "turn": 0 }` or `"color": "#4f8df5"` for the built-in one. `height` 1.5 (eyes at 88 %; first person looks better with 1.9).
