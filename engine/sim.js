@@ -170,7 +170,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
   };
   const totalCoins = [...things.values()].filter((t) => t.kind === 'coin').length; state.totalCoins = totalCoins;
   const win = (id) => { if (state.status === 'playing') { state.status = 'won'; emit('won', id, { seconds: +(state.frame * DT).toFixed(2) }); } };
-  api.win = win; api.lose = (why) => { if (state.status === 'playing') { state.status = 'lost'; emit('lost', why, { seconds: +(state.frame * DT).toFixed(2) }); } };
+  api.win = (text) => { if (state.status === 'playing') { state.note = text; win(text); } }; api.lose = (why) => { if (state.status === 'playing') { state.note = why; state.status = 'lost'; emit('lost', why, { seconds: +(state.frame * DT).toFixed(2) }); } };
   if (scene.camera.first) { const to = scene.camera.look, d = to ? to.map((v, i) => v - api.eye[i]) : [0, 0, -1], l = Math.hypot(...d) || 1; state.aim = d.map((n) => n / l); }
   world.step(); // builds the query structures so frame 1 can already collide
   logic?.start?.(api);

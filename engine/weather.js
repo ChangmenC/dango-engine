@@ -1,6 +1,6 @@
 // Weather: rain, snow, fog, petals, leaves, fireflies, dust, lightning, wet ground. Loaded only when a scene asks for it. Everything moves on the graphics card.
 import * as THREE from 'three/webgpu';
-import { Fn, uniform, texture, vec2, vec3, vec4, float, color, time, hash, instanceIndex, mod, floor, fract, sin, cos, exp, pow, mix, smoothstep, normalize, cross, length, dot, positionGeometry, positionWorld, positionView, cameraPosition, normalWorld, diffuseColor, materialRoughness, materialEmissive, mx_noise_float, varying, reflector, rangeFogFactor, fog } from 'three/tsl';
+import { Fn, uniform, texture, vec2, vec3, vec4, float, color, time, hash, instanceIndex, mod, floor, fract, sin, cos, exp, pow, mix, smoothstep, normalize, cross, length, dot, positionGeometry, positionWorld, positionView, cameraPosition, normalWorld, normalViewGeometry, diffuseColor, materialRoughness, materialEmissive, mx_noise_float, varying, reflector, rangeFogFactor, fog } from 'three/tsl';
 
 /** Where rain and snow land: a small height picture of the level, made with rays. What is under a roof stays dry. */
 function groundMap(sim, scene) {
@@ -50,7 +50,7 @@ export function createWeather({ scene, sim, look }) {
 
   if (W.fog) { // thicker near the ground, slowly drifting
     const p = positionWorld, d = positionView.z.negate(), drift = mx_noise_float(vec3(p.x.mul(0.07).sub(time.mul(0.12)), p.y.mul(0.16), p.z.mul(0.07).add(time.mul(0.05)))).mul(0.45).add(1), high = exp(p.y.sub(scene.player.at[1]).max(0).mul(-0.12)).mul(0.75).add(0.25);
-    stage.fogNode = fog(look.fogColor, float(1).sub(exp(d.mul(drift).mul(high).mul(-0.028 * W.fog))).max(rangeFogFactor(45, 190)));
+    stage.fogNode = fog(look.fogColor, float(1).sub(exp(d.mul(drift).mul(high).mul(-0.028 * W.fog))).max(look.thin));
   }
 
   // Surfaces: wet ground with puddles that mirror the scene, snow on everything that faces up.
@@ -66,13 +66,14 @@ export function createWeather({ scene, sim, look }) {
   const puddle = () => smoothstep(0.62, 0.78, mx_noise_float(positionWorld.xz.mul(0.38)).mul(0.5).add(0.42 + wet * 0.2)).mul(up()).mul(open());
   const N = THREE.NodeMaterial.prototype;
   /** Ground that lies on the mirror level gets its own copy of the material, with reflections. */
-  const lay = (o) => { if (!mirror || o.isInstancedMesh || Array.isArray(o.material) || !o.material.isMeshStandardMaterial || o.material.transparent) return; o.updateWorldMatrix(true, false); box.setFromObject(o); if (Math.abs(box.max.y - level) > 0.1 || Math.min(box.max.x - box.min.x, box.max.z - box.min.z) < 1) return; if (!filmed.has(o.material)) { const m = o.material.clone(); m.colorNode = o.material.colorNode; m.roughnessNode = o.material.roughnessNode; filmed.set(o.material, m); cover(m, true); } o.material = filmed.get(o.material); floors.push(o); };
+  const lay = (o) => { if (!mirror || o.isInstancedMesh || Array.isArray(o.material) || !o.material.isMeshStandardMaterial || o.material.transparent) return; o.updateWorldMatrix(true, false); box.setFromObject(o); if (Math.abs(box.max.y - level) > 0.1 || Math.min(box.max.x - box.min.x, box.max.z - box.min.z) < 1) return; if (!filmed.has(o.material)) { const m = o.material.clone(); m.colorNode = o.material.colorNode; m.roughnessNode = o.material.roughnessNode; m.normalNode = o.material.normalNode; m.aoNode = o.material.aoNode; filmed.set(o.material, m); cover(m, true); } o.material = filmed.get(o.material); floors.push(o); };
   const cover = (m, film = false) => {
     if (done.has(m) || !m.isMeshStandardMaterial && !m.isMeshStandardNodeMaterial || m.transparent) return; done.add(m); if (!wet && !white) return;
     const snow = () => smoothstep(0.3, 0.46, normalWorld.y.add(mx_noise_float(positionWorld.mul(3.4)).mul(0.13))).mul(open()).mul(white);
     m.setupDiffuseColor = function (b) { N.setupDiffuseColor.call(this, b); if (wet) diffuseColor.rgb.mulAssign(mix(1, mix(0.72, 0.5, puddle()), open().mul(Math.min(1, wet)))); if (white) diffuseColor.rgb.assign(mix(diffuseColor.rgb, vec3(0.8, 0.87, 0.96), snow())); };
     let rough = m.roughnessNode ?? materialRoughness; if (wet) rough = mix(rough, mix(rough.mul(0.5), 0.05, puddle()), open()); if (white) rough = mix(rough, 0.85, snow()); m.roughnessNode = rough;
     if (film) {
+      if (m.normalNode) m.normalNode = mix(m.normalNode, normalViewGeometry, puddle()).normalize(); // water lies flat
       const shine = Fn(() => {
         const pool = puddle().toVar(), v = normalize(cameraPosition.sub(positionWorld)), f = pow(v.y.max(0).oneMinus(), 3).mul(0.8).add(0.12), stir = (W.rain ? rings(positionWorld.xz).mul(0.012 * Math.min(1.5, W.rain)) : vec2(0)).mul(pool), grain = vec2(mx_noise_float(positionWorld.mul(9)), mx_noise_float(positionWorld.mul(9).add(40))).mul(0.012).mul(pool.oneMinus());
         const at = mirror.uvNode.add(stir).add(grain), sharp = mirror.sample(at).rgb, soft = vec3(0).toVar(), j = hash(positionWorld.xz.mul(371).floor().dot(vec2(1, 917)).add(4e5)).sub(0.5);

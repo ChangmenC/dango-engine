@@ -1,15 +1,15 @@
 // Scene format: one JSON file is the whole level. Validation messages always say what to change.
 export const KINDS = ['solid', 'coin', 'goal', 'hazard', 'checkpoint', 'spring', 'trigger', 'decor', 'light', 'neon', 'effect', 'walker'];
-export const SKINS = ['plain', 'grass', 'planks', 'crate', 'stone', 'tiles', 'asphalt', 'brick', 'wood', 'plaster', 'tatami', 'snow', 'glass', 'building'];
-export const DECOR = ['tree', 'pine', 'bush', 'rock', 'flower', 'sign', 'crate', 'island', 'lamp', 'lantern', 'bench', 'plant', 'cabin'];
+export const SKINS = ['plain', 'grass', 'planks', 'crate', 'stone', 'tiles', 'asphalt', 'brick', 'wood', 'plaster', 'tatami', 'snow', 'glass', 'building', 'cobble', 'concrete', 'metal', 'roof', 'dirt', 'sand'];
+export const DECOR = ['tree', 'pine', 'bush', 'rock', 'flower', 'sign', 'crate', 'island', 'lamp', 'lantern', 'bench', 'plant', 'cabin', 'oak'];
 export const BACKDROPS = ['islands', 'sea', 'clouds', 'mountains', 'city', 'none'];
-const TOP = ['name', 'gravity', 'killY', 'player', 'camera', 'sky', 'weather', 'style', 'backdrop', 'hint', 'look', 'models', 'things', 'logic', 'view', 'keys', 'sound', 'win', 'next', 'assets'];
+const TOP = ['name', 'gravity', 'killY', 'player', 'camera', 'sky', 'weather', 'style', 'backdrop', 'hint', 'look', 'models', 'things', 'logic', 'view', 'keys', 'sound', 'win', 'next', 'assets', 'timer', 'labels'];
 const TAKEN = ['x', 'z', 'jump', 'action', 'right', 'left', 'forward', 'back', 'wait'];
 export const SKIES = ['day', 'sunset', 'overcast', 'dawn', 'dusk', 'night', 'city', 'storm', 'snow'];
 export const WEATHER = ['rain', 'snow', 'fog', 'petals', 'leaves', 'fireflies', 'dust', 'lightning', 'wet', 'cover', 'wind'], STORM = { rain: 1.5, lightning: 1, wind: 0.8 };
 export const STYLES = ['toon', 'ink', 'oil', 'pixel', 'comic', 'sketch', 'crt', 'film', 'noir', 'dream'];
 export const EFFECTS = ['fire', 'smoke', 'steam', 'sparks', 'mist', 'portal', 'shaft'];
-const LOOK = { exposure: 1, ao: true, bloom: 1, resolution: 1, sun: null, ambient: 1 };
+const LOOK = { exposure: 1, ao: true, bloom: 1, resolution: 1, sun: null, ambient: 1, clouds: null };
 const THING = ['id', 'kind', 'box', 'sphere', 'capsule', 'at', 'yaw', 'color', 'mass', 'move', 'power', 'friction', 'bounce', 'hidden', 'skin', 'dress', 'repeat', 'model', 'scale', 'glow'];
 const LIGHT = ['id', 'kind', 'at', 'color', 'power', 'reach', 'flicker', 'halo', 'repeat'], EXTRA = { light: LIGHT, neon: [...LIGHT, 'text', 'size', 'yaw', 'down', 'board'], effect: [...LIGHT, 'effect', 'size', 'yaw', 'box'] };
 const MODEL = ['id', 'file', 'at', 'yaw', 'scale', 'collider', 'play'], WALKER = ['id', 'kind', 'at', 'yaw', 'color', 'repeat', 'model', 'turn', 'height', 'radius', 'speed', 'harm', 'path'];
@@ -38,7 +38,7 @@ export function normalize(raw) {
   keys(raw, TOP, 'scene');
   const scene = {
     name: raw.name ?? 'untitled', gravity: raw.gravity ?? -22, killY: raw.killY ?? -12, sky: raw.sky ?? 'day', look: { ...LOOK, ...(raw.look ?? {}) },
-    win: raw.win ?? 'goal', hint: raw.hint ?? '', backdrop: raw.backdrop ?? (raw.models?.length ? 'clouds' : 'islands'), logic: raw.logic ?? null, view: raw.view ?? null, keys: {}, sound: raw.sound ?? false, next: raw.next ?? null, files: [],
+    win: raw.win ?? 'goal', hint: raw.hint ?? '', backdrop: raw.backdrop ?? (raw.models?.length ? 'clouds' : 'islands'), logic: raw.logic ?? null, view: raw.view ?? null, keys: {}, sound: raw.sound ?? false, next: raw.next ?? null, files: [], timer: raw.timer ?? true, labels: raw.labels ?? {},
     camera: { offset: [0, 4.5, 10], ...(raw.camera ?? {}) }, player: { ...PLAYER, ...(raw.player ?? {}) }, models: [], things: [], lights: [], effects: [], style: raw.style ?? null,
     weather: raw.weather === 'storm' ? { ...STORM } : typeof raw.weather === 'string' ? { [raw.weather]: 1 } : { ...(raw.weather ?? {}) },
   };
@@ -50,6 +50,7 @@ export function normalize(raw) {
   if (scene.camera.fov !== undefined && !(scene.camera.fov >= 15 && scene.camera.fov <= 110)) err('scene.camera.fov', 'must be degrees from 15 to 110.');
   for (const f of ['logic', 'view']) if (scene[f] && (typeof scene[f] !== 'string' || !/\.m?js$/.test(scene[f]) || /(^|[\\/])\.\.([\\/]|$)|^[\\/]|^\w:/.test(scene[f]))) err(`scene.${f}`, 'must be the name of a .js file next to the scene file.');
   for (const [name, k] of Object.entries(raw.keys ?? {})) { const l = [k].flat(); if (!/^[a-z]\w*$/i.test(name) || TAKEN.includes(name.toLowerCase())) err(`scene.keys.${name}`, `choose another name; not ${TAKEN.join(', ')}.`); else if (!l.length || !l.every((c) => typeof c === 'string' && /^(Key[A-Z]|Digit\d|Mouse[RM]?|Space|Tab|Enter|Shift(Left|Right)|Control(Left|Right)|[A-Z]\w+)$/.test(c))) err(`scene.keys.${name}`, 'must be key codes such as "KeyE", "Digit1", "ShiftLeft", "MouseR", or a list of them.'); else scene.keys[name] = l; }
+  for (const k of Object.keys(scene.labels)) if (!['jump', 'action'].includes(k) && !scene.keys[k]) err(`scene.labels.${k}`, 'is no key; use jump, action or a name from scene.keys.');
   if (!SKIES.includes(scene.sky) && !/^#[0-9a-f]{6}$/i.test(scene.sky)) err('scene.sky', `use ${SKIES.map((s) => `"${s}"`).join(', ')} or a colour like "#9fd3ff".`);
   keys(scene.look, Object.keys(LOOK), 'scene.look');
   if (scene.look.sun && !vec(scene.look.sun)) err('scene.look.sun', 'must be [x, y, z], the direction the light comes FROM.');

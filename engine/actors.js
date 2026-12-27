@@ -31,7 +31,7 @@ export async function character(stage, { file, bytes, height, turn = 0 }) {
 
 /** All walkers. pose(t, k): where a thing is between two steps. */
 export async function createActors({ stage, files, pose, at, puffs }) {
-  let rig, parts, white, fine = 0; const model = (f) => { if (f === fine) return; fine = f; rig = art.hero(new THREE.Group(), '#ffffff', f); parts = []; rig.root.traverse((o) => { if (o.isMesh) parts.push(o); }); white = parts.find((p) => p.userData.suit).material; }; model(1); const blank = rig.swap({ ph: 0, sq: 0, sv: 0, yaw: 0, lean: 0 });
+  let rig, parts, white, fine = 0; const model = (f) => { if (f === fine) return; fine = f; rig = art.hero(new THREE.Group(), '#ffffff', f); rig.root.rotation.order = 'YXZ'; parts = []; rig.root.traverse((o) => { if (o.isMesh) parts.push(o); }); white = parts.find((p) => p.userData.suit).material; }; model(1); const blank = rig.swap({ ph: 0, sq: 0, sv: 0, yaw: 0, lean: 0 });
   let crew = [], drawn = null, run = null, meshes = [], figures = new Map(), waiting = 0; const color = new THREE.Color(), none = new THREE.Matrix4().makeScale(0, 0, 0);
   const rebuild = (list) => {
     drawn = list.map((t) => t.id).join(); const old = new Map(crew.map((c) => [c.t.id, c.motion])); crew = list.filter((t) => !t.file).map((t, i) => ({ t, motion: old.get(t.id) ?? { ...blank, yaw: Math.atan2(t.walk.face[0], t.walk.face[1]), ph: i * 1.7 } }));
@@ -39,6 +39,8 @@ export async function createActors({ stage, files, pose, at, puffs }) {
     for (const [id, f] of figures) if (!list.some((t) => t.id === id)) { stage.remove(f.root); figures.delete(id); }
     for (const t of list) if (t.file && !figures.has(t.id)) { const slot = { root: new THREE.Group(), update() {}, kick() {}, act() {} }; figures.set(t.id, slot); if (!files[t.file]) throw new Error(`walker "${t.id}": list "${t.file}" in scene.assets so that it is loaded.`); waiting++; character(stage, { file: t.file, bytes: files[t.file], height: t.capsule[1], turn: t.turn }).then((f) => { waiting--; if (figures.get(t.id) === slot) figures.set(t.id, f); else stage.remove(f.root); }); }
   };
+  /** sim.remove(id): the figure falls on its back and is gone after 0.9 s. Returns the angle; null: not to be drawn. */
+  const fall = (o, t, clock) => { if (t.alive) { o.since = null; return 0; } if (o.since === null || o.since === undefined) { o.since = clock; o.puffed = false; } const s = clock - o.since; if (s > 0.9) { if (!o.puffed) { o.puffed = true; pose(t, 1); puffs.burst(...at(t), 14, [t.color ?? '#ffffff', '#ffffff']); } return null; } const k = Math.min(1, s / 0.4); return Math.PI / 2 * k * k; };
   return {
     get ready() { return !waiting; },
     /** Where the built-in figures are drawn, for tests. */
@@ -47,9 +49,9 @@ export async function createActors({ stage, files, pose, at, puffs }) {
       const list = [...sim.things.values()].filter((t) => t.kind === 'walker'); if (run !== sim || drawn !== list.map((t) => t.id).join()) { run = sim; rebuild(list); } // a restart makes a new simulation with new things
       for (const e of events) if (e.type === 'act') figures.get(e.id)?.act(e.clip);
       const state = (t) => { const w = t.walk; pose(t, k); return { speed: Math.hypot(w.vel[0], w.vel[2]), face: Math.atan2(w.face[0], w.face[1]), grounded: w.grounded, vy: w.vel[1], won: false }; };
-      crew.forEach((c, i) => { if (!c.t.alive) { for (const m of meshes) m.setMatrixAt(i, none); if (!c.gone) { c.gone = true; const p = at(c.t); puffs.burst(...p, 14, [c.t.color, '#ffffff']); } return; } c.gone = false; const s = state(c.t), p = at(c.t); rig.swap(c.motion); rig.root.position.set(p[0], p[1] - 0.02, p[2]); rig.root.scale.setScalar(c.t.capsule[1] / 1.5); rig.update(Math.min(dt, 0.05), clock + i * 0.7, s); rig.root.updateMatrixWorld(true); parts.forEach((o, j) => meshes[j].setMatrixAt(i, o.matrixWorld)); c.motion = rig.swap(blank); });
+      crew.forEach((c, i) => { const f = fall(c, c.t, clock); if (f === null) { for (const m of meshes) m.setMatrixAt(i, none); return; } const s = state(c.t), p = at(c.t); if (f) s.speed = 0; rig.swap(c.motion); rig.root.position.set(p[0], p[1] - 0.02, p[2]); rig.root.scale.setScalar(c.t.capsule[1] / 1.5); rig.update(Math.min(dt, 0.05), clock + i * 0.7, s); rig.root.rotation.x = -f; rig.root.updateMatrixWorld(true); parts.forEach((o, j) => meshes[j].setMatrixAt(i, o.matrixWorld)); c.motion = rig.swap(blank); });
       for (const m of meshes) m.instanceMatrix.needsUpdate = true;
-      for (const t of list) if (t.file) { const f = figures.get(t.id); f.root.visible = t.alive; if (!t.alive) continue; const s = state(t), p = at(t); f.root.position.set(p[0], p[1] - 0.02, p[2]); f.update(Math.min(dt, 0.05), clock, s); }
+      for (const t of list) if (t.file) { const f = figures.get(t.id), down = fall(f, t, clock); f.root.visible = down !== null; if (down === null) continue; const s = state(t), p = at(t); if (down) { s.speed = 0; f.dead ??= f.act('death') || f.act('die') || 'none'; } else f.dead = undefined; f.root.rotation.order = 'YXZ'; f.root.rotation.x = f.dead === 'none' || !f.dead ? -down : 0; f.root.position.set(p[0], p[1] - 0.02, p[2]); f.update(Math.min(dt, 0.05), clock, s); }
     },
   };
 }
