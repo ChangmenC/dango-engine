@@ -9,7 +9,7 @@ export const SKIES = ['day', 'sunset', 'overcast', 'dawn', 'dusk', 'night', 'cit
 export const WEATHER = ['rain', 'snow', 'fog', 'petals', 'leaves', 'fireflies', 'dust', 'lightning', 'wet', 'cover', 'wind'], STORM = { rain: 1.5, lightning: 1, wind: 0.8 };
 export const STYLES = ['toon', 'ink', 'oil', 'pixel', 'comic', 'sketch', 'crt', 'film', 'noir', 'dream'];
 export const EFFECTS = ['fire', 'smoke', 'steam', 'sparks', 'mist', 'portal', 'shaft'];
-const LOOK = { exposure: 1, ao: true, bloom: 1, resolution: 1, sun: null, ambient: 1, clouds: null };
+const LOOK = { exposure: 1, ao: true, bloom: 1, resolution: 1, sun: null, ambient: 1, clouds: null, contrast: 1 };
 const THING = ['id', 'kind', 'box', 'sphere', 'capsule', 'at', 'yaw', 'color', 'mass', 'move', 'power', 'friction', 'bounce', 'hidden', 'skin', 'dress', 'repeat', 'model', 'scale', 'glow'];
 const LIGHT = ['id', 'kind', 'at', 'color', 'power', 'reach', 'flicker', 'halo', 'repeat'], EXTRA = { light: LIGHT, neon: [...LIGHT, 'text', 'size', 'yaw', 'down', 'board'], effect: [...LIGHT, 'effect', 'size', 'yaw', 'box'] };
 const MODEL = ['id', 'file', 'at', 'yaw', 'scale', 'collider', 'play'], WALKER = ['id', 'kind', 'at', 'yaw', 'color', 'repeat', 'model', 'turn', 'height', 'radius', 'speed', 'harm', 'path', 'figure'];

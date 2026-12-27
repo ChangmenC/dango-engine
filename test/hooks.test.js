@@ -48,3 +48,8 @@ test('touch: buttons for own keys, swipe turns the view', async () => {
   } finally { s.kill(); await c.close(); }
 });
 test('browser and Node agree on walkers and aim', () => { for (const [f, keys] of [[one, 'right 60; dash 1; wait 60'], [two, 'look foe.1; forward 40; action 1; wait 20']]) { const r = spawnSync(process.execPath, [cli, 'shot', f, join(tmp, 'x.png'), keys], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stdout + r.stderr); assert.match(r.stdout, /same/); assert.doesNotMatch(r.stdout, /browser errors/); } });
+test('people surround their goal, and get past a prop that looks like a step', async () => {
+  const sim = await make([{ id: 'foe', kind: 'walker', at: [-9, 0, 0], repeat: { count: [1, 1, 5], step: [0, 0, 1.1] } }, { id: 'foot', box: [0.75, 0.25, 0.75], at: [-4, 0.125, 1.1] }, { id: 'post', box: [0.2, 1.2, 0.2], at: [-4, 0.85, 1.1] }, { id: 'foot2', box: [0.75, 0.25, 0.75], at: [-4, 0.125, 0] }, { id: 'post2', box: [0.2, 1.2, 0.2], at: [-4, 0.85, 0] }]);
+  for (const id of sim.ids('foe')) sim.walk(id, 'player', { stop: 1.45 }); for (let i = 0; i < 900; i++) sim.step(); const at = sim.ids('foe').map((id) => sim.position(id)); for (const p of at) assert.ok(Math.hypot(p[0], p[2]) < 1.62, `one waits at ${p.map((v) => v.toFixed(2))}`); for (const [i, a] of at.entries()) for (const b of at.slice(i + 1)) assert.ok(Math.hypot(a[0] - b[0], a[2] - b[2]) > 0.55);
+});
+test('spawn knows the figures of the scene', async () => { const sim = await make([], { figures: { ronin: { hair: 'none' } } }), id = sim.spawn({ kind: 'walker', figure: 'ronin', at: [2, 0, 2] }); assert.equal(sim.things.get(id).figure, 'ronin'); assert.throws(() => sim.spawn({ kind: 'walker', figure: 'ronni', at: [0, 0, 0] }), /Did you mean "ronin"/); });

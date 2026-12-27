@@ -6,7 +6,7 @@ const SOUNDS = {
   won: { notes: [523, 659, 784, 1047], wave: 'triangle', step: 0.12, time: 0.5, gain: 0.5 }, lost: { notes: [392, 330, 262], wave: 'triangle', step: 0.2, time: 0.5, gain: 0.45 }, action: { wave: 'noise', from: 1800, to: 500, time: 0.08, gain: 0.2 },
 };
 export function createSound(scene, files = {}) {
-  const own = typeof scene.sound === 'object' ? scene.sound : {}, all = { ...SOUNDS, ...own }, last = new Map(); let ctx = null, out = null, hiss = null, mute = false; const clips = new Map();
+  const own = typeof scene.sound === 'object' ? scene.sound : {}, all = { ...SOUNDS, ...own, ...(own.win && !own.won ? { won: own.win } : {}), ...(own.lose && !own.lost ? { lost: own.lose } : {}) }, last = new Map(); let ctx = null, out = null, hiss = null, mute = false; const clips = new Map();
   /** Sounds from files: "hit": "hit.mp3"; "music": "song.mp3" plays in a loop. */
   const file = (name, gain, loop = false) => { const b = clips.get(name); if (!b) return; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; s.loop = loop; g.gain.value = gain; s.connect(g).connect(out); s.start(); };
   const fetchClips = () => { for (const [k, v] of Object.entries(own)) if (typeof v === 'string') ctx.decodeAudioData(files[v].slice().buffer).then((b) => { clips.set(v, b); if (k === 'music') file(v, 0.7, true); }, () => console.error(`sound "${k}": the browser cannot play ${v}`)); };

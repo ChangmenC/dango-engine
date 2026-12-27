@@ -1,6 +1,6 @@
 // Default picture quality: physical sky, sky light, cascaded shadows, ambient occlusion, bloom, water. All from Three.js, wired once.
 import * as THREE from 'three/webgpu';
-import { pass, mrt, normalView, screenUV, builtinAOContext, fog, rangeFogFactor, positionWorld, positionWorldDirection, positionLocal, positionView, cameraPosition, normalize, vec4, vec3, vec2, float, time, mx_noise_float, mx_worley_noise_vec2, viewportLinearDepth, linearDepth, cameraNear, cameraFar, color, mix, smoothstep, transformNormalToView, Fn, dot, exp, pow, uniform, interleavedGradientNoise, screenCoordinate, screenSize, rtt, uv, luminance, textureBicubicLevel, floor, hash } from 'three/tsl';
+import { pass, mrt, normalView, screenUV, builtinAOContext, fog, rangeFogFactor, positionWorld, positionWorldDirection, positionLocal, positionView, cameraPosition, normalize, vec4, vec3, vec2, float, time, mx_noise_float, mx_worley_noise_vec2, viewportLinearDepth, linearDepth, cameraNear, cameraFar, color, mix, smoothstep, transformNormalToView, Fn, dot, exp, pow, uniform, interleavedGradientNoise, screenCoordinate, screenSize, rtt, uv, luminance, textureBicubicLevel, floor, hash, max } from 'three/tsl';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
@@ -12,10 +12,10 @@ SunLight.registerNode(SunLightNode);
 
 const SKIES = {
   day: { sun: [-9, 15, 9], horizon: '#c4e8fa', zenith: '#1f7fd6', light: '#fff0d2', power: 3.1, fill: ['#cfeaff', '#7fb08a', 0.75], env: 0.55, exposure: 1, clouds: ['#ffffff', '#a9bfd6', 0.42], air: 0.0045 },
-  sunset: { sun: [-14, 6, 5], horizon: '#ffc79a', zenith: '#5a64b4', light: '#ffb070', power: 3.4, fill: ['#ffd2c2', '#7a6a90', 0.8], env: 0.6, exposure: 1, clouds: ['#ffd9b0', '#a884a8', 0.5], air: 0.008 },
+  sunset: { sun: [-12, 5.6, -8], horizon: '#ffc79a', zenith: '#5a64b4', light: '#ffb070', power: 4.4, fill: ['#e6c6cc', '#7a6a90', 0.72], env: 0.6, exposure: 1, clouds: ['#ffd2ac', '#a988b8', 0.45], air: 0.008 },
   overcast: { sun: [-6, 18, 8], horizon: '#dfe8ee', zenith: '#8fa9bd', light: '#f4f6ff', power: 1.5, fill: ['#eef4fa', '#8f9c90', 1.3], env: 0.75, exposure: 1, clouds: ['#f4f7fa', '#9dacb9', 1], air: 0.009 },
   dawn: { sun: [12, 5, 6], horizon: '#ffdcc8', zenith: '#7da7dc', light: '#ffd0a6', power: 2.6, fill: ['#ffe6e0', '#8790a8', 0.85], env: 0.6, exposure: 1, clouds: ['#fff0e2', '#b9b4cc', 0.45], air: 0.008 },
-  dusk: { sun: [-14, 5.2, 5], horizon: '#f2a184', zenith: '#33396f', light: '#ffb488', power: 3, fill: ['#b9b6e6', '#5d5266', 0.95], env: 0.7, exposure: 1.12, stars: 0.25, clouds: ['#ffb690', '#6a5a86', 0.5], air: 0.009 },
+  dusk: { sun: [-11, 4.6, -9], horizon: '#f2a184', zenith: '#33396f', light: '#ffb488', power: 4.6, fill: ['#a9a6d2', '#5d5266', 0.8], env: 0.62, exposure: 1.12, stars: 0.25, clouds: ['#ffb690', '#6a5a86', 0.5], air: 0.009 },
   night: { sun: [-7, 11, -9], horizon: '#2c4379', zenith: '#0a1128', light: '#b4ccff', power: 1.5, fill: ['#7d9be0', '#2a3350', 0.85], env: 0.75, exposure: 1.25, night: true, stars: 1, clouds: ['#6f87bd', '#141c36', 0.4], air: 0.006 },
   city: { sun: [-7, 14, 8], horizon: '#43356a', zenith: '#0d0f24', light: '#b4c0ff', power: 0.8, fill: ['#8f93d0', '#4a3c50', 1.15], env: 0.9, exposure: 1.25, night: true, stars: 0.15, moon: 0, clouds: ['#5a4a80', '#1a1732', 0.55], air: 0.004 },
   storm: { sun: [-6, 16, 8], horizon: '#8794a0', zenith: '#3c4753', light: '#d5e0f0', power: 0.9, fill: ['#b9c8d8', '#545c60', 1], env: 0.6, exposure: 1, clouds: ['#98a5b2', '#39434e', 1], air: 0.01 },
@@ -43,7 +43,7 @@ export async function createLook(scene, container) {
   stage.environment = new THREE.PMREMGenerator(renderer).fromScene(dome, 0.02).texture; stage.environmentIntensity = preset.env * look.ambient;
   stage.backgroundNode = cloudy(positionWorldDirection, skyIn(positionWorldDirection));
   // Air: far things fade, and towards the sun the air itself shines.
-  const ray = positionWorld.sub(cameraPosition), air = sea || plain ? bottom : mix(bottom, color(preset.light).mul(preset.night ? 0.5 : 1.15), pow(dot(ray.normalize(), uniform(sunDir)).max(0), 5).mul(preset.night ? 0.15 : 0.6)), thin = sea || plain ? rangeFogFactor(45, 190) : float(1).sub(exp(ray.length().sub(6).max(0).mul(-preset.air))).mul(0.92).max(rangeFogFactor(60, 260)); stage.fogNode = fog(air, thin);
+  const ray = positionWorld.sub(cameraPosition), air = sea || plain ? bottom : mix(bottom, color(preset.light).mul(preset.night ? 0.5 : 1.15), pow(dot(ray.normalize(), uniform(sunDir)).max(0), 5).mul(preset.night ? 0.15 : 0.6)), thin = sea || plain ? rangeFogFactor(45, 190) : float(1).sub(exp(ray.length().sub(6).max(0).mul(-0.62 * preset.air))).mul(0.92).max(rangeFogFactor(60, 260)); stage.fogNode = fog(air, thin);
   const hemi = new THREE.HemisphereLight(preset.fill[0], sea || preset.night ? preset.fill[1] : new THREE.Color(preset.fill[1]).lerp(new THREE.Color('#857867'), 0.7), preset.fill[2] * look.ambient); stage.add(hemi);
 
   const sun = new SunLight(preset.light, preset.power); sun.position.copy(sunDir); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.far = 70; sun.shadow.normalBias = 0.05; sun.shadow.bias = -0.0002; sun.shadow.radius = 2; stage.add(sun);
@@ -56,6 +56,7 @@ export async function createLook(scene, container) {
     main.contextNode = builtinAOContext(soft.getTextureNode().sample(screenUV).r); }
   }
   if (look.bloom) out = main.add(softGlow(main.getTextureNode()).mul(0.18 * look.bloom));
+  if (look.contrast && !scene.style) out = graded(out, look.contrast * (sea || plain ? 0.35 : preset.night ? 0.6 : 1));
   if (scene.style) { pipeline.outputColorTransform = false; out = (await import('./style.js')).restyle(scene.style, out, pre, renderer); }
   pipeline.outputNode = out;
 
@@ -67,6 +68,9 @@ export async function createLook(scene, container) {
     pace(dt) { seen++; if (dt > 0.02) slow++; if (seen === 120) { if (slow > 80 && quality > (phone ? 0.45 : 0.6) && document.hasFocus()) { quality -= 0.2; resize(); } seen = slow = 0; } }, backend: renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2',
     finish: () => renderer.backend.isWebGPUBackend ? renderer.backend.device.queue.onSubmittedWorkDone() : Promise.resolve(renderer.backend.gl.finish()) };
 }
+
+/** The last touch of a photograph: deeper shadows, clear lights, a little darker towards the corners. */
+function graded(c, k) { const v = max(vec4(c).rgb, vec3(0)), l = luminance(v).max(0.0001), curved = l.div(0.2).pow(1 + 0.22 * k).mul(0.2), q = screenUV.sub(0.5); return vec4(v.mul(curved.div(l)).mul(float(1).sub(dot(q, q).mul(0.62 * k))), 1); }
 
 /** Same look as the Three.js bloom (threshold 1, radius 0.4) with one small pass instead of eleven: the bright parts go to a quarter-size picture, its mip levels are the blur. */
 function softGlow(src) {

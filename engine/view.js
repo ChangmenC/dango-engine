@@ -82,7 +82,7 @@ async function main() {
   const view = scene.view ? await import(pack?.view ?? url(scene.view)) : null, spot = new THREE.Vector3();
   let mine = null, barsNow = '{}', pad = null; const screen = (at) => { spot.fromArray(at).project(camera); return spot.z > 1 ? null : [(spot.x + 1) / 2 * innerWidth, (1 - spot.y) / 2 * innerHeight]; };
   const headOf = (id) => { if (id === 'player') return [at.x, at.y + P.height + 0.25, at.z]; const t = sim.things.get(id); if (!t?.alive) return null; pose(t, blend); return [pb.x, pb.y + (t.walk ? t.capsule[1] : (t.size ?? t.box)?.[1] ?? 1) / 2 + 0.25, pb.z]; }, tags = createTags(screen, headOf, (h) => { const c = camera.position, to = [h[0] - c.x, h[1] - 0.3 - c.y, h[2] - c.z], hit = sim.ray([c.x, c.y, c.z], to, 200, true); return !hit || hit.distance > Math.hypot(...to) - 0.4; }); const noise = scene.sound ? (await import('./sound.js')).createSound(scene, files) : null;
-  let seenEvents = 0, frameEvents = []; const toast = (t) => { $('toast').textContent = t; $('toast').className = 'on'; clearTimeout(toast.t); toast.t = setTimeout(() => ($('toast').className = ''), 1400); };
+  let seenEvents = 0, frameEvents = []; const toast = (t) => { $('toast').textContent = t; $('toast').className = 'on'; toast.until = clock + 1.4; };
   $('dot').hidden = !firstPerson; $('keys').textContent = scene.hint || `WASD / 方向键 移动${firstPerson ? '　鼠标 看' : ''}　空格 跳跃${logic ? '　F / 鼠标 动作' : ''}　R 重来`;
   const effects = () => { frameEvents = sim.events.slice(seenEvents); seenEvents = sim.events.length; for (const e of frameEvents) { const f = sim.player.feet;
     if (e.type === 'landed') { hero.kick(-3); hand?.land(); puffs.burst(...f, 9, ['#fff8e6', '#e9e2d2'], { sp: 2, up: 1.4, size: 0.07 }); } else if (e.type === 'jump' || e.type === 'spring') { hero.kick(3); puffs.burst(...f, e.type === 'spring' ? 18 : 6, ['#ffffff', '#ffd0e6']); }
@@ -95,7 +95,7 @@ async function main() {
   /** First person: turn and tilt follow from where the simulation says the player looks. */
   const face = () => { const [x, y, z] = sim.aim; turn = Math.atan2(-x, -z); tilt = Math.asin(Math.max(-1, Math.min(1, y))); }, gaze = () => [-Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), -Math.cos(turn) * Math.cos(tilt)]; if (firstPerson) face();
   const sync = (dt, k = 1, snap = false) => {
-    blend = k; clock += dt; effects(); actors?.tick(sim, dt, clock, k, frameEvents); for (const m of moving) m.update(dt); const f = sim.player.feet, v = sim.player.velocity, o = before.get('player'); at.fromArray(f); if (o && k < 1) { pa.fromArray(o); if (pa.distanceTo(at) < 2) at.lerpVectors(pa, at, k); } at.y -= 0.02; /* the controller keeps a 2 cm gap; do not show it */
+    blend = k; clock += dt; if (toast.until && clock > toast.until) { toast.until = 0; $('toast').className = ''; } effects(); actors?.tick(sim, dt, clock, k, frameEvents); for (const m of moving) m.update(dt); const f = sim.player.feet, v = sim.player.velocity, o = before.get('player'); at.fromArray(f); if (o && k < 1) { pa.fromArray(o); if (pa.distanceTo(at) < 2) at.lerpVectors(pa, at, k); } at.y -= 0.02; /* the controller keeps a 2 cm gap; do not show it */
     hero.root.position.copy(at); hero.update(Math.min(dt, 0.05), clock, { speed: Math.hypot(v[0], v[2]), face: Math.atan2(sim.state.facing[0], sim.state.facing[1]), grounded: sim.player.grounded, vy: v[1], won: sim.state.status === 'won' }); puffs.update(dt);
     const bus = { event: (type, id) => frameEvents.some((e) => e.type === type && e.id === id) }; kit.tick(clock);
     for (const [id, n] of kit.nodes) { const t = sim.things.get(id); n.group.visible = !!t?.alive; if (n.parts) for (const f of n.parts) f(!!t?.alive); if (!t?.alive) continue; if (t.mass > 0 || t.move) { pose(t, k); n.group.position.copy(pb); n.group.quaternion.copy(qb); } n.update?.(clock, bus, dt); }
@@ -136,11 +136,11 @@ async bench(n, nonstop = false /* no pause for the screen: keeps the GPU at full
     screen, actors })) ?? null; if (mine?.hero === false) hero.root.traverse((o) => { o.layers.disableAll(); });
   sync(0, 1, true); while (actors && !actors.ready) await new Promise((r) => setTimeout(r, 5)); sync(0, 1, true);
   { // Draw everything once, also what is hidden or out of view: shaders get built now and not as hitches while playing.
-    const undo = [], cv = renderer.domElement; cv.style.visibility = 'hidden';
+    const undo = [], cv = renderer.domElement, cool = actors?.warm(); cv.style.visibility = 'hidden';
     stage.traverse((o) => { undo.push([o, o.visible, o.frustumCulled, o.count]); o.visible = true; o.frustumCulled = false; if (o.isInstancedMesh && !o.count) o.count = 1; });
     await rehearse(renderer.backend.device, render);
     for (let i = 0; i < 3; i++) { await new Promise(requestAnimationFrame); render(); await look.finish(); }
-    for (const [o, v, f, c] of undo) { o.visible = v; o.frustumCulled = f; if (o.isInstancedMesh) o.count = c; } cv.style.visibility = '';
+    for (const [o, v, f, c] of undo) { o.visible = v; o.frustumCulled = f; if (o.isInstancedMesh) o.count = c; } cool?.(); cv.style.visibility = '';
   }
   let last = 0, acc = 0, beat = 0; addEventListener('pagehide', keep); const loop = (now) => { if (++beat % 120 === 0) keep(); const dt = Math.min((now - last) / 1000, 0.1); acc += dt; last = now; if (spin) turn += ((on('KeyE') && !own.has('KeyE') ? 1 : 0) - (on('KeyQ') && !own.has('KeyQ') ? 1 : 0)) * dt * 2.2; while (acc >= DT) { step(input()); taps.clear(); pad?.taps.clear(); acc -= DT; } sync(dt, acc / DT); render(); look.pace(dt); };
   api.pause = (on) => { keys.clear(); taps.clear(); last = performance.now(); renderer.setAnimationLoop(on ? null : loop); }; if (!manual) api.pause(false);

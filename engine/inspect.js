@@ -66,6 +66,6 @@ export function ask(sim, q) {
   const at = sim.position(a);
   if (verb === 'where') return rv(at);
   if (verb === 'under') { const h = sim.ray([at[0], at[1] + (a === 'player' ? 0.2 : -sizeOf(sim.things.get(a))[1] / 2 - 0.01), at[2]], [0, -1, 0]); return h ? `${h.id}, ${r(Math.max(0, h.distance - (a === 'player' ? 0.2 : 0)))} m below` : 'nothing below'; }
-  const max = Number(b ?? 5);
-  return [...sim.things.values()].filter((t) => t.alive && t.id !== a).map((t) => { const x = aabb(t, sim.position(t.id)); return [t, Math.hypot(...at.map((v, i) => Math.max(0, x.min[i] - v, v - x.max[i])))]; }).filter(([, d]) => d <= max).sort((x, y) => x[1] - y[1]).slice(0, 12).map(([t, d]) => `${t.id} (${t.kind}) ${r(d)} m`).join('; ') || 'nothing';
+  const max = Number(b ?? 5), person = (t) => t.kind === 'walker'; // people: feet to feet, the same number as sim.near; things: to their nearest side
+  return [...sim.things.values()].filter((t) => t.alive && t.id !== a).map((t) => { if (person(t)) return [t, Math.hypot(...sim.position(t.id).map((v, i) => v - at[i]))]; const x = aabb(t, sim.position(t.id)); return [t, Math.hypot(...at.map((v, i) => Math.max(0, x.min[i] - v, v - x.max[i])))]; }).filter(([, d]) => d <= max).sort((x, y) => x[1] - y[1]).slice(0, 12).map(([t, d]) => `${t.id} (${t.kind}) ${r(d)} m`).join('; ') || 'nothing';
 }

@@ -1,7 +1,7 @@
 // Turns plain scene data into dressed-up props. Purely visual: physics never sees any of this.
 import { oaks as growOaks } from './oak.js';
 import * as THREE from 'three/webgpu';
-import { positionWorld, positionLocal, color, mix, floor, mod, mx_noise_float, vec3, vec2, float, fract, hash, smoothstep, step, abs, normalWorldGeometry, sin, uniform } from 'three/tsl';
+import { positionWorld, positionLocal, color, mix, floor, mod, mx_noise_float, vec3, vec2, float, fract, hash, smoothstep, step, abs, normalWorldGeometry, sin, uniform, attribute } from 'three/tsl';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as art from './art.js';
@@ -63,7 +63,7 @@ export function dress(stage, sim, scene, preset = {}, renderer) {
     else if (t.kind === 'goal') { const f = art.goal(g, 0, -h / 2, 0); update = (time) => f(time, sim.state.status === 'won'); }
     else if (skin === 'spikes') art.spikes(g, t.box, [0, 0, 0]);
     else if (skin === 'grass') {
-      art.island(g, { x0: -w / 2, x1: w / 2, top: h / 2, z: d / 2, straight: Math.min(1.2, h), deep: Math.max(h, Math.min(w, d) * 0.7) });
+      art.island(g, { x0: -w / 2, x1: w / 2, top: h / 2, z: d / 2, straight: Math.min(1.2, h), deep: Math.max(h, Math.min(w, d) * 0.7), lawn: ['toon', 'ink', 'comic', 'sketch', 'oil', 'pixel'].includes(scene.style) ? undefined /* drawn styles want calm areas */ : surface[t.move ? 'lawnFree' : 'lawn'] ??= relief(renderer, new THREE.MeshStandardMaterial(), 'lawn', attribute('color', 'vec3'), !!t.move) });
       if (t.dress !== false && !t.move) { strips.push([t.at[0] - w / 2, t.at[0] + w / 2, t.at[1] + h / 2, t.at[2], d / 2]); if (d >= 5) for (let x = -w / 2 + 1.6, i = 0; x < w / 2 - 1; x += 5.5, i++) (i % 3 === 2 ? pines : trees).push([t.at[0] + x, t.at[1] + h / 2, t.at[2] - d / 2 + 0.8, 1 + 0.35 * ((i * 7) % 3) / 2]); }
     } else if (skin === 'planks') { const own = new THREE.Group(), p = art.platform(own, w, h, d, t.color === '#8fa3b8' ? '#2f7fd6' : t.color, '#9be8ff'); p.position.y = h / 2; art.weld(g, own); if (t.move && t.move.to[1] === 0) { const jets = new THREE.Group(); jets.position.y = h / 2; g.add(jets); ticks.push(art.thrusters(jets, w, h)); } }
     else if (skin === 'crate') { const own = new THREE.Group(), c = art.crate(own, 1); c.scale.set(w, h, d); c.traverse((o) => { if (o.isMesh) o.material = surface[`crate${o.material.color.getHex()}`] ??= relief(renderer, new THREE.MeshStandardMaterial(), 'wood', `#${o.material.color.getHexString()}`, true); }); art.weld(g, own); }

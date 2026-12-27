@@ -1,0 +1,182 @@
+<p align="center"><img src="docs/media/hero.webp" width="100%" alt="Scenes made with dango-engine"></p>
+
+<h1 align="center">🍡 dango-engine</h1>
+
+<p align="center"><b>A 3D game engine for the web, made for AI agents.</b><br>You say what you want, your agent builds it: fewer tokens, less waiting, and the picture holds up.</p>
+
+<p align="center">
+<a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-ef7f98"></a>
+<img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A5%2022.15-93b858">
+<img alt="Three.js" src="https://img.shields.io/badge/three.js-r188%20WebGPU-1c1328">
+<img alt="Rapier" src="https://img.shields.io/badge/physics-Rapier-c99554">
+</p>
+
+<p align="center"><a href="#get-started">Get started</a>　·　<a href="#examples">Examples</a>　·　<a href="#numbers">Numbers</a>　·　<a href="#what-it-does">What it does</a>　·　<a href="#questions">Questions</a>　·　<a href="README.md">中文</a></p>
+
+---
+
+When an agent writes plain Three.js, most of its tokens go into the same work every time: setting up the renderer, tuning lights, writing physics and cameras, then taking screenshot after screenshot to find out what went wrong. dango-engine has all of that ready. The agent writes only what is special about your game.
+
+There are two ways to use it:
+
+- **Make a new game.** A level is one `scene.json`. The result packs into a single web page that opens with a double click, on phones too.
+- **Work on a project you already have.** It attaches to any Three.js project. Point at something in the picture and the agent learns which file and line made it. After a change, it compares the pictures and tells you if anything else moved.
+
+## Numbers
+
+The same AI model got the same brief twice: once with plain Three.js, once with dango-engine. Each cell is one complete run, and runs vary, so read this as a trend.
+
+| Game | Tokens, plain | Tokens, dango | Saved | Time, plain | Time, dango | Saved |
+|---|---|---|---|---|---|---|
+| Knock down the blocks | 79,048 | **56,215** | 29% | 4.8 min | **1.7 min** | 64% |
+| Island from Blender | 95,627 | **59,286** | 38% | 5.5 min | **1.4 min** | 74% |
+| Platformer | 113,084 | **66,039** | 42% | 11.9 min | **2.3 min** | 81% |
+| Courtyard (first person, two levels, enemies that find their way) | 164,761 | **136,390** | 17% | 28.2 min | **17.5 min** | 38% |
+| **Total** | **452,520** | **317,930** | **30%** | **50.4 min** | **22.9 min** | **55%** |
+
+The agent wrote 85% less code. The courtyard saves the least because much of its work is designing levels and characters, and no engine can skip that.
+
+<details>
+<summary>How these numbers were made, and what to discount</summary>
+
+- Each plain Three.js game was made once. The dango side went through more than one round. The first round used fewer tokens but looked worse, so we added art to the engine and ran it again. The table shows the later round.
+- The later platformer run first hit an engine bug and used 99,999 tokens. The table shows 66,039, from the run after the fix. Counting the run with the bug, the total saving is 22%.
+- The first courtyard round used 131,709 tokens and looked worse than the plain version, so it is not in the table. Grass, sky and lighting in the engine were improved again before the picture below was taken. The level files did not change.
+- Tokens cover the whole job, including reading the manual and looking at screenshots. The cost of building the engine itself is not included.
+
+</details>
+
+The two sides look about equally good. This is the courtyard, plain Three.js on the left and dango-engine on the right. The left one has a little more small detail.
+
+![The same brief, made both ways](docs/media/arena.jpg)
+
+Changing an existing project, with the same five edits:
+
+| Project | No tool | threejs-devtools-mcp | dango-engine |
+|---|---|---|---|
+| Convenience store at night | 272,940 tokens | 233,561 | **184,822 (32% less)** |
+| Arena page in FF14 style | 242,532 tokens | 223,978 | **189,349 and 201,100 in two runs (17% to 22% less)** |
+
+Where it does not win:
+
+- A frame takes about twice the time of hand-written Three.js (1.7 to 3.8 ms against 0.7 to 1.7 ms), because physics, contact shadows, glow and sky are on by default. The limit for 60 frames a second is 16.7 ms. Measured on an RTX 4070 Ti.
+- Small scenes load 0.4 to 0.9 seconds slower. Effects are prepared up front so that play does not stutter.
+- For one very small thing, plain Three.js is enough. The bigger the project and the more you change it, the more you save.
+
+All measurements are in [性能体检.md](性能体检.md) (Chinese).
+
+## Get started
+
+You need Node.js 22.15 or later.
+
+```bash
+npm install -g github:ChangmenC/dango-engine
+npx playwright-core install chromium     # the browser your agent looks through, once only
+```
+
+Then run this once in your project folder:
+
+```bash
+dango install
+```
+
+Claude Code, Codex, Cursor and Gemini will know how to use it. Now say what you want, for example:
+
+> Use dango to make a small platformer in a rainy street at night. Collect five coins, then reach the goal.
+
+## Examples
+
+### Make a new game
+
+This is a whole level. Sky, sea, clouds, light, physics, character, camera, score and restart are already there:
+
+```json
+{ "name": "Demo", "sky": "sunset", "weather": "petals", "player": { "at": [-3, 0.1, 0] },
+  "things": [
+    { "id": "start", "box": [12, 1, 7], "at": [0, -0.5, 0], "skin": "grass" },
+    { "id": "ferry", "box": [3.4, 0.4, 3.4], "at": [8, -0.2, 0], "move": { "to": [4, 0, 0], "seconds": 5 } },
+    { "id": "mid", "box": [14, 1, 7], "at": [21, -0.5, 0], "skin": "grass" },
+    { "id": "coin", "kind": "coin", "at": [0, 1, 0], "repeat": { "count": [3, 1, 1], "step": [1.4, 0, 0] } },
+    { "id": "end", "kind": "goal", "at": [26, 1, 0] } ] }
+```
+
+The agent plays and checks it in text, and rarely needs a screenshot:
+
+```bash
+dango check scene.json                                  # find mistakes and say how to fix them
+dango play  scene.json "right 60; right+jump 20"        # run it without a browser, print what happened
+dango shot  scene.json out.png "right 60 | wait 30"     # when it needs to look: several moments in one picture
+dango pack  scene.json game.html                        # pack it into one file
+```
+
+### Enemies and characters of your own
+
+A character is described in parts. Walking, running, jumping, attacking and falling are already animated, and characters find their way around walls:
+
+```json
+"figures": { "ronin": { "legs": "#1d1b22", "hair": "none", "stance": "ready", "parts": [
+  { "on": "head",  "cone": [0.34, 0.2], "at": [0, 1.8, 0], "color": "#b08d52" },
+  { "on": "handR", "box": [0.02, 0.05, 1], "at": [-0.25, 0.8, 0.5], "metal": true } ] } },
+"things": [ { "id": "foe", "kind": "walker", "figure": "ronin", "at": [9, 0, -4], "color": "#7a2f2a" } ]
+```
+
+![Characters made of parts](docs/media/figures.jpg)
+
+Rules go into `logic.js`. This one line makes him chase the player:
+
+```js
+export function start(sim) { sim.walk('foe', 'player', { stop: 1.4 }); }
+```
+
+### Take over an existing Three.js project
+
+```bash
+dango open index.html             # open it without changing a line
+dango find "at 0.4 0.6"           # what is at this point of the picture? -> body, carMat.js line 64, and its values
+dango set 134 material.roughness 0.6 --save    # change a value and write it back to the source
+dango diff before                 # compare with the picture from before
+```
+
+## What it does
+
+| | |
+|---|---|
+| **Picture** | 9 skies, moving clouds and mist, soft shadows, glow, reflections; 20 surfaces such as stone, brick, wood, roof tiles and metal |
+| **Weather** | Rain, snow, fog, petals, leaves, fireflies, lightning; rain wets the ground and roofs keep it off |
+| **Style** | One word: toon, ink, oil, pixel, comic, sketch, old TV, film, black and white, dream |
+| **Physics** | Rapier; crates to push, moving platforms, springs, switches. The same input always gives the same result, so an agent can check its work |
+| **Characters** | Path finding, following, health bars, speech bubbles, knockback; characters made of parts or an animated .glb |
+| **Camera** | Follow, orbit, first person with something in your hands; touch buttons appear on phones |
+| **Sound** | Built-in effects, and your own music |
+| **Models** | Blender, FBX, OBJ, STL, PLY and USD in one command, with collision shapes made for you |
+| **Debugging** | `dango perf --why` shows what each effect costs; during development, press F2 to click things and drag sliders |
+| **For agents** | Command line, MCP and a Claude Code skill. The manual is read only when needed |
+
+![One word, another style](docs/media/styles.jpg)
+
+It can carry bigger things too. This small twelve-player battle, with capture points, skills and teammates, is made with it (shown as a demo, its code is not in this repository):
+
+![A small twelve-player battle](docs/media/frontier.webp)
+
+## See it yourself
+
+```bash
+git clone https://github.com/ChangmenC/dango-engine && cd dango-engine && npm install
+npm run showcase
+```
+
+The page runs both versions of a game side by side. One set of keys plays both. The page is in Chinese.
+
+## Questions
+
+**Do I need to write code?** No. You say what you want and the agent writes it. If you like to tune things yourself, press F2 during development. That panel is not in the packed game.
+
+**What if Three.js updates?** The engine uses Three.js without changing its source. After an update, run `npm test`; it points at whatever broke.
+
+**My antivirus complains.** The engine opens a browser without a window to look at the picture, and some antivirus programs do not like that. You can allow it.
+
+**Does it run on phones?** The packed file has touch buttons and lowers its resolution to suit the phone. So far it has only been tested on simulated phone screens.
+
+## License
+
+The code is [MIT](LICENSE). It builds on [Three.js](https://threejs.org) (MIT), [Rapier](https://rapier.rs) (Apache-2.0) and [Playwright](https://playwright.dev) (Apache-2.0).

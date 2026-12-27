@@ -4,10 +4,11 @@ const V = (a) => ({ x: a[0], y: a[1], z: a[2] }), flat = (a, b) => Math.hypot(a[
 
 /** The walkable ground, looked up when it is needed and remembered. All places are FEET positions. */
 export function createGround(world, RAPIER, things) {
-  let known = new Map(), fresh = 0; const F = RAPIER.QueryFilterFlags, FIXED = F.ONLY_FIXED | F.EXCLUDE_SENSORS, upright = { x: 0, y: 0, z: 0, w: 1 }, shapes = new Map();
+  let known = new Map(), fresh = 0; const avoid = new Set(); /* where somebody got stuck */ const F = RAPIER.QueryFilterFlags, FIXED = F.ONLY_FIXED | F.EXCLUDE_SENSORS, upright = { x: 0, y: 0, z: 0, w: 1 }, shapes = new Map();
   const shape = (r, h) => { const k = `${r}|${h}`; if (!shapes.has(k)) shapes.set(k, new RAPIER.Capsule(Math.max(0.01, (h - STEP) / 2 - r * 0.9), r * 0.9)); return shapes.get(k); };
   /** Height of the floor at x, z for somebody who stands at height y next to it; null when there is none or something is in the way. */
   const stand = (x, z, y, r, h) => {
+    if (avoid.size && avoid.has(`${Math.round(x / CELL)},${Math.round(z / CELL)}`)) return null;
     const hit = world.castRay(new RAPIER.Ray({ x, y: y + STEP + 0.05, z }, { x: 0, y: -1, z: 0 }), STEP + 0.05 + DROP, true, FIXED); if (!hit || hit.timeOfImpact <= 0) return null;
     const floor = y + STEP + 0.05 - hit.timeOfImpact; if (world.intersectionWithShape({ x, y: floor + STEP + (h - STEP) / 2, z }, upright, shape(r, h), FIXED)) return null;
     for (const t of things.values()) if (t.kind === 'hazard' && t.alive && Math.abs(x - t.at[0]) < (t.box?.[0] ?? 1) / 2 + r && Math.abs(z - t.at[2]) < (t.box?.[2] ?? 1) / 2 + r && Math.abs(floor - t.at[1]) < 1.5) return null;
@@ -35,7 +36,7 @@ export function createGround(world, RAPIER, things) {
     const points = []; let at = from; for (let i = 0; i < list.length;) { let j = i, far = list.length - 1; while (j < far) { const m = Math.ceil((j + far) / 2); if (clear(at, list[m], r, h)) j = m; else far = m - 1; } yield; /* the farthest place in a straight line */ points.push(list[j]); at = list[j]; i = j + 1; } return { points, whole: !!end };
   };
   const path = (...a) => { const s = search(...a); for (;;) { const n = s.next(); if (n.done) return n.value; } };
-  return { path, search, clear, stand, forget: () => { known = new Map(); } };
+  return { path, search, clear, stand, forget: () => { known = new Map(); avoid.clear(); }, block: (x, z) => { avoid.add(`${Math.round(x / CELL)},${Math.round(z / CELL)}`); known = new Map(); } };
 }
 
 export function createWalkers({ world, RAPIER, things, sim, scene, mover }) {
@@ -58,17 +59,24 @@ export function createWalkers({ world, RAPIER, things, sim, scene, mover }) {
         if (to) {
           const d = flat(at, to);
           const full = d > w.stop && d < 4 && crew.some((o) => o !== t && o.alive && o.walk.there && o.walk.key === w.key && flat(feet(o), at) < r + o.capsule[0] + 0.2); // the place is taken by others who go there: next to them counts
-          if ((d <= w.stop || full) && Math.abs(at[1] - to[1]) < 1.6) { if (typeof w.goal === 'string') { if (d > 0.01) w.face = [(to[0] - at[0]) / d, (to[2] - at[2]) / d]; } if (!w.there) { w.there = true; if (w.fixed) sim().emit('arrived', t.id); } if (!w.fixed) { w.leg++; w.again = 0; w.there = false; } w.route = []; if (typeof w.goal === 'string') w.again = Math.min(w.again, frame + 10); }
+          let side = null; if (full && w.stop > 0.6) { // stand around it instead of queueing
+            const mine = Math.atan2(at[0] - to[0], at[2] - to[2]), wide = 2 * Math.asin(Math.min(1, (r + 0.12) / w.stop)), used = crew.filter((o) => o !== t && o.alive && o.walk.there && o.walk.key === w.key).map((o) => { const p = feet(o); return Math.atan2(p[0] - to[0], p[2] - to[2]); }), free = (a) => used.every((u) => Math.abs(Math.atan2(Math.sin(a - u), Math.cos(a - u))) >= wide * 0.98);
+            for (let i = 0; i < 24 && side === null; i++) for (const s of n % 2 ? [1, -1] : [-1, 1]) { const a = mine + s * i * 0.14; if (side === null && free(a)) side = [s, i * 0.14]; }
+            if (side) { const a = mine + side[0] * Math.min(side[1], 0.6), p = [to[0] + Math.sin(a) * w.stop * 0.92, to[1], to[2] + Math.cos(a) * w.stop * 0.92]; if (ground.clear(at, p, r, h)) { const l = flat(at, p) || 1; wx = (p[0] - at[0]) / l; wz = (p[2] - at[2]) / l; } else side = null; }
+          }
+          if (side) { w.there = false; w.route = []; } else if ((d <= w.stop || full) && Math.abs(at[1] - to[1]) < 1.6) { if (typeof w.goal === 'string') { if (d > 0.01) w.face = [(to[0] - at[0]) / d, (to[2] - at[2]) / d]; } if (!w.there) { w.there = true; if (w.fixed) sim().emit('arrived', t.id); } if (!w.fixed) { w.leg++; w.again = 0; w.there = false; } w.route = []; if (typeof w.goal === 'string') w.again = Math.min(w.again, frame + 10); }
           else {
             if (d > w.stop + 0.5) w.there = false;
             const same = w.to && w.route.length && frame < w.until && Math.hypot(to[0] - w.to[0], to[1] - w.to[1], to[2] - w.to[2]) < 0.3; // the goal has not moved: the way is still good
             if (frame >= w.again && same) w.again = frame + 12; else if (frame >= w.again && w.grounded && !w.job) { w.to = [...to]; w.job = ground.search(at, to, r, h); }
             while (w.job && ways > 0) { ways--; const s = w.job.next(); if (!s.done) continue; w.job = null; w.route = s.value.points; w.whole = s.value.whole; w.until = frame + 150 + n % 30; w.again = frame + (typeof w.goal === 'string' ? 24 : 90) + n % 12; }
             while (w.route.length > 1 && flat(at, w.route[0]) < 0.25) w.route.shift(); const next = w.route[0];
-            if (next) { const l = flat(at, next); if (l > 0.08) { const k = Math.min(1, l / (w.speed * DT * 6)); wx = (next[0] - at[0]) / l * k; wz = (next[2] - at[2]) / l * k; } }
+            if (next) { const l = flat(at, next); if (l > 0.08) { const k = Math.min(1, l / (w.speed * DT * 6), w.route.length === 1 ? Math.max(0.25, (d - w.stop + 0.12) / (w.speed * 0.12)) : 1); wx = (next[0] - at[0]) / l * k; wz = (next[2] - at[2]) / l * k; } }
           }
         }
         if (Math.hypot(wx, wz) > 0.1) { const l = Math.hypot(wx, wz), f = 0.2, x = w.face[0] + (wx / l - w.face[0]) * f, z = w.face[1] + (wz / l - w.face[1]) * f, m = Math.hypot(x, z) || 1; w.face = [x / m, z / m]; }
+        // Wants to go but does not get anywhere (a corner the search took for a step): remember that spot as closed and look for another way.
+        if (Math.hypot(wx, wz) > 0.3 && w.grounded && w.from) { if (flat(at, w.from) > 0.25) { w.from = at; w.stuck = 0; } else if (++w.stuck > 45) { const l = Math.hypot(wx, wz); for (const k of [0.4, 0.75]) ground.block(at[0] + wx / l * k, at[2] + wz / l * k); w.stuck = 0; w.until = w.again = 0; w.job = null; w.route = []; w.tries = (w.tries ?? 0) + 1; if (w.tries === 4) sim().emit('stuck', t.id); } } else { w.from = at; w.stuck = 0; }
         const ease = w.grounded ? 0.2 : 0.04; w.vel[0] += (wx * w.speed - w.vel[0]) * ease; w.vel[2] += (wz * w.speed - w.vel[2]) * ease; for (const i of [0, 2]) if (Math.abs(w.vel[i]) < 1e-3) w.vel[i] = 0;
         let sx = 0, sz = 0; for (let j = 0; j < crew.length; j++) { const o = crew[j], p = spots[j]; if (j === n || !o.alive) continue; const dx = at[0] - p[0], dz = at[2] - p[2], d = Math.hypot(dx, dz), room = r + o.capsule[0] + 0.1; if (d >= room || Math.abs(at[1] - p[1]) > h) continue; const k = (room - d) * 7; if (d > 0.001) { sx += dx / d * k; sz += dz / d * k; } else sx += n % 2 ? k : -k; }
         w.vel[1] = w.grounded && w.vel[1] <= 0 ? -0.5 : Math.max(w.vel[1] + scene.gravity * DT, -40); if (w.vel[1] > 0) ctl.disableSnapToGround(); else ctl.enableSnapToGround(0.3);

@@ -43,13 +43,13 @@ export function makeClouds(scene, { min, max }, low) {
   return t => { mesh.position.x = Math.sin(t * .02) * 6; };
 }
 
-const GRASS = ['#69bf45', '#8fd957', '#4fa83c'].map(c => new THREE.Color(c)), DIRT = new THREE.Color('#8a5f3f');
+const GRASS = ['#6cb14a', '#97c95c', '#4c9440'].map(c => new THREE.Color(c)), DIRT = new THREE.Color('#8a5f3f');
 const grassMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9 });
 const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, flatShading: true });
 const ROCK = ['#b9a184', '#9c8369', '#cdb797', '#7d6a5b'].map(c => new THREE.Color(c));
 
 // x0..x1, top height, straight = depth of the vertical wall, deep = total depth of the tapered underside
-export function island(scene, { x0, x1, top, z = 3, straight = 1.2, deep = 6, cz = 0 }) {
+export function island(scene, { x0, x1, top, z = 3, straight = 1.2, deep = 6, cz = 0, lawn = grassMat }) {
   const w = x1 - x0, cx = (x0 + x1) / 2, d = z * 2, S = Math.max(2, Math.round(w * 2.5)), D = Math.max(2, Math.round(d * 2.5));
   const cap = new THREE.BoxGeometry(w, .45, d, S, 1, D), p = cap.attributes.position;
   for (let i = 0; i < p.count; i++) {
@@ -62,7 +62,7 @@ export function island(scene, { x0, x1, top, z = 3, straight = 1.2, deep = 6, cz
     c.copy(GRASS[0]).lerp(GRASS[1], a * .9).lerp(GRASS[2], b * .4);
     if (ny < .5) c.multiplyScalar(y < 0 ? .72 : 1.02); else { const e = Math.min(w / 2 - Math.abs(x), z - Math.abs(Z)); if (e < .3) c.lerp(GRASS[1], .55); }
   });
-  const capM = shadow(new THREE.Mesh(cap, grassMat)); capM.position.set(cx, top - .225, cz); scene.add(capM);
+  const capM = shadow(new THREE.Mesh(cap, lawn)); capM.position.set(cx, top - .225, cz); scene.add(capM);
   const H = straight + deep, R = Math.max(5, Math.round(H * 1.5)); let rock = new THREE.BoxGeometry(w - .1, H, d - .1, Math.max(3, Math.round(w * 1.1)), R, 6);
   const q = rock.attributes.position;
   for (let i = 0; i < q.count; i++) {
@@ -208,13 +208,15 @@ export function hero(scene, color = '#ff7d3b', fine = 1 /* 0.5: a quarter of the
 }
 export function particles(scene, N = 220) {
   const m = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), std('#fff', { roughness: .8, emissive: '#fff', emissiveIntensity: .12 }), N), P = [], o = new THREE.Object3D(), c = new THREE.Color(); m.frustumCulled = false; let k = 0;
-  let lights = null; const beam = () => { const n = 128, c2 = document.createElement('canvas'); c2.width = c2.height = n; const g = c2.getContext('2d'); g.translate(n / 2, n / 2); const r = g.createRadialGradient(0, 0, 0, 0, 0, n / 2); r.addColorStop(0, '#fff'); r.addColorStop(.18, 'rgba(255,255,255,.75)'); r.addColorStop(.5, 'rgba(255,255,255,.12)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; for (let i = 0; i < 7; i++) { g.rotate(.9); g.beginPath(); g.moveTo(0, -9); g.lineTo(n * (i % 2 ? .49 : .3), 0); g.lineTo(0, 9); g.fill(); } g.beginPath(); g.arc(0, 0, n * .2, 0, 7); g.fill(); const map = new THREE.CanvasTexture(c2); return [0, 1, 2, 3].map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); s.visible = false; s.life = 0; s.renderOrder = 9; scene.add(s); return s; }); }; let turnOf = 0;
+  let lights = null; const beam = () => { const n = 128, c2 = document.createElement('canvas'); c2.width = c2.height = n; const g = c2.getContext('2d'); g.translate(n / 2, n / 2); const r = g.createRadialGradient(0, 0, 0, 0, 0, n / 2); r.addColorStop(0, '#fff'); r.addColorStop(.18, 'rgba(255,255,255,.75)'); r.addColorStop(.5, 'rgba(255,255,255,.12)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; for (let i = 0; i < 7; i++) { g.rotate(.9); g.beginPath(); g.moveTo(0, -9); g.lineTo(n * (i % 2 ? .49 : .3), 0); g.lineTo(0, 9); g.fill(); } g.beginPath(); g.arc(0, 0, n * .2, 0, 7); g.fill(); const map = new THREE.CanvasTexture(c2); return [0, 1, 2, 3].map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); s.visible = false; s.life = 0; s.renderOrder = 9; scene.add(s); return s; }); }; let turnOf = 0, dusty = null; const cloud = () => { const n = 128, c2 = document.createElement('canvas'); c2.width = c2.height = n; const g = c2.getContext('2d'); for (let i = 0; i < 26; i++) { const a = i * 2.4, q = Math.sqrt(i / 26) * n * .27, x = n / 2 + Math.cos(a) * q, y = n / 2 + Math.sin(a) * q, R = n * (.1 + (i * 7 % 5) * .022), r = g.createRadialGradient(x, y, 0, x, y, R); r.addColorStop(0, `rgba(255,255,255,${.2 + (i * 3 % 4) * .06})`); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, n, n); } const map = new THREE.CanvasTexture(c2); return Array.from({ length: 24 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false })); s.visible = false; s.renderOrder = 8; scene.add(s); return s; }); };
   o.scale.setScalar(0); o.updateMatrix(); for (let i = 0; i < N; i++) { P.push({ l: 0 }); m.setMatrixAt(i, o.matrix); m.setColorAt(i, c); } scene.add(m);
   return {
     /** A flash of light for one moment: muzzle, hit, spell. */
     flash(x, y, z, size = 1, color = '#ffd28a', life = .07) { lights ??= beam(); const s = lights[turnOf++ % 4]; s.position.set(x, y, z); s.material.color.set(color).multiplyScalar(2); s.material.rotation = rnd(0, 6.28); s.size = size; s.life = s.full = life; s.scale.setScalar(size); s.visible = true; },
+    /** Soft dust that spreads and thins out: someone falls, a wall is hit. */
+    dust(x, y, z, size = 1, color = '#b9aa98', n = 6) { dusty ??= cloud(); for (let i = 0; i < n; i++) { const s = dusty[turnOf++ % dusty.length], a = rnd() * 6.283, v = size * (.3 + rnd() * .6); Object.assign(s, { life: .9 + rnd() * .5, size: size * (.5 + rnd() * .5), v: [Math.cos(a) * v, size * (.25 + rnd() * .5), Math.sin(a) * v] }); s.full = s.life; s.material.color.set(color); s.material.rotation = a; s.position.set(x + s.v[0] * .3, y + rnd() * .3 * size, z + s.v[2] * .3); s.material.opacity = 0; s.visible = true; } },
     burst(x, y, z, n, colors, { sp = 3, up = 3, g = 9, size = .08, life = .7, flat = 1 } = {}) { for (let i = 0; i < n; i++) { const a = rnd() * 6.283, s = sp * (.4 + rnd() * .6); P[k] = { x, y, z, a: Math.cos(a) * s, b: up * (.3 + rnd() * .7), c: Math.sin(a) * s * flat, g, s: size * (.6 + rnd() * .8), l: life * (.6 + rnd() * .4), L: life }; m.setColorAt(k, c.set(colors[rnd() * colors.length | 0])); k = (k + 1) % N; } m.instanceColor.needsUpdate = true; },
-    update(dt) { if (lights) for (const s of lights) if (s.visible) { s.life -= dt; if (s.life <= 0) s.visible = false; else { const k = s.life / s.full; s.material.opacity = k; s.scale.setScalar(s.size * (1.25 - k * .25)); } } P.forEach((p, i) => { if (p.l <= 0) return; p.l -= dt; p.b -= p.g * dt; const f = 1 - dt * 1.6; p.a *= f; p.c *= f; p.x += p.a * dt; p.y += p.b * dt; p.z += p.c * dt; o.position.set(p.x, p.y, p.z); o.scale.setScalar(Math.max(0, p.s * Math.min(1, p.l / p.L * 1.8))); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.instanceMatrix.needsUpdate = true; },
+    update(dt) { if (dusty) for (const s of dusty) if (s.visible) { s.life -= dt; if (s.life <= 0) { s.visible = false; continue; } const k = s.life / s.full, f = 1 - dt * 2.2; s.v[0] *= f; s.v[1] *= f; s.v[2] *= f; s.position.x += s.v[0] * dt; s.position.y += s.v[1] * dt; s.position.z += s.v[2] * dt; s.scale.setScalar(s.size * (1.9 - k)); s.material.opacity = Math.min(1, (1 - k) * 8) * k * .6; } if (lights) for (const s of lights) if (s.visible) { s.life -= dt; if (s.life <= 0) s.visible = false; else { const k = s.life / s.full; s.material.opacity = k; s.scale.setScalar(s.size * (1.25 - k * .25)); } } P.forEach((p, i) => { if (p.l <= 0) return; p.l -= dt; p.b -= p.g * dt; const f = 1 - dt * 1.6; p.a *= f; p.c *= f; p.x += p.a * dt; p.y += p.b * dt; p.z += p.c * dt; o.position.set(p.x, p.y, p.z); o.scale.setScalar(Math.max(0, p.s * Math.min(1, p.l / p.L * 1.8))); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.instanceMatrix.needsUpdate = true; },
   };
 }
 
@@ -254,9 +256,12 @@ export function cabin(scene, at, yaw, k) { // log cabin with warm windows, front
 export function mountains(scene, { min, max }, low) {
   const cx = (min[0] + max[0]) / 2, wide = max[0] - min[0] + 260, A = new THREE.Color('#5d6b80'), B = new THREE.Color('#f3f7fc'), C = new THREE.Color('#3f5a55');
   for (const [z, high, sd] of [[min[2] - 42, 26, 3], [min[2] - 95, 54, 11]]) {
-    const depth = 46, nx = Math.round(wide / 2.2), nz = 22, geo = new THREE.PlaneGeometry(wide, depth, nx, nz).rotateX(-Math.PI / 2), p = geo.attributes.position;
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i) + cx, d = p.getZ(i) / depth + .5, ridge = Math.sin(Math.min(1, (1 - d) * 1.35) * Math.PI / 2) ** 1.2, f = (s, o) => 1 - Math.abs(noise(x * s + o, d * depth * s, sd) * 2 - 1); p.setY(i, ridge * high * (f(.028, 0) ** 1.6 * .62 + f(.075, 9) * .25 + f(.2, 5) * .1 + noise(x * .6, d * 26, sd) * .04)); }
-    geo.computeVertexNormals(); paint(geo, (c, x, y, zz, n) => { const t = y / high + (noise(x * .09, zz * .09, 2) - .5) * .3; c.copy(t < .16 ? C : A).lerp(B, sm(Math.min(1, Math.max(0, (t - .25) * 1.5 + (n - .6) * 2.2)))); }); const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 })); m.position.set(cx, low - 1, z); m.frustumCulled = false; m.userData.fx = true; scene.add(m);
+    const depth = 46, nx = Math.round(wide / 1.3), nz = 40, geo = new THREE.PlaneGeometry(wide, depth, nx, nz).rotateX(-Math.PI / 2), p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i) + cx, d = p.getZ(i) / depth + .5, ridge = Math.sin(Math.min(1, (1 - d) * 1.35) * Math.PI / 2) ** 1.2, f = (s, o) => 1 - Math.abs(noise(x * s + o, d * depth * s, sd) * 2 - 1); const a = f(.026, 0) ** 1.7, b = f(.068, 9) ** 1.4, c = f(.16, 5); p.setY(i, ridge * high * (a * .6 + a * b * .34 + b * .1 + (a * .6 + .4) * c * c * .17)); }
+    // Rubble slides down what is too steep, as on a real mountain; the fine cracks come after it.
+    { const W = nx + 1, dx = wide / nx, dz = depth / nz, h = Float32Array.from({ length: p.count }, (_, i) => p.getY(i)); for (let k = 0; k < 46; k++) for (let j = 0; j <= nz; j++) for (let i = 0; i < nx; i++) { const at = j * W + i; for (const [to, most] of j < nz ? [[at + 1, dx * 1.25], [at + W, dz * 1.25]] : [[at + 1, dx * 1.25]]) { const over = Math.abs(h[at] - h[to]) - most; if (over > 0) { const m = over * .28 * Math.sign(h[at] - h[to]); h[at] -= m; h[to] += m; } } }
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i) + cx, d = p.getZ(i) / depth + .5, up = Math.min(1, h[i] / high * 2), f = (s, o) => 1 - Math.abs(noise(x * s + o, d * depth * s, sd) * 2 - 1); p.setY(i, h[i] + up * high * (f(.3, 3) * .06 + noise(x * .9, d * 60, sd) * .03)); } }
+    geo.computeVertexNormals(); paint(geo, (c, x, y, zz, n) => { const t = y / high + (noise(x * .09, zz * .09, 2) - .5) * .25, k = noise(x * .5, y * .9, zz * .5); c.copy(t < .16 ? C : A).multiplyScalar(.62 + k * .55).lerp(B, sm(Math.min(1, Math.max(0, (t - .3) * .9 + (n - .66) * 5.5 + (k - .5) * .5)))); }); const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 })); m.position.set(cx, low - 1, z); m.frustumCulled = false; m.userData.fx = true; scene.add(m);
   }
   const base = new THREE.Mesh(new THREE.PlaneGeometry(wide, 260).rotateX(-Math.PI / 2), std('#dbe6f2', { roughness: .95 })); base.position.set(cx, low - .5, min[2] - 60); base.receiveShadow = true; base.userData.fx = true; scene.add(base);
 }

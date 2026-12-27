@@ -92,7 +92,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
     tapped: () => false,
     /** Adds a thing while playing: spawn({ sphere: 0.3, at: [0, 2, 0], mass: 8, velocity: [20, 2, 0] }) -> id */
     spawn({ velocity, ...raw }) {
-      const { scene: one, errors } = normalize({ things: [{ id: `spawn${++spawned}`, ...raw }] }), t = one?.things[0];
+      const { scene: one, errors } = normalize({ things: [{ id: `spawn${++spawned}`, ...raw }], figures: scene.figures }), t = one?.things[0];
       if (errors.length || things.has(t.id)) throw new Error(`spawn: ${errors[0] ?? `id "${t.id}" is already used`}`);
       add(t); if (velocity) things.get(t.id).body.setLinvel(V(velocity), true); return t.id;
     },

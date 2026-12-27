@@ -1,0 +1,1 @@
+export function start(sim){sim.walk('run',[-8,0,-3]);}export function tick(sim){const f=sim.state.frame;if(f===45){sim.act('p','wave');}if(f===58)sim.act('s','attack');}

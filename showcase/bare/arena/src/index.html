@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>守住庭院</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#120d12;color:#f3e9d8;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;pointer-events:none;text-shadow:0 1px 4px #000a;z-index:2;transition:opacity .3s}
+body:not(.play) .hud{opacity:0}
+#cross{left:50%;top:50%;width:0;height:0}
+#cross i{position:absolute;background:#fff;box-shadow:0 0 3px #000c;border-radius:1px}
+#cross i:nth-child(1){width:2px;height:9px;left:-1px;top:calc(-15px - var(--s,0px))}
+#cross i:nth-child(2){width:2px;height:9px;left:-1px;top:calc(6px + var(--s,0px))}
+#cross i:nth-child(3){height:2px;width:9px;top:-1px;left:calc(-15px - var(--s,0px))}
+#cross i:nth-child(4){height:2px;width:9px;top:-1px;left:calc(6px + var(--s,0px))}
+#cross i:nth-child(5){width:3px;height:3px;left:-1.5px;top:-1.5px;border-radius:50%}
+#mark{position:absolute;left:-14px;top:-14px;width:28px;height:28px;opacity:0;transform:rotate(45deg)}
+#mark:before,#mark:after{content:"";position:absolute;background:linear-gradient(90deg,#ffd9a0 32%,transparent 32% 68%,#ffd9a0 68%);width:28px;height:3px;top:12.5px;left:0}
+#mark:after{transform:rotate(90deg)}
+#mark.kill:before,#mark.kill:after{background:linear-gradient(90deg,#ff5a3c 32%,transparent 32% 68%,#ff5a3c 68%)}
+#hp{left:calc(26px + env(safe-area-inset-left));bottom:26px;width:min(300px,38vw)}
+#hp b{font-size:26px;font-variant-numeric:tabular-nums}#hp span{font-size:13px;opacity:.75;margin-right:10px;letter-spacing:.2em}
+#bar{height:14px;margin-top:6px;border:1px solid #f3e9d8a0;padding:2px;background:#0007;border-radius:3px;position:relative}
+#lag,#fill{position:absolute;left:2px;top:2px;bottom:2px;width:calc(100% - 4px);transform-origin:left;border-radius:1px}
+#lag{background:#f7d9a5;transition:transform .5s .15s}#fill{background:linear-gradient(#ef6a4c,#b32b22)}
+#left{right:calc(26px + env(safe-area-inset-right));top:20px;text-align:right}
+#left b{font-size:40px;line-height:1;font-variant-numeric:tabular-nums}#left span{font-size:13px;opacity:.8;letter-spacing:.15em;display:block;margin-bottom:2px}
+#time{left:calc(26px + env(safe-area-inset-left));top:20px;font-variant-numeric:tabular-nums}
+#time b{font-size:24px}#time span{display:block;font-size:13px;opacity:.8;margin-top:2px}
+#ban{left:0;right:0;top:20%;text-align:center;font:40px "STKaiti","KaiTi","Kaiti SC",serif;letter-spacing:.3em;opacity:0}
+body.play #ban.on{animation:ban 2.6s}
+@keyframes ban{0%{opacity:0;transform:translateY(12px)}15%,70%{opacity:1;transform:none}100%{opacity:0}}
+#vig{position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(ellipse at center,transparent 60%,#0006 120%)}
+#hurt{position:fixed;inset:0;pointer-events:none;z-index:1;opacity:0;background:radial-gradient(ellipse at center,#a0100000 38%,#a01000d0 110%)}
+#panel{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:linear-gradient(90deg,#0c070bd9,#0c070b80);padding:20px;overflow:auto}
+body.play #panel{display:none}
+#card{width:min(560px,100%);margin:auto;text-align:center}
+#card h1{font:clamp(44px,11vmin,88px)/1.1 "STKaiti","KaiTi","Kaiti SC",serif;margin:0;letter-spacing:.12em;text-indent:.12em;color:#ffe3b8}
+#card p{margin:12px 0;line-height:1.7;font-size:15px;color:#e6d8c4}
+#card .big{font-size:22px;color:#ffe3b8;font-variant-numeric:tabular-nums}
+#card button{font:inherit;font-size:17px;color:#fff3df;background:#a8321f;border:1px solid #e8a06a;border-radius:4px;padding:12px 22px;margin:6px;cursor:pointer}
+#card button.alt{background:#0006}#card button:hover{filter:brightness(1.2)}#card button:focus-visible{outline:2px solid #ffe3b8;outline-offset:2px}
+kbd{border:1px solid #e6d8c480;border-radius:3px;padding:1px 6px;font:inherit;font-size:.9em}
+.t{display:none;position:fixed;z-index:3;border-radius:50%;border:2px solid #f3e9d870;background:#0004;align-items:center;justify-content:center;font-size:15px}
+body.touch.play .t{display:flex}body.touch .keys{display:none}body:not(.touch) .tk{display:none}
+#stick{width:120px;height:120px;left:calc(28px + env(safe-area-inset-left));bottom:78px;pointer-events:none}
+#knob{width:52px;height:52px;border-radius:50%;background:#f3e9d890}
+#fire{width:92px;height:92px;right:calc(30px + env(safe-area-inset-right));bottom:74px;background:#a8321f90}
+#jump{width:64px;height:64px;right:calc(138px + env(safe-area-inset-right));bottom:40px}
+#mute{position:fixed;z-index:6;right:14px;bottom:12px;background:none;border:0;color:#f3e9d8b0;font:13px inherit;padding:8px;cursor:pointer}body.play #mute{display:none}
+</style></head><body>
+<div id="vig"></div><div id="hurt"></div>
+<div class="hud" id="cross"><i></i><i></i><i></i><i></i><i></i><div id="mark"></div></div>
+<div class="hud" id="time"><b id="clock">0.0</b><span id="best"></span></div>
+<div class="hud" id="left"><span>剩余敌人</span><b id="cnt">8</b></div>
+<div class="hud" id="hp"><span>体力</span><b id="hpn">100</b><div id="bar"><div id="lag"></div><div id="fill"></div></div></div>
+<div class="hud" id="ban"></div>
+<div class="t" id="stick"><div id="knob"></div></div><div class="t" id="fire">射击</div><div class="t" id="jump">跳</div>
+<div id="panel"><div id="card"><h1>守住庭院</h1><p>正在布置庭院……</p></div></div>
+<button id="mute">声音：开</button>
+<script>/*GAME*/</script>
+</body></html>
