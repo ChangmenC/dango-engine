@@ -1,0 +1,3 @@
+// Stands in for esbuild during a project's own build (see build-hook.mjs). Names are listed one by one so that `import { build }` works.
+const m = globalThis.__dangoWrap(require(require('node:url').fileURLToPath(globalThis.__dangoReal)));
+exports.build = m.build; exports.buildSync = m.buildSync; exports.context = m.context; exports.transform = m.transform; exports.transformSync = m.transformSync; exports.formatMessages = m.formatMessages; exports.formatMessagesSync = m.formatMessagesSync; exports.analyzeMetafile = m.analyzeMetafile; exports.analyzeMetafileSync = m.analyzeMetafileSync; exports.initialize = m.initialize; exports.stop = m.stop; exports.version = m.version; exports.default = exports;

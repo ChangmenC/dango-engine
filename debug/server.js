@@ -1,0 +1,29 @@
+// Server half of the debug mode. Only `dango serve` loads it, and only when this folder is installed. A released game never contains it.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'; import { dirname, join, basename } from 'node:path';
+/** The span of one value inside JSON text, so an edit changes those characters and nothing else. */
+export function span(text, path) {
+  let i = 0; const ws = () => { while (/\s/.test(text[i])) i++; }, str = () => { const a = i++; while (text[i] !== '"') i += text[i] === '\\' ? 2 : 1; return JSON.parse(text.slice(a, ++i)); };
+  const skip = () => { ws(); if (text[i] === '"') return str(); if (text[i] === '{' || text[i] === '[') { let d = 0; do { if (text[i] === '"') { str(); continue; } if ('{['.includes(text[i])) d++; if (']}'.includes(text[i])) d--; i++; } while (d); return; } while (i < text.length && !/[,\]}\s]/.test(text[i])) i++; };
+  const find = (k) => { ws(); if (k === path.length) { const a = i; skip(); return { a, b: i }; } const open = i, obj = text[i] === '{'; if (!obj && text[i] !== '[') return null; i++; for (let n = 0, last = open + 1; ; n++) { ws(); if (text[i] === '}' || text[i] === ']') return obj ? { insert: last, empty: !n, key: path[k], deep: k < path.length - 1 } : null; let key = n; if (obj) { key = str(); ws(); i++; } if (String(key) === String(path[k])) return find(k + 1); skip(); last = i; ws(); if (text[i] === ',') i++; } };
+  return find(0); }
+const show = (v) => Array.isArray(v) ? `[${v.map(show).join(', ')}]` : typeof v === 'number' ? String(+v.toFixed(4)) : JSON.stringify(v);
+export function patch(text, path, value) { const s = span(text, path); if (!s) throw Error(`no such place: ${path.join('.')}`); if (s.insert !== undefined) { if (s.deep) throw Error(`no such place: ${path.join('.')}`); return `${text.slice(0, s.insert)}${s.empty ? '' : ','} "${s.key}": ${show(value)}${text.slice(s.insert)}`; } return text.slice(0, s.a) + show(value) + text.slice(s.b); }
+
+export function debugServer(scene) {
+  const dir = join(dirname(scene), '.dango'), file = join(dir, `${basename(scene, '.json')}.debug.json`), load = () => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return { knobs: [], notes: [] }; } }, keep = (d) => { mkdirSync(dir, { recursive: true }); writeFileSync(file, JSON.stringify(d, null, 1)); }, undo = [];
+  const api = {
+    open: () => ({ raw: JSON.parse(readFileSync(scene, 'utf8')), knobs: load().knobs, undo: undo.length }),
+    save: ({ changes, text }) => { const old = readFileSync(scene, 'utf8'); let s = old; for (const c of changes) s = patch(s, c.path, c.now); JSON.parse(s); writeFileSync(scene, s); undo.push([old, s]); const d = load(); d.notes.push({ by: 'person', set: changes.map((c) => `${c.name}: ${show(c.was ?? null)} -> ${show(c.now)}`), ...(text ? { text } : {}) }); d.knobs = []; keep(d); return { undo: undo.length }; },
+    undo: () => { const u = undo.at(-1); if (!u) throw Error('没有可撤销的'); if (readFileSync(scene, 'utf8') !== u[1]) throw Error('文件后来又被改过，没有撤销，以免覆盖'); undo.pop(); writeFileSync(scene, u[0]); const d = load(); d.notes.push({ by: 'person', set: ['took back the last change'] }); keep(d); return { undo: undo.length }; },
+    note: ({ text, on, picture, tried }) => { const d = load(), id = d.notes.length + 1; let pic; if (picture) { mkdirSync(dir, { recursive: true }); pic = join(dir, `note${id}.png`); writeFileSync(pic, Buffer.from(picture.split(',')[1], 'base64')); } d.notes.push({ by: 'person', on, text, ...(tried?.length ? { tried } : {}), ...(pic ? { picture: pic } : {}) }); keep(d); return {}; },
+  };
+  return {
+    /** Nothing of the panel is loaded until F2 is pressed. */
+    inject: (html) => html.replace('</html>', `<script>addEventListener('keydown',e=>{if(e.code==='F2'&&!e.repeat){e.preventDefault();import('/debug/debug.js').then(m=>m.toggle())}})</script></html>`),
+    /** Other web pages must not be able to write files: same origin and a header that no plain form can send. */
+    async handle(req, res, name) { const json = (code, v) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(v)); }; if (req.method !== 'POST' || req.headers['x-dango'] !== '1' || (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) || !Object.hasOwn(api, name)) return json(403, { error: 'no' }); let b = ''; for await (const d of req) { b += d; if (b.length > 2e7) return json(413, { error: 'too big' }); } try { json(200, api[name](JSON.parse(b || '{}'))); } catch (e) { json(400, { error: e.message }); } } };
+}
+/** For the AI: hand sliders to the person, and read what they did with them. */
+export function knobs(scene, list) { const s = debugStore(scene), raw = JSON.parse(readFileSync(scene, 'utf8')); for (const k of list) { const [id, ...rest] = k.split('.'); if (!rest.length || !(['player', 'camera', 'look'].includes(id) || [...(raw.things ?? []), ...(raw.models ?? [])].some((t) => t.id === id))) throw Error(`"${k}": use <id>.<field>, e.g. ferry.move.seconds, player.jump, look.bloom`); } s.d.knobs = list; s.keep(); return `handed over: ${list.join(', ')}. The person presses F2 in the game to drag them; read the result with: dango notes`; }
+export function notes(scene) { const s = debugStore(scene), l = s.d.notes; s.d.notes = []; s.keep(); return l.length ? l.map((n) => [n.text && `"${n.text}"${n.on ? ` (about ${n.on})` : ''}`, ...(n.set ?? []), n.tried && `tried: ${n.tried.join('; ')}`, n.picture].filter(Boolean).join('\n  ')).join('\n') : 'nothing new'; }
+function debugStore(scene) { const dir = join(dirname(scene), '.dango'), f = join(dir, `${basename(scene, '.json')}.debug.json`), d = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : { knobs: [], notes: [] }; return { d, keep: () => { mkdirSync(dir, { recursive: true }); writeFileSync(f, JSON.stringify(d, null, 1)); } }; }

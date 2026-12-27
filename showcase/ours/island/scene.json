@@ -1,0 +1,5 @@
+{ "name": "Blender 小岛", "sky": "day", "win": "goal", "killY": -1.2,
+  "hint": "收集金币，跑上山顶穿过光环　WASD / 方向键 移动 · 空格 跳 · R 重来",
+  "player": { "at": [-18.5, 1.2, 0] },
+  "models": [{ "id": "isl", "file": "island.glb", "at": [0, 0, 0] }],
+  "things": [] }

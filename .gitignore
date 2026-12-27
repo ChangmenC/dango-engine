@@ -1,0 +1,9 @@
+node_modules/
+.dango/
+*.tgz
+*.log
+# local only: planning notes, film material, and the battlefield demo (shown as pictures in the docs)
+promo/
+showcase/ours/frontier/
+计划.md
+宣传片脚本.md

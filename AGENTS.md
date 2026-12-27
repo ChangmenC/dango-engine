@@ -1,0 +1,58 @@
+# dango: a small 3D browser game engine driven by text
+
+A game is one `scene.json` (plus optional `logic.js`). Built in, do not write them: rendering, light, sky, sea, clouds, physics (Rapier), animated player, camera, HUD (coin counter, timer, win panel, key hints), effects, restart (R), action key (F or mouse). Units: metres, seconds, Y up. Right = +x, towards the camera = +z. The camera looks from +z, so put scenery behind the path (negative z).
+
+## Loop
+Run from this folder: `node dango.js <command> <scene.json>`
+1. `check` finds mistakes and says how to fix them. 2. `play scene "right 60; right+jump 20; wait 30"` runs the level without a browser, prints events, stops when won. 3. `shot scene out.png "right 60 | right+jump 40 | right 90" [--labels]` puts up to 9 moments of one run on a single sheet (cheaper than separate pictures) and reports brightness; `--full` for one large picture. Before you finish, look once at `--full`: small pictures hide flaws, and quality is never traded for tokens; `--labels` writes ids on things.
+Keys: right left forward back jump action wait, joined with `+`, then a number of frames (60 = 1 s).
+`play` options: `--trace 30` (state every 30 frames), `--ask "near player 5"` (12 nearest), `"under player"`, `"where crate1"`, `"ray 0,5,0 0,-1,0"`, `"vars"` (logic state). Also `describe` (sizes, tops, jump range) and `perf`.
+
+## scene.json
+```json
+{ "name": "Demo", "sky": "day", "backdrop": "islands", "win": "goal", "killY": -9, "hint": "",
+  "player": { "at": [-3, 0.1, 0] },
+  "things": [
+    { "id": "start", "box": [12, 1, 7], "at": [0, -0.5, 0], "skin": "grass" },
+    { "id": "ferry", "box": [3.4, 0.4, 3.4], "at": [8, -0.2, 0], "move": { "to": [4, 0, 0], "seconds": 5 } },
+    { "id": "mid", "box": [14, 1, 7], "at": [21, -0.5, 0], "skin": "grass" },
+    { "id": "coin", "kind": "coin", "at": [0, 1, 0], "repeat": { "count": [3, 1, 1], "step": [1.4, 0, 0] } },
+    { "id": "save", "kind": "checkpoint", "at": [16, 1, 0] },
+    { "id": "spikes", "kind": "hazard", "box": [1.6, 0.5, 7], "at": [20, 0.25, 0] },
+    { "id": "sign", "kind": "decor", "model": "sign", "at": [3, 0, -2] },
+    { "id": "end", "kind": "goal", "at": [26, 1, 0] } ] }
+```
+- `at` is the CENTER of a thing; for the player it is the FEET, for decor the spot on the ground. Shapes: `box` [w,h,d] full sizes, `sphere` radius, `capsule` [radius, height].
+- `kind`: solid (default), coin (star coin), goal (star and gate, 4 m wide), hazard (fills its box with spikes; back to checkpoint), checkpoint (flag; default box 1x2x1, make it as deep as the path), spring (`power` = launch speed; 17 = 6 m up), trigger (invisible, for logic), decor. Hazards fit any box; keep the others near their default size (coin and spring may be scaled).
+- `skin` for boxes: grass (floating island with rock below, plants and a row of trees along the back edge are added by itself; the rock has no collision, so close a gap the player could walk into with a `hidden` box; `"dress": false` for bare grass), planks (default for things that move), crate, stone, tiles (light checkered floor), asphalt, brick, wood, plaster, tatami, snow, glass, building (house front, windows lit at night), plain (default, uses `color`). `color` tints the ones from asphalt on. `glow` (try 3) makes a plain thing shine.
+- decor `model`: tree, pine, bush, rock, flower, sign, crate, island (small, for the distance), lamp (street lamp), lantern (paper; `at` is its hook), bench, plant, cabin, with `scale` and `yaw`. Never collides (put a `hidden` box into a cabin). lamp and lantern give light.
+- `repeat` makes copies `id.0`, `id.1`... `color` may then be a list, used in turn.
+- `mass` > 0 makes a thing movable. `move.seconds` is the time there AND back; it starts at `at` when `phase` is 0, slows down softly at both ends, and carries the player and crates. Other fields: yaw (degrees), friction, bounce, hidden.
+- `hint`: one line at the bottom of the screen; it replaces the built-in key list, so name the keys in it.
+- `win`: goal, all-coins, goal+all-coins, none. `backdrop`: islands (sea, clouds, far islands), sea, clouds, mountains, city, none; default islands, or clouds when a model is loaded. `sky`: day, dawn, sunset, dusk, night, city (night above neon), overcast, storm, snow or "#hex".
+- The player returns to the start or checkpoint when the FEET go below `killY` (default -12; the sea lies just above it).
+- Defaults: speed 6, jump 9 (1.8 m high, 4.9 m far), gravity -22, `camera` { offset [0, 4.5, 10] }, `look` { exposure 1, bloom 1, ao true, sun [-9, 15, 9], ambient 1 (light without direction; lower it indoors) }. They already look good; change them only for a reason. What stands between the camera and the player turns into a dotted see-through hole: that is intended.
+
+Weather, wet ground, lamps, neon signs, fire/smoke/portal/sunbeams, art styles (toon, ink, pixel...): `dango mood` prints how. Read it when the game wants any of these; do not build them yourself.
+
+## logic.js (only for rules the kinds do not cover; set `"logic": "logic.js"`)
+```js
+export function start(sim) { sim.state.vars.hits = 0; } // keep all state in sim.state.vars, restart resets it
+export function tick(sim, input) { // 60 times per second; no Math.random, no Date
+  // sim.pressed: true only on the frame the action key goes down. sim.state.frame, sim.state.facing [x, z] (unit length)
+  // const id = sim.spawn({ sphere: 0.3, at: [0,2,0], mass: 8, color: '#345', velocity: [20,2,0] }); sim.despawn(id)
+  // sim.ids('wall') -> ['wall.0', ...] made by repeat; sim.position(id) -> [x,y,z], null if gone
+  // sim.player.feet/velocity/ground, sim.player.teleport([x,y,z]), sim.player.die('reason') (counts and respawns)
+  // sim.state.hud = 'progress text next to the coins'; sim.win(); sim.emit(type, id); sim.events; sim.ray(from, dir, max)
+}
+```
+
+## Models from Blender, Maya, 3ds Max, C4D...
+`"models": [{ "id": "isl", "file": "island.glb", "at": [0,0,0], "yaw": 0, "scale": 1 }]`. The file must be in the game folder. Convert with `node dango.js import model.blend out.glb` (also fbx obj stl ply usd gltf). Never compress the mesh. What each object is comes from, in order:
+1. custom properties: `collider` mesh|hull|box|none, `kind`, `mass`, `power`, `hidden`; 2. Blender rigid body settings (.blend only);
+3. the object name, which works in every program: `-col -hull -box -nocol -water -rigid -colonly -convcolonly -coin -goal -hazard -spring -checkpoint`; 4. otherwise the exact mesh.
+Part ids are `model/objectName`.
+
+Tuning with the person (needs the `debug` folder): `dango knobs scene.json crate.box player.jump` puts those sliders into the game (they press F2); `dango notes scene.json` prints what they set or wrote.
+
+Finished: `dango pack scene.json game.html` makes one file that plays with a double click and on phones, without debug code.

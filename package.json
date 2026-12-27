@@ -1,0 +1,36 @@
+{
+  "name": "dango-engine",
+  "version": "0.1.0",
+  "description": "A 3D browser game engine on Three.js made for AI coding agents: fewer tokens, less time, text-based testing.",
+  "keywords": [
+    "threejs",
+    "webgpu",
+    "game-engine",
+    "ai",
+    "agents",
+    "rapier",
+    "mcp"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ChangmenC/dango-engine.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.15"
+  },
+  "bin": {
+    "dango": "dango.js"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 \"test/*.test.js\"",
+    "showcase": "node showcase/serve.js --open"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-deterministic-compat": "^0.21.0",
+    "@jridgewell/trace-mapping": "^0.3.31",
+    "playwright-core": "^1.66.1",
+    "three": "^0.188.0"
+  }
+}

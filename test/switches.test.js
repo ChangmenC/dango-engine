@@ -1,0 +1,7 @@
+// Every switch of a rich scene can be turned off on its own and still gives a picture; every script file parses; the MCP server answers.
+import test from 'node:test'; import assert from 'node:assert/strict'; import { spawnSync } from 'node:child_process'; import { readdirSync } from 'node:fs'; import { dirname, join } from 'node:path'; import { fileURLToPath } from 'node:url';
+const HOME = dirname(dirname(fileURLToPath(import.meta.url))), node = (args, o = {}) => spawnSync(process.execPath, args, { encoding: 'utf8', cwd: HOME, ...o });
+
+test('every script parses', () => { for (const d of ['.', 'engine', 'attach', 'tools', 'debug']) for (const f of readdirSync(join(HOME, d))) if (/\.(m|c)?js$/.test(f)) { const r = node(['--check', join(d, f)]); assert.equal(r.status, 0, `${d}/${f}: ${r.stderr.slice(0, 300)}`); } });
+test('the MCP server lists its six tools', () => { const r = node(['attach/mcp.js'], { input: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n', timeout: 15000 }); assert.equal(JSON.parse(r.stdout.split('\n')[0]).result.tools.length, 6); });
+test('the cost report turns each switch of a rainy street off, one by one', { timeout: 120000 }, () => { const r = node(['dango.js', 'perf', 'showcase/ours/street/scene.json', '--why'], { env: { ...process.env, DANGO_FRAMES: '30' } }); assert.equal(r.status, 0, r.stdout + r.stderr); for (const k of ['weather rain', 'weather wet', 'look.ao', 'backdrop city', 'decor']) assert.ok(r.stdout.includes(k), `${k} missing in\n${r.stdout}`); });

@@ -1,0 +1,24 @@
+// "sound": true. Every sound is computed here, no files. Browsers allow sound only after the first key or click. M switches it off and on.
+/** Notes for the built-in events; a game adds its own with "sound": { "hit": { "wave": "noise", "from": 900, "to": 200, "time": 0.12 } }. */
+const SOUNDS = {
+  jump: { wave: 'sine', from: 300, to: 620, time: 0.16, gain: 0.5 }, landed: { wave: 'noise', from: 420, to: 120, time: 0.09, gain: 0.35 }, coin: { notes: [988, 1319], wave: 'triangle', step: 0.07, time: 0.22, gain: 0.45 },
+  spring: { wave: 'triangle', from: 220, to: 880, time: 0.3, gain: 0.5 }, checkpoint: { notes: [523, 659, 784], wave: 'triangle', step: 0.09, time: 0.3, gain: 0.4 }, died: { wave: 'sawtooth', from: 320, to: 70, time: 0.4, gain: 0.3 },
+  won: { notes: [523, 659, 784, 1047], wave: 'triangle', step: 0.12, time: 0.5, gain: 0.5 }, lost: { notes: [392, 330, 262], wave: 'triangle', step: 0.2, time: 0.5, gain: 0.45 }, action: { wave: 'noise', from: 1800, to: 500, time: 0.08, gain: 0.2 },
+};
+export function createSound(scene) {
+  const own = typeof scene.sound === 'object' ? scene.sound : {}, all = { ...SOUNDS, ...own }, last = new Map(); let ctx = null, out = null, hiss = null, mute = false;
+  const wake = () => {
+    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; } ctx = new AudioContext(); out = ctx.createGain(); out.gain.value = 0.5; const soft = ctx.createDynamicsCompressor(); out.connect(soft).connect(ctx.destination);
+    const n = ctx.sampleRate; hiss = ctx.createBuffer(1, n * 2, n); const d = hiss.getChannelData(0); let s = 1; for (let i = 0; i < d.length; i++) { s = (s * 16807) % 2147483647; d[i] = s / 1073741823 - 1; }
+    const rain = scene.weather.rain ?? 0, wind = Math.max(scene.weather.wind ?? 0, (scene.weather.snow ?? 0) * 0.6); if (rain) bed(5200, 0.05 * Math.min(2, rain)); if (wind) bed(420, 0.09 * Math.min(2, wind), 0.13);
+  };
+  /** Rain or wind under everything else. */
+  const bed = (pitch, gain, sway = 0) => { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = hiss; s.loop = true; f.type = 'bandpass'; f.frequency.value = pitch; f.Q.value = 0.5; g.gain.value = gain; if (sway) { const o = ctx.createOscillator(), k = ctx.createGain(); o.frequency.value = sway; k.gain.value = gain * 0.7; o.connect(k).connect(g.gain); o.start(); } s.connect(f).connect(g).connect(out); s.start(); };
+  const tone = (s, at, from, to, time) => {
+    const g = ctx.createGain(); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime((s.gain ?? 0.4) * 0.6, at + 0.006); g.gain.exponentialRampToValueAtTime(0.0008, at + time); g.connect(out);
+    if (s.wave === 'noise') { const b = ctx.createBufferSource(), f = ctx.createBiquadFilter(); b.buffer = hiss; f.type = 'lowpass'; f.frequency.setValueAtTime(from, at); f.frequency.exponentialRampToValueAtTime(Math.max(20, to), at + time); b.connect(f).connect(g); b.start(at, Math.random()); b.stop(at + time); }
+    else { const o = ctx.createOscillator(); o.type = s.wave ?? 'sine'; o.frequency.setValueAtTime(from, at); o.frequency.exponentialRampToValueAtTime(Math.max(20, to), at + time); o.connect(g); o.start(at); o.stop(at + time); }
+  };
+  addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.repeat && !Object.values(scene.keys).flat().includes('KeyM')) { mute = !mute; if (out) out.gain.value = mute ? 0 : 0.5; } wake(); }); addEventListener('pointerdown', wake);
+  return (events) => { if (!ctx || ctx.state !== 'running' || mute) return; for (const e of events) { const s = all[e.type]; if (!s || ctx.currentTime - (last.get(e.type) ?? -1) < 0.04) continue; last.set(e.type, ctx.currentTime); const t = ctx.currentTime; if (s.notes) s.notes.forEach((n, i) => tone(s, t + i * (s.step ?? 0.1), n, n, s.time ?? 0.25)); else tone(s, t, s.from ?? 440, s.to ?? s.from ?? 440, s.time ?? 0.2); } };
+}

@@ -1,0 +1,2 @@
+{ "name": "Blender level", "player": { "at": [0, 0.1, 0] }, "win": "goal",
+  "models": [{ "id": "lvl", "file": "assets/from_blend.glb" }] }

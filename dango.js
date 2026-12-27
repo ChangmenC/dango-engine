@@ -1,0 +1,106 @@
+#!/usr/bin/env node
+import { createServer } from 'node:http';
+import { readFile, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { basename, dirname, extname, join, normalize as clean, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { start } from './engine/load.js';
+import { ask, check, describe } from './engine/inspect.js';
+import { parseInputs } from './engine/sim.js';
+import { blender, chromium, FLAGS } from './tools/browser.js';
+const HOME = dirname(fileURLToPath(import.meta.url)), [cmd, file, ...rest] = process.argv.slice(2);
+if (/^(open|map|find|code|set|play|diff|close|install)$/.test(cmd ?? '') && !(cmd === 'play' && /\.json$/.test(file ?? ''))) { const { main } = await import('./attach/cli.js'); await main(process.argv.slice(2)); await new Promise((r) => setTimeout(r, 20)); process.exit(process.exitCode ?? 0); }
+/** npm may put the libraries next to this package instead of inside it. */
+const NM = [HOME, dirname(dirname(HOME)), dirname(HOME)].map((d) => join(d, 'node_modules')).find((d) => existsSync(join(d, 'three'))) ?? join(HOME, 'node_modules');
+const opt = (n) => rest.flatMap((a, i) => (a === `--${n}` ? [rest[i + 1]] : [])), pos = rest.filter((a, i) => !a.startsWith('--') && (!rest[i - 1]?.startsWith('--') || rest[i - 1] === '--labels'));
+const HELP = `NEW GAME (one scene.json; manual: AGENTS.md)
+dango <command> <scene.json>
+  check    scene                     validate + find problems (exit 1 on errors)
+  describe scene                     list everything with positions, sizes and jump range
+  play     scene "right 60; right+jump 20" [--trace 30] [--ask "near player 5"]   headless run: events, answers, state, hash
+  shot     scene out.png ["inputs | more | more"] [--labels] [--full]  picture 800 wide (--full 1280); each | adds a moment to one sheet
+  perf     scene [--why]             draw calls, triangles, ms per frame; --why: what each feature costs and how to cut it
+  serve    scene [--port 5180] [--release]   play it in a browser; F2 = debug mode, --release = without it
+  mood                               how to add weather, lights, neon, effects, art styles
+  pack     scene game.html           the finished game as one file: double click to play, phones too
+  import   model.blend|fbx|obj|stl|ply|usd|gltf out.glb   convert with Blender (BLENDER_EXE overrides the path)
+
+EXISTING THREE.JS PROJECT (manual: attach/SKILL.md)
+${(await import('./attach/cli.js')).HELP}`;
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.glb': 'model/gltf-binary', '.wasm': 'application/wasm', '.png': 'image/png' };
+/** The debug mode is a folder of its own. Without it (lean install) nothing here changes. */
+const DEBUG = join(HOME, 'debug', 'server.js'), debugMode = async () => (existsSync(DEBUG) ? import(pathToFileURL(DEBUG).href) : null);
+function serve(scene, port, dbg = null) {
+  const roots = { engine: join(HOME, 'engine'), nm: NM, game: dirname(resolve(scene)), ...(dbg ? { debug: join(HOME, 'debug') } : {}) };
+  const server = createServer(async (req, res) => {
+    const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (path === '/') { res.writeHead(302, { location: `/engine/view.html?scene=${encodeURIComponent(basename(scene))}` }); return res.end(); }
+    if (dbg && req.method === 'POST' && path.startsWith('/debug/')) return dbg.handle(req, res, path.slice(7));
+    const [, root, ...tail] = path.split('/'), base = roots[root], full = base && clean(join(base, tail.join('/')));
+    if (!full || !full.startsWith(base + sep)) { res.writeHead(404); return res.end(); }
+    try { let data = await readFile(full); if (dbg && path === '/engine/view.html') data = dbg.inject(data.toString()); res.writeHead(200, { 'content-type': MIME[extname(full)] ?? 'application/octet-stream', 'cache-control': 'no-store' }); res.end(data); } catch { res.writeHead(404); res.end(); }
+  });
+  return new Promise((ok, no) => server.once('error', no).listen(port, '127.0.0.1', () => ok(server)));
+}
+/** Port 0 can land on one that Chrome refuses to open (6667, 6000...), so pick from a safe range. */
+async function freePort(listen) { for (let i = 0; ; i++) try { return await listen(20000 + Math.floor(Math.random() * 20000)); } catch (e) { if (i > 20) throw e; } }
+/** Runs in the page: describes the picture in words so nobody has to look at it to spot a black or washed-out frame. */
+async function brightness([b64, styled]) {
+  const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob()), c = new OffscreenCanvas(320, 180), g = c.getContext('2d'); g.drawImage(img, 0, 0, 320, 180);
+  const d = g.getImageData(0, 0, 320, 180).data, n = d.length / 4; let sum = 0, dark = 0, bright = 0; const tones = new Set();
+  for (let i = 0; i < d.length; i += 4) { const l = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; sum += l; if (l < 8) dark++; if (l > 250) bright++; tones.add((d[i] >> 5) << 6 | (d[i + 1] >> 5) << 3 | d[i + 2] >> 5); }
+  const mean = Math.round(sum / n / 2.55), pd = Math.round(dark / n * 100), pb = Math.round(bright / n * 100);
+  return `picture: brightness ${mean}%, black ${pd}%, burnt-out ${pb}%, ${tones.size} colour groups -> ${tones.size < 4 ? 'EMPTY PICTURE' : styled ? 'ok (art style on)' : pd > 40 || mean < 15 ? 'TOO DARK (raise look.exposure)' : pb > 15 || mean > 85 ? 'TOO BRIGHT (lower look.exposure)' : 'ok'}`;
+}
+async function withPage(scene, fn) {
+  const { chromium: pw } = await import('playwright-core'), server = await freePort((port) => serve(scene, port));
+  const own = await pw.launchServer({ executablePath: chromium(), headless: true, args: FLAGS }), browser = await pw.connect(own.wsEndpoint());
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } }), logs = [];
+    page.on('pageerror', (e) => logs.push(e.message)); page.on('console', (m) => m.type() === 'error' && logs.push(m.text()));
+    await page.goto(`http://127.0.0.1:${server.address().port}/engine/view.html?manual&scene=${encodeURIComponent(basename(scene))}`);
+    await page.waitForFunction(() => window.__dango, null, { timeout: 30000 });
+    const bad = await page.evaluate(() => window.__dango.error); if (bad) throw new Error(bad);
+    const out = await fn(page); if (logs.length) console.log(`browser errors:\n${logs.join('\n')}`); return out;
+  // A polite close takes 30+ s on this machine; kill() only ends the browser started above.
+  } finally { await Promise.race([own.kill(), new Promise((r) => setTimeout(r, 5000))]); server.close(); server.closeAllConnections(); }
+}
+const run = (sim, text) => { for (const i of parseInputs(text, sim.scene.keys)) sim.step(i); };
+const line = (e) => `${e.frame} ${e.type}${e.id ? ` ${e.id}` : ''}${e.at ? ` at [${e.at.join(', ')}]` : ''}${e.coins ? ` ${e.coins}` : ''}${e.seconds ? ` ${e.seconds}s` : ''}`;
+const commands = {
+  async check() { const notes = check(await start(file)); console.log(notes.join('\n') || 'OK: no problems found'); if (notes.some((n) => n.startsWith('ERROR'))) process.exitCode = 1; },
+  async describe() { console.log(describe(await start(file))); },
+  async play() {
+    const sim = await start(file), every = Number(opt('trace')[0] ?? 0); let shown = 0;
+    const flush = () => { while (shown < sim.events.length) console.log(line(sim.events[shown++])); };
+    for (const i of parseInputs(pos[0] ?? 'wait 60', sim.scene.keys)) { sim.step(i); flush(); if (every && sim.state.frame % every === 0) console.log(`  ${ask(sim, 'state')}`); if (sim.state.status !== 'playing') break; }
+    for (const q of opt('ask')) console.log(`${q} -> ${ask(sim, q)}`);
+    console.log(`${ask(sim, 'state')} hash ${sim.hash()}`);
+  },
+  async shot() {
+    const parts = (pos[1] ?? 'wait 1').split('|').map((s) => s.trim()).filter(Boolean).slice(0, 9), inputs = parts.join('; '), out = resolve(pos[0] ?? 'shot.png'), sim = await start(file); run(sim, inputs);
+    const hash = await withPage(file, async (p) => { const { decode, encode, sheet } = await import('./tools/png.js'), all = []; let h, png; for (const part of parts) { h = await p.evaluate((t) => { document.querySelectorAll('.tag').forEach((e) => e.remove()); return window.__dango.run(t); }, part); if (rest.includes('--labels')) await p.evaluate(() => window.__dango.label()); png = await p.screenshot(); all.push(png); } await writeFile(out, rest.includes('--full') ? png : encode(sheet(all.map(decode)))); console.log(await p.evaluate(brightness, [png.toString('base64'), !!sim.scene.style])); return h; });
+    console.log(`${out}\nbrowser hash ${hash}, headless hash ${sim.hash()}: ${hash === sim.hash() ? 'same' : 'DIFFERENT'}`); if (hash !== sim.hash()) process.exitCode = 1;
+  },
+  async perf() { if (rest.includes('--why')) { const { why, report } = await import('./tools/perf.js'), { scene } = await start(file), raw = JSON.parse(await readFile(file, 'utf8')); return console.log(report(await withPage(file, async (page) => { let now = raw; await page.route(`**/game/${encodeURIComponent(basename(file))}`, (r) => r.fulfill({ json: now })); return why(raw, scene, async (s) => { now = s; await page.reload(); await page.waitForFunction(() => window.__dango, null, { timeout: 30000 }); return page.evaluate(async (n) => { if (window.__dango.error) throw Error(window.__dango.error); await window.__dango.bench(5); await window.__dango.bench(n / 3, true); const r = await window.__dango.bench(n, true); return { ...r, total: r.low, ...window.__dango.info() }; }, +process.env.DANGO_FRAMES || 360); }); }))); }
+    const r = await withPage(file, (p) => p.evaluate(async () => { await window.__dango.bench(40); const t = await window.__dango.bench(240); return { ...t, ...window.__dango.info() }; })); console.log(`${r.backend}, draw calls ${r.calls}, triangles ${r.triangles}, ${r.total.toFixed(2)} ms per frame at 1280x720 (script ${r.cpu.toFixed(2)}, waiting for the GPU ${(r.total - r.cpu).toFixed(2)})`); },
+  async serve() { await start(file); const s = await serve(file, Number(opt('port')[0] ?? 5180), rest.includes('--release') ? null : (await debugMode())?.debugServer(resolve(file))); console.log(`http://127.0.0.1:${s.address().port}/${existsSync(DEBUG) && !rest.includes('--release') ? '   (F2 in the game: debug mode)' : ''}`); },
+  async pack() {
+    const { scene } = await start(file), out = resolve(pos[0] ?? file.replace(/\.json$/, '.html')); if (!/\.html$/i.test(out)) throw new Error('the output must end in .html'); const { pack } = await import('./tools/pack.js'), r = pack(HOME, NM, file, scene, JSON.parse(await readFile(file, 'utf8')), out);
+    console.log(`${out}  ${(r.bytes / 1e6).toFixed(1)} MB, ${r.modules} modules, no debug code`);
+  },
+  async knobs() { const d = await debugMode(); if (!d) throw new Error('the debug mode is not installed'); console.log(d.knobs(file, pos)); },
+  async notes() { const d = await debugMode(); if (!d) throw new Error('the debug mode is not installed'); console.log(d.notes(file)); },
+  async import() {
+    const exe = blender(), out = resolve(pos[0] ?? file.replace(/\.\w+$/, '.glb'));
+    if (!existsSync(file)) throw new Error(`cannot read ${file}`); if (resolve(file) === out) throw new Error('output would overwrite the input; choose another name.');
+    const p = spawn(exe, ['-b', '--factory-startup', '--disable-autoexec', '--python-exit-code', '3', '-P', join(HOME, 'tools', 'blender_to_glb.py'), '--', resolve(file), out]); let log = '';
+    p.stdout.on('data', (d) => (log += d)); p.stderr.on('data', (d) => (log += d)); const code = await new Promise((ok, no) => { p.on('close', ok); p.on('error', no); });
+    const done = /DANGO_RESULT (.*)/.exec(log); if (code || !done) throw new Error(/DANGO_ERROR (.*)/.exec(log)?.[1] ?? `Blender failed (${code}):\n${log.slice(-800)}`);
+    console.log(`${out}`); for (const o of JSON.parse(done[1])) console.log(`${o.name} size ${JSON.stringify(o.size)} collider ${o.collider ?? 'by name/auto'}${o.kind ? ` kind ${o.kind}` : ''}${o.mass ? ` mass ${o.mass}` : ''}`);
+  },
+};
+if (cmd === 'mood') console.log(await readFile(join(HOME, 'MOOD.md'), 'utf8'));
+else if (!commands[cmd] || !file) { console.log(HELP); process.exitCode = cmd ? 1 : 0; }
+else try { await commands[cmd](); if (cmd !== 'serve') setTimeout(() => process.exit(), 50); } catch (e) { console.error(`ERROR ${e.message}`); process.exitCode = 1; }

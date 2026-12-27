@@ -1,0 +1,71 @@
+// Text answers about a level, so an agent does not need screenshots.
+const r = (n) => +n.toFixed(2), rv = (v) => `[${v.map(r).join(', ')}]`;
+export const sizeOf = (t) => t.size ?? t.box ?? (t.sphere ? [t.sphere * 2, t.sphere * 2, t.sphere * 2] : [t.capsule[0] * 2, t.capsule[1], t.capsule[0] * 2]);
+const aabb = (t, at = t.at) => {
+  const s = sizeOf(t), a = (t.yaw ?? 0) * Math.PI / 180, c = Math.abs(Math.cos(a)), n = Math.abs(Math.sin(a));
+  const h = [(s[0] * c + s[2] * n) / 2, s[1] / 2, (s[0] * n + s[2] * c) / 2];
+  return { min: at.map((v, i) => v - h[i]), max: at.map((v, i) => v + h[i]) };
+};
+const swept = (t) => { const b = aabb(t); if (t.move) for (let i = 0; i < 3; i++) { b.min[i] += Math.min(0, t.move.to[i]); b.max[i] += Math.max(0, t.move.to[i]); } return b; };
+const gap = (a, b) => Math.hypot(...[0, 2].map((i) => Math.max(0, a.min[i] - b.max[i], b.min[i] - a.max[i])));
+
+export function jumpStats(scene) {
+  const g = -scene.gravity, { jump, speed } = scene.player;
+  return { height: jump * jump / (2 * g), distance: speed * (2 * jump / g) };
+}
+/** Horizontal reach of a jump with take-off speed v that must land dy higher (negative: lower). */
+const reach = (v, dy, scene) => { const g = -scene.gravity, disc = v * v - 2 * g * dy; return disc < 0 ? -1 : scene.player.speed * (v + Math.sqrt(disc)) / g; };
+
+export function describe(sim) {
+  const { scene } = sim, all = [...sim.things.values()], j = jumpStats(scene), out = [];
+  out.push(`${scene.name}: ${all.length} things, ${scene.models.length} models, win=${scene.win}, killY=${scene.killY}`);
+  out.push(`player feet ${rv(scene.player.at)} speed ${scene.player.speed}; jumps ${r(j.height)} m high, ${r(j.distance)} m far on level ground`);
+  for (const [id, s] of Object.entries(sim.modelStats)) out.push(`model ${id}: ${s.meshes} meshes, ${s.triangles} tris, ${s.materials} materials, ${s.textures} textures, ${s.animations} animations, ${r(s.bytes / 1024)} KB`);
+  for (const t of all) out.push(`${t.id} ${t.kind}${t.mass ? ` mass ${t.mass}` : ''} center ${rv(t.at)} size ${rv(sizeOf(t))} top ${r(swept(t).max[1])}${t.move ? ` moves ${rv(t.move.to)} in ${t.move.seconds}s` : ''}`);
+  return out.join('\n');
+}
+
+export function check(sim) {
+  const { scene } = sim, all = [...sim.things.values()], notes = [];
+  const solids = all.filter((t) => t.kind === 'solid'), springs = all.filter((t) => t.kind === 'spring');
+  const spawn = scene.player.at, under = sim.ray([spawn[0], spawn[1] + 0.2, spawn[2]], [0, -1, 0], 200);
+  if (!under) notes.push(`ERROR spawn: nothing below the player at ${rv(spawn)}; it falls forever. Put a solid under it or move player.at.`);
+  else if (under.distance > 3.2) notes.push(`WARN spawn: player starts ${r(under.distance - 0.2)} m above "${under.id}".`);
+  for (const t of all) if (t.kind === 'coin' || t.kind === 'goal' || t.kind === 'checkpoint') {
+    const b = aabb(t);
+    for (const s of solids) { const o = aabb(s); if (!s.model && t.at.every((v, i) => v > o.min[i] && v < o.max[i])) notes.push(`ERROR ${t.id}: its center is inside solid "${s.id}"; raise it to y ${r(o.max[1] + (b.max[1] - b.min[1]) / 2 + 0.05)}.`); }
+    if (b.max[1] < scene.killY) notes.push(`ERROR ${t.id}: is below killY ${scene.killY}.`);
+  }
+  if (scene.win.includes('goal') && !all.some((t) => t.kind === 'goal')) notes.push('ERROR scene.win needs a goal, but no thing has kind "goal". Add one or set win to "all-coins"/"none".');
+  if (scene.win.includes('coins') && !sim.state.totalCoins) notes.push('ERROR scene.win needs coins, but there are none.');
+  // Estimated reachability over bounding boxes: walk + jump + springs. Optimistic; prove it with `play`.
+  const v0 = scene.player.jump, boxes = new Map(solids.map((s) => [s.id, swept(s)])), seen = new Set();
+  const first = under && boxes.has(under.id) ? under.id : null, queue = first ? [first] : [];
+  if (first) seen.add(first);
+  const launch = (id) => { const b = boxes.get(id); return Math.max(v0, ...springs.filter((s) => gap(swept(s), b) === 0 && Math.abs(swept(s).min[1] - b.max[1]) < 1).map((s) => s.power)); };
+  const slack = scene.player.radius * 2;
+  while (queue.length) { const id = queue.shift(), a = boxes.get(id), v = launch(id);
+    for (const [other, b] of boxes) if (!seen.has(other)) { const top = swept(sim.things.get(other)), dy = (sim.things.get(other).move ? aabb(sim.things.get(other)).max[1] : top.max[1]) - a.max[1]; const d = reach(v, dy, scene); if (d >= 0 && gap(a, b) <= d + slack) { seen.add(other); queue.push(other); } } }
+  if (first) for (const t of all) if (t.kind === 'coin' || t.kind === 'goal') {
+    const b = swept(t);
+    const ok = [...seen].some((id) => { const s = boxes.get(id), dy = b.min[1] - s.max[1] - scene.player.height; const d = reach(launch(id), dy, scene); return d >= 0 && gap(s, b) <= d + slack; });
+    if (!ok) notes.push(`WARN ${t.id}: looks unreachable (jump is ${r(jumpStats(scene).height)} m high, ${r(jumpStats(scene).distance)} m far). Move it closer, add a platform, or raise player.jump.`);
+  }
+  for (const [id, s] of Object.entries(sim.modelStats)) { if (s.triangles > 300000) notes.push(`WARN model ${id}: ${s.triangles} triangles is heavy for the web; decimate it.`); if (s.bytes > 15e6) notes.push(`WARN model ${id}: ${r(s.bytes / 1e6)} MB download.`); }
+  return notes;
+}
+
+/** Questions: "under player", "near player 5", "where <id>", "ray x,y,z dx,dy,dz", "state" */
+export function ask(sim, q) {
+  const [verb, a, b] = q.trim().split(/\s+/), has = (id) => id === 'player' || sim.things.has(id);
+  if (verb === 'state') { const p = sim.player; return `frame ${sim.state.frame} ${sim.state.status} feet ${rv(p.feet)} vel ${rv(p.velocity)} ${p.grounded ? `on ${p.ground}` : 'in air'} coins ${sim.state.coins}/${sim.state.totalCoins} deaths ${sim.state.deaths}`; }
+  if (verb === 'vars') return `${JSON.stringify(sim.state.vars, (k, v) => typeof v === 'number' ? +v.toFixed(2) : v).slice(0, 1500)} hud "${sim.state.hud}" things ${sim.things.size}`;
+  if (verb === 'ray') { const h = sim.ray(a.split(',').map(Number), b.split(',').map(Number)); return h ? `${h.id} at ${r(h.distance)} m` : 'nothing'; }
+  if (!['under', 'near', 'where'].includes(verb)) return `unknown question "${q}". Use: state | vars | where <id> | under <id> | near <id> <radius> | ray x,y,z dx,dy,dz`;
+  if (!has(a)) return `no thing called "${a}".`;
+  const at = sim.position(a);
+  if (verb === 'where') return rv(at);
+  if (verb === 'under') { const h = sim.ray([at[0], at[1] + (a === 'player' ? 0.2 : -sizeOf(sim.things.get(a))[1] / 2 - 0.01), at[2]], [0, -1, 0]); return h ? `${h.id}, ${r(Math.max(0, h.distance - (a === 'player' ? 0.2 : 0)))} m below` : 'nothing below'; }
+  const max = Number(b ?? 5);
+  return [...sim.things.values()].filter((t) => t.alive && t.id !== a).map((t) => { const x = aabb(t, sim.position(t.id)); return [t, Math.hypot(...at.map((v, i) => Math.max(0, x.min[i] - v, v - x.max[i])))]; }).filter(([, d]) => d <= max).sort((x, y) => x[1] - y[1]).slice(0, 12).map(([t, d]) => `${t.id} (${t.kind}) ${r(d)} m`).join('; ') || 'nothing';
+}

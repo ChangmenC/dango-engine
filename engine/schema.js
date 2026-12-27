@@ -1,0 +1,126 @@
+// Scene format: one JSON file is the whole level. Validation messages always say what to change.
+export const KINDS = ['solid', 'coin', 'goal', 'hazard', 'checkpoint', 'spring', 'trigger', 'decor', 'light', 'neon', 'effect'];
+export const SKINS = ['plain', 'grass', 'planks', 'crate', 'stone', 'tiles', 'asphalt', 'brick', 'wood', 'plaster', 'tatami', 'snow', 'glass', 'building'];
+export const DECOR = ['tree', 'pine', 'bush', 'rock', 'flower', 'sign', 'crate', 'island', 'lamp', 'lantern', 'bench', 'plant', 'cabin'];
+export const BACKDROPS = ['islands', 'sea', 'clouds', 'mountains', 'city', 'none'];
+const TOP = ['name', 'gravity', 'killY', 'player', 'camera', 'sky', 'weather', 'style', 'backdrop', 'hint', 'look', 'models', 'things', 'logic', 'view', 'keys', 'sound', 'win'];
+const TAKEN = ['x', 'z', 'jump', 'action', 'right', 'left', 'forward', 'back', 'wait'];
+export const SKIES = ['day', 'sunset', 'overcast', 'dawn', 'dusk', 'night', 'city', 'storm', 'snow'];
+export const WEATHER = ['rain', 'snow', 'fog', 'petals', 'leaves', 'fireflies', 'dust', 'lightning', 'wet', 'cover', 'wind'], STORM = { rain: 1.5, lightning: 1, wind: 0.8 };
+export const STYLES = ['toon', 'ink', 'oil', 'pixel', 'comic', 'sketch', 'crt', 'film', 'noir', 'dream'];
+export const EFFECTS = ['fire', 'smoke', 'steam', 'sparks', 'mist', 'portal', 'shaft'];
+const LOOK = { exposure: 1, ao: true, bloom: 1, resolution: 1, sun: null, ambient: 1 };
+const THING = ['id', 'kind', 'box', 'sphere', 'capsule', 'at', 'yaw', 'color', 'mass', 'move', 'power', 'friction', 'bounce', 'hidden', 'skin', 'dress', 'repeat', 'model', 'scale', 'glow'];
+const LIGHT = ['id', 'kind', 'at', 'color', 'power', 'reach', 'flicker', 'halo', 'repeat'], EXTRA = { light: LIGHT, neon: [...LIGHT, 'text', 'size', 'yaw', 'down', 'board'], effect: [...LIGHT, 'effect', 'size', 'yaw', 'box'] };
+const MODEL = ['id', 'file', 'at', 'yaw', 'scale', 'collider'];
+const PLAYER = { at: [0, 1, 0], speed: 6, jump: 9, radius: 0.35, height: 1.5, coyote: 0.1, buffer: 0.12, model: null };
+
+const dist = (a, b) => {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 0; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+};
+const near = (word, list) => {
+  const best = [...list].sort((a, b) => dist(word, a) - dist(word, b))[0];
+  return best && dist(word, best) <= 3 ? ` Did you mean "${best}"?` : ` Allowed: ${list.join(', ')}.`;
+};
+const vec = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+
+/** Returns { scene, errors }. `scene` has every default filled in. */
+export function normalize(raw) {
+  const errors = [];
+  const err = (where, msg) => errors.push(`${where}: ${msg}`);
+  const keys = (obj, allowed, where) => { for (const k of Object.keys(obj)) if (!allowed.includes(k)) err(where, `unknown field "${k}".${near(k, allowed)}`); };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { scene: null, errors: ['scene: must be a JSON object with "player" and "things".'] };
+  keys(raw, TOP, 'scene');
+  const scene = {
+    name: raw.name ?? 'untitled', gravity: raw.gravity ?? -22, killY: raw.killY ?? -12, sky: raw.sky ?? 'day', look: { ...LOOK, ...(raw.look ?? {}) },
+    win: raw.win ?? 'goal', hint: raw.hint ?? '', backdrop: raw.backdrop ?? (raw.models?.length ? 'clouds' : 'islands'), logic: raw.logic ?? null, view: raw.view ?? null, keys: {}, sound: raw.sound ?? false,
+    camera: { offset: [0, 4.5, 10], ...(raw.camera ?? {}) }, player: { ...PLAYER, ...(raw.player ?? {}) }, models: [], things: [], lights: [], effects: [], style: raw.style ?? null,
+    weather: raw.weather === 'storm' ? { ...STORM } : typeof raw.weather === 'string' ? { [raw.weather]: 1 } : { ...(raw.weather ?? {}) },
+  };
+  if (!Number.isFinite(scene.gravity)) err('scene.gravity', 'must be one number, e.g. -22 (Y axis only).');
+  if (!['goal', 'all-coins', 'goal+all-coins', 'none'].includes(scene.win)) err('scene.win', 'use "goal", "all-coins", "goal+all-coins" or "none".');
+  keys(scene.camera, ['offset', 'orbit', 'fov'], 'scene.camera');
+  if (scene.camera.fov !== undefined && !(scene.camera.fov >= 15 && scene.camera.fov <= 110)) err('scene.camera.fov', 'must be degrees from 15 to 110.');
+  for (const f of ['logic', 'view']) if (scene[f] && (typeof scene[f] !== 'string' || !/\.m?js$/.test(scene[f]) || /(^|[\\/])\.\.([\\/]|$)|^[\\/]|^\w:/.test(scene[f]))) err(`scene.${f}`, 'must be the name of a .js file next to the scene file.');
+  for (const [name, k] of Object.entries(raw.keys ?? {})) { const l = [k].flat(); if (!/^[a-z]\w*$/i.test(name) || TAKEN.includes(name.toLowerCase())) err(`scene.keys.${name}`, `choose another name; not ${TAKEN.join(', ')}.`); else if (!l.length || !l.every((c) => typeof c === 'string' && /^(Key[A-Z]|Digit\d|Mouse[RM]?|Space|Tab|Enter|Shift(Left|Right)|Control(Left|Right)|[A-Z]\w+)$/.test(c))) err(`scene.keys.${name}`, 'must be key codes such as "KeyE", "Digit1", "ShiftLeft", "MouseR", or a list of them.'); else scene.keys[name] = l; }
+  if (!SKIES.includes(scene.sky) && !/^#[0-9a-f]{6}$/i.test(scene.sky)) err('scene.sky', `use ${SKIES.map((s) => `"${s}"`).join(', ')} or a colour like "#9fd3ff".`);
+  keys(scene.look, Object.keys(LOOK), 'scene.look');
+  if (scene.look.sun && !vec(scene.look.sun)) err('scene.look.sun', 'must be [x, y, z], the direction the light comes FROM.');
+  if (!BACKDROPS.includes(scene.backdrop)) err('scene.backdrop', `use ${BACKDROPS.join(', ')}.`);
+  keys(scene.weather, WEATHER, 'scene.weather');
+  for (const [k, v] of Object.entries(scene.weather)) if (!(v >= 0 && v <= 3)) err(`scene.weather.${k}`, 'must be an amount: 0 off, 1 normal, up to 3.');
+  if (scene.weather.rain) scene.weather.wet ??= 1;
+  if (scene.style !== null && !STYLES.includes(scene.style)) err('scene.style', `unknown style "${scene.style}".${near(String(scene.style), STYLES)}`);
+  if (!vec(scene.camera.offset)) err('scene.camera.offset', 'must be [x, y, z].');
+  keys(scene.player, Object.keys(PLAYER), 'scene.player');
+  if (!vec(scene.player.at)) err('scene.player.at', 'must be [x, y, z] of the FEET.');
+  for (const k of ['speed', 'jump', 'radius', 'height']) if (!(scene.player[k] > 0)) err(`scene.player.${k}`, 'must be a number above 0.');
+  if (scene.player.height <= scene.player.radius * 2) err('scene.player.height', `must be larger than 2 x radius (${scene.player.radius * 2}).`);
+
+  const ids = new Set(['player']);
+  const claim = (id, where) => {
+    if (typeof id !== 'string' || !/^[\w.-]+$/.test(id)) err(where, 'needs an "id" made of letters, digits, _ . or -');
+    else if (ids.has(id)) err(where, `id "${id}" is already used; ids must be unique.`);
+    ids.add(id);
+  };
+  for (const [i, m] of (raw.models ?? []).entries()) {
+    const where = `models[${i}]${m.id ? ` "${m.id}"` : ''}`;
+    keys(m, MODEL, where); claim(m.id, where);
+    if (typeof m.file !== 'string' || !/\.glb$/i.test(m.file)) err(where, '"file" must be a .glb path relative to the scene file. Convert .blend/.fbx/.obj/.stl first: dango import <file>.');
+    else if (/(^|[\\/])\.\.([\\/]|$)|^[\\/]|^\w:/.test(m.file)) err(where, `"${m.file}" is outside the game folder; copy the file next to scene.json and use its name.`);
+    if (m.collider && !['auto', 'mesh', 'hull', 'box', 'none'].includes(m.collider)) err(where, 'collider must be auto, mesh, hull, box or none.');
+    if (m.at && !vec(m.at)) err(where, '"at" must be [x, y, z].');
+    scene.models.push({ at: [0, 0, 0], yaw: 0, scale: 1, collider: 'auto', ...m });
+  }
+  const list = [];
+  for (const [i, t] of (raw.things ?? []).entries()) {
+    const where = `things[${i}]${t.id ? ` "${t.id}"` : ''}`, r = t.repeat;
+    if (!r) { list.push([where, Array.isArray(t.color) ? { ...t, color: t.color[0] } : t]); continue; }
+    if (!vec(r.count) || !vec(r.step) || !vec(t.at) || r.count.some((n) => n < 1 || n > 200) || r.count[0] * r.count[1] * r.count[2] > 2000) { err(where, '"repeat" needs "count": [nx, ny, nz] and "step": [dx, dy, dz] (at most 2000 copies); "at" is the first copy.'); continue; }
+    const { repeat, ...one } = t; let n = 0;
+    for (let y = 0; y < r.count[1]; y++) for (let x = 0; x < r.count[0]; x++) for (let z = 0; z < r.count[2]; z++) { const k = [x, y, z]; list.push([where, { ...one, id: `${t.id}.${n}`, at: t.at.map((v, a) => +(v + k[a] * r.step[a]).toFixed(4)), color: Array.isArray(t.color) ? t.color[(x + y + z) % t.color.length] : t.color }]); if (t.color === undefined) delete list.at(-1)[1].color; n++; }
+  }
+  // Lamps, neon and effects are only seen, never touched, so physics does not get them.
+  const extra = (t, where) => {
+    keys(t, EXTRA[t.kind], where); claim(t.id, where); if (!vec(t.at)) return err(where, 'needs "at": [x, y, z].');
+    for (const k of ['power', 'reach', 'size', 'flicker', 'halo']) if (t[k] !== undefined && !(t[k] >= 0)) err(where, `"${k}" must be a number, 0 or more.`);
+    if (t.kind === 'neon' && !(typeof t.text === 'string' && t.text)) err(where, 'neon needs "text", e.g. "酒場".');
+    if (t.kind === 'effect' && !EFFECTS.includes(t.effect)) return err(where, `needs "effect": ${EFFECTS.join(', ')}.`);
+    const d = { light: { color: '#ffd9a0', reach: 8, halo: 1 }, neon: { color: '#ff4fa3', reach: 6, halo: 0, size: 0.8 }, effect: { size: 1, ...(t.effect === 'fire' ? { reach: 9, flicker: 0.7 } : t.effect === 'portal' ? { reach: 7 } : {}) } }[t.kind];
+    const x = { yaw: 0, power: 1, flicker: 0, halo: 0, ...d, ...t }; scene.effects.push(x); if (!x.power || !x.reach) return;
+    const glow = { id: x.id, color: x.color ?? { fire: '#ff8a3c', portal: '#7a5cff' }[x.effect], power: x.power, reach: x.reach, flicker: x.flicker, halo: x.halo }, a = x.yaw * Math.PI / 180, off = x.kind === 'neon' ? 0.7 : x.effect === 'fire' ? 0 : x.effect ? 0.5 : 0;
+    scene.lights.push({ ...glow, at: [x.at[0] + Math.sin(a) * off, x.at[1] + (x.effect === 'fire' ? 0.7 * x.size : 0), x.at[2] + Math.cos(a) * off] });
+  };
+  for (const [where, t] of list) {
+    if (EXTRA[t.kind]) { extra(t, where); continue; }
+    keys(t, THING, where); claim(t.id, where);
+    const kind = t.kind ?? 'solid';
+    if (!KINDS.includes(kind)) { err(where, `unknown kind "${kind}".${near(String(kind), KINDS)}`); continue; }
+    const defaults = { coin: { sphere: 0.35, color: '#ffcc33' }, goal: { box: [1, 2, 1], color: '#4ade80' }, hazard: { color: '#ef4444', skin: 'spikes' }, decor: { box: [1, 1, 1], scale: 1, yaw: 0 }, checkpoint: { box: [1, 2, 1], color: '#60a5fa' }, spring: { box: [1, 0.3, 1], color: '#f472b6', power: 16 }, trigger: { hidden: true } }[kind] ?? {};
+    const shaped = ['box', 'sphere', 'capsule'].filter((k) => t[k] !== undefined);
+    if (shaped.length > 1) err(where, `has ${shaped.join(' and ')}; keep exactly one shape.`);
+    const base = { ...defaults };
+    if (shaped.length) for (const k of ['box', 'sphere', 'capsule']) delete base[k];
+    const thing = { kind, yaw: 0, color: '#8fa3b8', mass: 0, friction: 0.8, bounce: 0, hidden: false, ...base, ...t };
+    if (thing.skin && thing.skin !== 'spikes' && !SKINS.includes(thing.skin)) err(where, `unknown skin "${thing.skin}".${near(String(thing.skin), SKINS)}`);
+    if (thing.skin && !thing.box && thing.skin !== 'plain') err(where, 'skins need a "box" shape.');
+    if (kind === 'decor' && !DECOR.includes(t.model)) err(where, `decor needs "model": ${DECOR.join(', ')}.`);
+    if (!thing.box && !thing.sphere && !thing.capsule) err(where, 'needs a shape: "box": [w, h, d], "sphere": radius or "capsule": [radius, height].');
+    if (thing.box && !(vec(thing.box) && thing.box.every((n) => n > 0))) err(where, '"box" must be [width, height, depth], all above 0 (full sizes, not halves).');
+    if (!vec(thing.at)) err(where, 'needs "at": [x, y, z] (the CENTER of the shape; for decor the spot on the ground).');
+    if (thing.move) {
+      keys(thing.move, ['to', 'seconds', 'phase'], `${where}.move`);
+      if (!vec(thing.move.to)) err(`${where}.move.to`, 'must be the offset [dx, dy, dz] from "at".');
+      if (!(thing.move.seconds > 0)) err(`${where}.move.seconds`, 'must be above 0 (time for there AND back).');
+      if (thing.mass) err(where, 'a thing cannot have both "move" and "mass"; remove one.');
+    }
+    scene.things.push(thing);
+  }
+  for (const t of scene.things) if (t.kind === 'decor' && (t.model === 'lamp' || t.model === 'lantern')) { const a = t.yaw * Math.PI / 180, s = t.scale, o = t.model === 'lamp' ? [0.75, 3.35] : [0, -0.35]; scene.lights.push({ id: t.id, color: t.color === '#8fa3b8' ? (t.model === 'lamp' ? '#ffd9a0' : '#ff9a4a') : t.color, power: t.power ?? 1, reach: (t.model === 'lamp' ? 9 : 5) * s, flicker: 0, halo: 1, at: [t.at[0] + Math.cos(a) * o[0] * s, t.at[1] + o[1] * s, t.at[2] - Math.sin(a) * o[0] * s] }); }
+  scene.decor = scene.things.filter((t) => t.kind === 'decor'); scene.things = scene.things.filter((t) => t.kind !== 'decor');
+  return { scene, errors };
+}

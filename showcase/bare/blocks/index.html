@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>撞积木</title>
+<link rel="icon" href="data:,">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#8fd0f5;font-family:"Microsoft YaHei UI","PingFang SC","Noto Sans SC",sans-serif;color:#24405c;user-select:none}
+  canvas{display:block;position:fixed;inset:0}
+  .card{position:fixed;background:#ffffffd9;border-radius:18px;box-shadow:0 8px 28px #2a5a8426}
+  #hud{left:24px;top:22px;padding:14px 20px 16px;width:236px}
+  #count{font-size:28px;font-weight:700;line-height:1.2;display:inline-block;transform-origin:left center;font-variant-numeric:tabular-nums}
+  #count.pop{animation:pop .28s ease-out}
+  @keyframes pop{40%{transform:scale(1.14);color:#f0614b}}
+  #goal{float:right;font-size:14px;line-height:34px;color:#55728c}
+  #bar{position:relative;height:10px;border-radius:5px;background:#24405c1f;margin-top:10px}
+  #fill{height:100%;width:0;border-radius:5px;background:linear-gradient(90deg,#ffb63d,#f0614b);transition:width .25s ease-out}
+  #bar i{position:absolute;left:66.667%;top:-3px;width:3px;height:16px;margin-left:-1px;border-radius:2px;background:#24405c}
+  #help{left:50%;bottom:20px;transform:translateX(-50%);padding:9px 20px;font-size:14px;white-space:nowrap;color:#46637d}
+  #help b{color:#24405c;margin-right:5px}#help span+span{margin-left:18px}
+  #win{left:50%;top:15%;padding:18px 48px 20px;text-align:center;transform:translate(-50%,-30px) scale(.9);opacity:0;pointer-events:none;transition:.45s cubic-bezier(.2,1.5,.4,1)}
+  #win.on{opacity:1;transform:translate(-50%,0)}
+  #win h1{margin:0;font-size:52px;letter-spacing:.12em;text-indent:.12em;color:#f0614b}
+  #win p{margin:4px 0 0;font-size:16px}
+</style>
+<script type="importmap">{"imports":{
+  "three":"/node_modules/three/build/three.module.js",
+  "three/addons/":"/node_modules/three/examples/jsm/",
+  "rapier":"/node_modules/@dimforge/rapier3d-deterministic-compat/dist/rapier.mjs"}}</script>
+</head>
+<body>
+<div id="hud" class="card"><span id="count">倒下 0/30</span><span id="goal">目标 20</span><div id="bar"><div id="fill"></div><i></i></div></div>
+<div id="win" class="card"><h1>通关</h1><p>积木墙倒了！按 R 再来一次</p></div>
+<div id="help" class="card"><span><b>WASD / 方向键</b>移动</span><span><b>空格</b>跳跃</span><span><b>F / 鼠标</b>扔球</span><span><b>R</b>重来</span></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>

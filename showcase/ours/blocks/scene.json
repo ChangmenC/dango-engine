@@ -1,0 +1,11 @@
+{ "name": "撞积木", "sky": "day", "backdrop": "islands", "win": "none", "killY": -9,
+  "hint": "按 F 或点击鼠标扔球，把积木墙撞倒 20 块！",
+  "logic": "logic.js",
+  "camera": { "offset": [0, 6, 11] },
+  "player": { "at": [0, 0.1, 0] },
+  "things": [
+    { "id": "floor", "box": [30, 1, 12], "at": [6, -0.5, 0], "skin": "tiles", "friction": 0.8 },
+    { "id": "wall", "box": [1, 1, 1], "at": [8, 0.5, -2.5], "mass": 2, "friction": 0.6, "bounce": 0.05,
+      "color": ["#ff6b6b", "#ffb347", "#ffe066", "#6bd68a", "#4db6e8", "#5c7cfa", "#b57bee"],
+      "repeat": { "count": [1, 5, 6], "step": [0, 1, 1] } }
+  ] }

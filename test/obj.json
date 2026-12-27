@@ -1,0 +1,2 @@
+{ "name": "obj level", "player": { "at": [0, 0.1, 0] }, "win": "none",
+  "models": [{ "id": "lvl", "file": "assets/from_obj.glb" }] }

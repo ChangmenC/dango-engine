@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>灯塔小岛</title><link rel="icon" href="data:,">
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/","rapier":"/node_modules/@dimforge/rapier3d-deterministic-compat/dist/rapier.mjs"}}</script>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#a9d8f2;font-family:"Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;color:#fff;user-select:none}
+canvas{display:block}
+.pill{position:fixed;background:rgba(16,52,74,.55);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.22);border-radius:999px;box-shadow:0 4px 18px rgba(10,40,60,.18)}
+#coins{left:24px;top:22px;padding:10px 22px 10px 14px;font-size:22px;font-weight:700;display:flex;align-items:center;gap:10px;font-variant-numeric:tabular-nums}
+#coins i{width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff1a8,#ffc52e 45%,#d98a06);box-shadow:inset 0 0 0 3px rgba(255,240,170,.55)}
+#coins.pop{animation:pop .35s}@keyframes pop{40%{transform:scale(1.16)}}
+#task{right:24px;top:22px;padding:11px 20px;font-size:16px}
+#help{left:50%;bottom:22px;transform:translateX(-50%);padding:9px 22px;font-size:14px;white-space:nowrap;opacity:.92}
+#help b{color:#ffe08a;font-weight:700;margin:0 3px 0 14px}#help b:first-child{margin-left:0}
+#toast{position:fixed;left:50%;top:24%;transform:translateX(-50%);font-size:22px;font-weight:700;padding:12px 28px;opacity:0;transition:opacity .3s;pointer-events:none}
+#win{position:fixed;inset:0;display:grid;place-items:start center;padding-top:9vh;pointer-events:none;opacity:0;transition:opacity .5s}
+#win.on{opacity:1}#win div{text-align:center;padding:20px 60px 22px;border-radius:26px;background:rgba(16,52,74,.62);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.28);transform:translateY(-16px);transition:transform .5s cubic-bezier(.2,1.6,.4,1)}
+#win.on div{transform:none}#win h1{margin:0;font-size:58px;letter-spacing:.14em;text-indent:.14em;color:#ffe08a}#win p{margin:6px 0 0;font-size:18px}
+#load{position:fixed;inset:0;display:grid;place-items:center;font-size:20px;background:#7fc4e8;transition:opacity .6s;pointer-events:none}
+</style></head><body>
+<div id="coins" class="pill"><i></i><span>金币 0/8</span></div>
+<div id="task" class="pill">登上山顶，触碰灯塔旁的光环</div>
+<div id="help" class="pill"><b>WASD / 方向键</b>移动<b>空格</b>跳跃<b>R</b>重新开始</div>
+<div id="toast" class="pill"></div>
+<div id="win"><div><h1>通关</h1><p></p></div></div>
+<div id="load">正在登岛…</div>
+<script type="module" src="main.js"></script>
+</body></html>

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>团子引擎：同一需求，两种做法</title><link rel="icon" href="data:,">
+<style>
+:root{--ink:#17324a;--soft:#56718a;--line:#d5e2ec;--ours:#c8571b}
+*{box-sizing:border-box}body{margin:0;background:#f4f9fc;color:var(--ink);font:16px/1.7 "Microsoft YaHei UI","Microsoft YaHei",sans-serif}
+main{max-width:1240px;margin:0 auto;padding:44px 28px 80px}
+h1{font-size:34px;line-height:1.3;margin:0 0 10px}h2{font-size:25px;margin:60px 0 4px}h3{font-size:19px;margin:0 0 6px}p{margin:0 0 12px;max-width:74ch}.soft{color:var(--soft)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:16px 0}@media(max-width:800px){.pair{grid-template-columns:1fr}}
+.card{display:block;color:inherit;text-decoration:none}.card img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;border-radius:10px;background:#cfe6f4}
+.card span{display:flex;justify-content:space-between;padding:8px 2px 0;font-weight:700}.card em{font-style:normal;color:#0b6bb0}.card:hover em{text-decoration:underline}
+.go{display:inline-block;background:var(--ink);color:#fff;text-decoration:none;border-radius:8px;padding:9px 18px;font-weight:700}.go:hover{background:#24506f}a:focus-visible{outline:3px solid #ffb648;outline-offset:3px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;margin:18px 0;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left}thead th{color:var(--soft);font-weight:600}td b{color:var(--ours)}
+#mood .tri{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:16px 0 26px}#mood .ten{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}@media(max-width:800px){#mood .tri,#mood .ten{grid-template-columns:1fr 1fr}}
+ul{padding-left:1.3em;max-width:78ch}li{margin:6px 0}
+</style></head><body><main>
+<h1>团子引擎</h1>
+<div id="mood"><p>天气、夜景、霓虹灯和画风都是场景文件里的开关。下面每张图都能点进去玩。</p><div class="tri"></div><h3>同一个场景，换一个词就是另一种画风</h3><div class="ten"></div></div>
+<h1 style="margin-top:70px">同一份需求，两种做法</h1>
+<p id="lead"></p>
+<p class="soft">左边让 AI 直接用 Three.js 写，右边让同一个 AI 用我们的引擎做。需求文字完全相同，互相看不到对方的代码。</p>
+<div id="scenes"></div>
+<h2>总开销</h2><div class="scroll" id="total"></div>
+<h2>看数字时要注意</h2><ul id="notes"></ul>
+<h1 style="margin-top:70px">改现有的项目</h1><p>两个已经做好的 Three.js 项目，每个让 AI 做 5 处修改。</p><div id="attach"></div>
+</main><script type="module">
+const get = (f) => fetch(f).then((r) => r.ok ? r.json() : null).catch(() => null), n = (v) => v == null ? '没测到' : v.toLocaleString('zh-CN');
+const U = await get('/game/usage.json'), S = [['blocks', '撞积木', '扔球把积木墙砸倒，看物理。F 或鼠标左键扔球。'], ['platform', '跳台', '移动平台、升降台、尖刺、弹簧，看手感和特效。'], ['island', 'Blender 小岛', '同一个 Blender 做的模型，看导入、水面和碰撞。']];
+const link = (scene, img, name, style) => `<a class="card" href="/engine/view.html?scene=ours/${scene}/scene.json${style ? `&style=${style}` : ''}"><img loading="lazy" src="/game/shots/${img}.jpg" alt="${name}"><span>${name}</span></a>`;
+document.querySelector('.tri').innerHTML = [['street', '雨夜霓虹街'], ['room', '日系室内黄昏'], ['peak', '雪山小屋']].map(([k, n]) => link(k, `mood-${k}`, n)).join('');
+document.querySelector('.ten').innerHTML = [['toon', '卡通', 'peak'], ['ink', '水墨', 'peak'], ['oil', '油画', 'peak'], ['pixel', '像素', 'peak'], ['sketch', '素描', 'peak'], ['comic', '漫画', 'street'], ['crt', '老电视', 'street'], ['film', '电影', 'street'], ['noir', '黑白片', 'street'], ['dream', '梦境', 'peak']].map(([k, n, s]) => link(s, `style-${k}`, n, k)).join('');
+const rows = [['tokens', 'token'], ['seconds', '制作用时（秒）'], ['tools', '工具调用次数'], ['bytes', 'AI 写的代码（字节）']];
+const table = (b, o, extra = []) => `<table><thead><tr><th></th><th>直接用 Three.js</th><th>我们的引擎</th><th>差别</th></tr></thead><tbody>${[...rows.map(([k, l]) => [l, b[k], o[k]])].map(([l, x, y]) => `<tr><td>${l}</td><td>${x < y ? `<b>${n(x)}</b>` : n(x)}</td><td>${y < x ? `<b>${n(y)}</b>` : n(y)}</td><td>${x && y ? (y <= x ? '少 ' : '多 ') + Math.round(Math.abs(1 - y / x) * 100) + '%' : ''}</td></tr>`).join('')}${extra.map(([l, x, y]) => `<tr><td>${l}</td><td>${x}</td><td>${y}</td><td></td></tr>`).join('')}</tbody></table>`;
+const range = (r) => r?.rounds ? `${Math.min(...r.rounds)}～${Math.max(...r.rounds)}` : '没测到', sec = (r) => r?.load ? (r.load / 1000).toFixed(1) : '没测到';
+const sum = { bare: {}, ours: {} }; let html = '';
+for (const [k, name, what] of S) {
+  const [b, o] = await Promise.all(['bare', 'ours'].map((s) => get(`/game/shots/${k}-${s}.json`))); for (const s of ['bare', 'ours']) for (const [r] of rows) sum[s][r] = (sum[s][r] ?? 0) + U[k][s][r];
+  html += `<section><h2>${name}</h2><p>${what}</p><div class="pair"><a class="card" href="/game/bare/${k}/index.html"><img src="/game/shots/${k}-bare-run.png" alt="直接用 Three.js 的画面"><span>直接用 Three.js <em>单独玩</em></span></a><a class="card" href="/engine/view.html?scene=ours/${k}/scene.json"><img src="/game/shots/${k}-ours-run.png" alt="我们的引擎的画面"><span>我们的引擎 <em>单独玩</em></span></a></div><a class="go" href="/game/compare.html?${k}">同屏对比：一套按键控制两边</a><div class="scroll">${table(U[k].bare, U[k].ours, [['每帧耗时（毫秒，三次的范围）', range(b), range(o)], ['加载时间（秒）', sec(b), sec(o)]])}</div></section>`;
+}
+scenes.innerHTML = html; total.innerHTML = table(sum.bare, sum.ours); lead.textContent = U.lead; const A = U.attach; attach.innerHTML = [A.store, A.ff14].map((t) => { const timed = t.rows.some((r) => r[2]), least = Math.min(...t.rows.map((r) => r[1])), base = t.rows[0][1]; return `<h2>${t.name}</h2><div class="scroll"><table><thead><tr><th></th><th>token</th><th>比什么都不装</th>${timed ? '<th>用时（分钟）</th>' : ''}</tr></thead><tbody>${t.rows.map(([k, v, m], i) => `<tr><td>${k}</td><td>${v === least ? `<b>${n(v)}</b>` : n(v)}</td><td>${i ? `少 ${Math.round((1 - v / base) * 100)}%` : ''}</td>${timed ? `<td>${m}</td>` : ''}</tr>`).join('')}</tbody></table></div>`; }).join('') + `<ul>${A.notes.map((t) => `<li>${t}</li>`).join('')}</ul>`; notes.innerHTML = U.notes.map((t) => `<li>${t}</li>`).join('');
+</script></body></html>
