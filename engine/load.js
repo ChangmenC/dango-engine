@@ -5,6 +5,8 @@ import { pathToFileURL } from 'node:url';
 import RAPIER from '@dimforge/rapier3d-deterministic-compat';
 import { normalize } from './schema.js';
 import { createSim } from './sim.js';
+/** Node prints five lines about a missing "type": "module" for every logic.js. It says nothing about the game and costs an agent tokens. */
+let hushed = false; const quiet = () => { if (hushed) return; hushed = true; const say = process.emitWarning; process.emitWarning = function (w, ...a) { if ((w?.code ?? a[0]?.code ?? a[1]) !== 'MODULE_TYPELESS_PACKAGE_JSON') return say.call(process, w, ...a); }; };
 
 export class SceneError extends Error {}
 export async function loadScene(file) {
@@ -20,6 +22,7 @@ export async function loadScene(file) {
 export async function start(file) {
   const warn = console.warn; console.warn = () => {}; await RAPIER.init(); console.warn = warn;
   const loaded = await loadScene(file);
+  quiet();
   const logic = loaded.scene.logic ? await import(pathToFileURL(resolve(loaded.dir, loaded.scene.logic)).href) : null;
   try { return createSim(RAPIER, loaded.scene, loaded.files, logic); } catch (e) { throw new SceneError(e.message); }
 }

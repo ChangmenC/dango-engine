@@ -33,7 +33,7 @@ test('mistakes in the new fields are explained', () => {
   for (const word of ['scene.keys.jump', 'scene.keys.a', 'scene.next', 'camera.fov', 'camera.look', 'scene.view', 'dango import', 'Did you mean "speed"', '2 x radius', '"path"']) assert.ok(e.includes(word), word);
 });
 test('packed: two levels, win, next, save and the characters are drawn', async () => {
-  const out = join(tmp, 'game.html'), r = spawnSync(process.execPath, [cli, 'pack', one, out], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /2 levels/);
+  const out = join(tmp, 'game.html'), r = spawnSync(process.execPath, [cli, 'pack', one, out], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /2 levels/); assert.doesNotMatch(r.stderr, /Warning/);
   const c = await b.newContext({ viewport: { width: 640, height: 360 } }), p = await c.newPage(), errors = []; p.on('pageerror', (e) => errors.push(e.message)); await p.goto(pathToFileURL(out).href); const ready = () => p.waitForFunction(() => window.__dango, null, { timeout: 30000 }); await ready(); assert.equal(await p.evaluate(() => window.__dango.error ?? null), null);
   await p.keyboard.press('KeyC'); await p.waitForSelector('#tags p'); assert.equal(await p.textContent('#tags p'), '过来'); assert.match(await p.textContent('#bars'), /HP 80\/100/);
   await p.waitForTimeout(1500); await p.keyboard.press('KeyR'); await p.waitForTimeout(700); const [seen, real] = await p.evaluate(() => { const { x, z } = window.__dango.sim.things.get('folk').body.translation(); return [window.__dango.actors.drawnAt[0], [x, z]]; }); assert.ok(Math.hypot(seen[0] - real[0], seen[1] - real[1]) < 0.3, `drawn at ${seen}, is at ${real}`); // after a restart too
