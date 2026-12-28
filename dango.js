@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, normalize as clean, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { start } from './engine/load.js';
@@ -98,7 +98,7 @@ async function drive(sim, text, each) {
 }
 const line = (e) => `${e.frame} ${e.type}${e.id ? ` ${e.id}` : ''}${e.at ? ` at [${e.at.join(', ')}]` : ''}${e.coins ? ` ${e.coins}` : ''}${e.seconds ? ` ${e.seconds}s` : ''}${e.text ? ` "${e.text}"` : ''}${e.choices ? ` -> ${e.choices}` : ''}${e.clip ? ` ${e.clip}` : ''}`;
 const commands = {
-  async check() { const sim = await start(file), notes = check(sim); try { const t = sim.again(); for (let i = 0; i < 60; i++) t.step({}); const nan = lostNumber(t.state.vars); if (nan) notes.push(`ERROR ${nan} is NaN (not a number) within the first second.`); } catch (e) { notes.push(`ERROR ${e.message}${whose(e)}`); } console.log(notes.join('\n') || 'OK: no problems found'); if (notes.some((n) => n.startsWith('ERROR'))) process.exitCode = 1; },
+  async check() { const sim = await start(file), notes = check(sim, sim.scene.logic ? readFileSync(resolve(dirname(file), sim.scene.logic), 'utf8') : ''); try { const t = sim.again(); for (let i = 0; i < 60; i++) t.step({}); const nan = lostNumber(t.state.vars); if (nan) notes.push(`ERROR ${nan} is NaN (not a number) within the first second.`); } catch (e) { notes.push(`ERROR ${e.message}${whose(e)}`); } console.log(notes.join('\n') || 'OK: no problems found'); if (notes.some((n) => n.startsWith('ERROR'))) process.exitCode = 1; },
   async describe() { console.log(describe(await start(file))); },
   async play() {
     let sim = await start(file), shown = 0; const every = Number(opt('trace')[0] ?? 0);

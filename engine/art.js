@@ -212,14 +212,14 @@ export function hero(scene, color = '#ff7d3b', fine = 1 /* 0.5: a quarter of the
   for (const m of [-1, 1]) { const f = shadow(new THREE.Mesh(new THREE.SphereGeometry(.15, s(20), s(14)).scale(.85, .66, 1.25), dark)); root.add(f); feet.push(f); const h = shadow(new THREE.Mesh(new THREE.SphereGeometry(.1, s(18), s(12)), pale)); body.add(h); hands.push(h); }
   root.add(body); scene.add(root); let ph = 0, sq = 0, sv = 0, yaw = Math.PI / 2, lean = 0;
   return {
-    root, kick(v) { sv += v; }, act() {},
+    root, hangs: true, kick(v) { sv += v; }, act() {},
     /** Take over another figure's motion and hand back the present one: one rig can draw a crowd. */
     swap(m) { const now = { ph, sq, sv, yaw, lean }; ({ ph, sq, sv, yaw, lean } = m); return now; },
-    update(dt, t, { speed, face, grounded, vy, won }) {
+    update(dt, t, { speed, face, grounded, vy, won, hang = 0 }) {
       let d = ((face - yaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; yaw += d * Math.min(1, dt * 14); root.rotation.y = won ? yaw + 0 : yaw;
       sv += (-sq * 260 - sv * 17) * dt; sq = Math.max(-.3, Math.min(.3, sq + sv * dt)); const st = 1 + sq + (grounded ? Math.sin(t * 2.4) * .008 : Math.min(.1, Math.abs(vy) * .008)); body.scale.set(1 / Math.sqrt(st), st, 1 / Math.sqrt(st));
       const run = grounded ? Math.min(1, speed / 6) : 0; ph += dt * speed * 2.5; lean += (run * .17 - lean) * Math.min(1, dt * 10); body.rotation.x = lean; body.position.y = Math.abs(Math.sin(ph)) * .06 * run;
-      for (const i of [0, 1]) { const s = i ? 1 : -1, a = Math.sin(ph + i * Math.PI), c = Math.cos(ph + i * Math.PI); feet[i].position.set(s * .15, .1 + (grounded ? Math.max(0, c) * .2 * run : .12 - i * .05), a * .34 * run + (grounded ? 0 : (i ? -.16 : .12))); feet[i].rotation.x = grounded ? -Math.max(0, c) * .5 * run : .35; hands[i].position.set(s * (.4 + (grounded ? 0 : .07)), won ? 1.45 + Math.sin(t * 12 + i) * .06 : grounded ? .7 : 1.02, -a * .3 * run); }
+      for (const i of [0, 1]) { const s = i ? 1 : -1, a = Math.sin(ph + i * Math.PI), c = Math.cos(ph + i * Math.PI); feet[i].position.set(s * .15, .1 + (grounded ? Math.max(0, c) * .2 * run : .12 - i * .05), a * .34 * run + (grounded ? 0 : (i ? -.16 : .12))); feet[i].rotation.x = grounded ? -Math.max(0, c) * .5 * run : .35; hands[i].position.set(s * (.4 + (grounded ? 0 : .07)), won ? 1.45 + Math.sin(t * 12 + i) * .06 : grounded ? .7 : 1.02, -a * .3 * run); if (hang) hands[i].position.lerp(root.up.clone().set(s * .07, 1.62 - i * .16, .05), hang); }
       const bl = (t % 3.4) < .12 ? .15 : 1; eyes.forEach(e => { e.scale.y = bl; });
     },
   };

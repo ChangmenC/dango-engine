@@ -53,9 +53,9 @@ export function figure(stage, name, spec, color, fine = 1) {
   for (const k of JOINTS) { const [parent, x, y, z] = JOINT[k], j = J[k] = new THREE.Group(), q = parent ? JOINT[parent] : [0, 0, 0, 0]; j.position.set(x - q[1], y - q[2], z - q[3]); (parent ? J[parent] : body).add(j); if (geos[k]) { const m = new THREE.Mesh(geos[k], mat); m.castShadow = m.receiveShadow = true; m.userData.own = true; j.add(m); } }
   stage.add(root); let ph = 0, yaw = 0, lean = 0, sv = 0, air = 0, clip = null, since = 0; const set = (j, x, y = 0, z = 0) => J[j].rotation.set(x * D, y * D, z * D);
   return {
-    root, J, rest: JOINT, kick(v) { sv = v; }, act(c) { clip = actOf(c); since = 0; return true; },
+    root, J, rest: JOINT, hangs: true, kick(v) { sv = v; }, act(c) { clip = actOf(c); since = 0; return true; },
     swap(m) { const now = { ph, yaw, lean, sv, air, clip, since }; ({ ph = 0, yaw = 0, lean = 0, sv = 0, air = 0, clip = null, since = 0 } = m); return now; },
-    update(dt, t, { speed, face, grounded, vy, won }) {
+    update(dt, t, { speed, face, grounded, vy, won, hang = 0 /* 0..1: both hands on a rope overhead */ }) {
       const d = ((face - yaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; yaw += d * Math.min(1, dt * 12); root.rotation.y = yaw; const s = speed / (root.scale.x * 1.5 / 1.75), go = Math.min(1, s / 1.4), run = Math.min(1, Math.max(0, (s - 2.2) / 3)); air += ((grounded ? 0 : 1) - air) * Math.min(1, dt * 14 || 1);
       ph += dt * (s * (3.4 - run * 1.35)); lean += (run * 13 + go * 3 - lean) * Math.min(1, dt * 8); const a = Math.sin(ph), swing = go * (24 + run * 22) * (1 - air), breath = Math.sin(t * 1.9), arms = go * (20 + run * 32) * (1 - air), bend = run * 78 * (1 - air);
       const knee = (v) => (go * 14 + Math.max(0, v) * go * (42 + run * 55)) * (1 - air); body.position.y = -(1 - Math.abs(Math.cos(ph))) * 0.035 * go + Math.abs(a) * 0.035 * run; const pose = {}; if (clip) { since += dt; const [len, f] = ACTS[clip], k = since / len; if (k >= 1) clip = null; else f(pose, k); }
@@ -63,6 +63,7 @@ export function figure(stage, name, spec, color, fine = 1) {
       set('hips', 0, a * 7 * go, 0); plus('torso', lean + breath * 0.8, -a * 11 * go, 0); plus('head', -lean * 0.7 + breath * 0.5, a * 4 * go + Math.sin(t * 0.7) * 5 * (1 - go), 0);
       set('legL', -a * swing - run * 8 - air * 30); set('legR', a * swing - run * 8 + air * 14); set('footL', knee(Math.cos(ph)) + air * 50); set('footR', knee(-Math.cos(ph)) + air * 38);
       const hold = aim ? [-84, 12] : ready ? [-32 + a * arms * 0.25, 0] : null, rest = 3 + breath; plus('armR', busy('armR') ? 0 : hold ? hold[0] : -a * arms - air * 40, hold?.[1] ?? 0, -rest - air * 30); plus('handR', busy('handR') ? 0 : aim ? 0 : ready ? -48 : -bend - 8, 0, 0); plus('armL', busy('armL') ? 0 : aim ? -78 : a * arms - air * 40, aim ? -28 : 0, rest + air * 30); plus('handL', busy('handL') ? 0 : aim ? -22 : -bend - 8, 0, 0);
+      if (hang) for (const [j, x, z] of [['torso', 0, 0], ['armR', -184, 10], ['handR', -4, 0], ['armL', -176, -12], ['handL', -12, 0]]) { const r = J[j].rotation; r.set(r.x + (x * D - r.x) * hang, r.y * (1 - hang), r.z + (z * D - r.z) * hang); }
       if (won) { set('armL', -165 + Math.sin(t * 9) * 8, 0, 14); set('armR', -165 - Math.sin(t * 9) * 8, 0, -14); }
     },
   };

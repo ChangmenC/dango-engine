@@ -27,7 +27,7 @@ export function describe(sim) {
   return out.join('\n');
 }
 
-export function check(sim) {
+export function check(sim, rules = '') {
   const { scene } = sim, all = [...sim.things.values()], notes = [];
   const solids = all.filter((t) => t.kind === 'solid'), springs = all.filter((t) => t.kind === 'spring');
   const spawn = scene.player.at, under = sim.ray([spawn[0], spawn[1] + 0.2, spawn[2]], [0, -1, 0], 200);
@@ -51,7 +51,7 @@ export function check(sim) {
   const slack = scene.player.radius * 2;
   while (queue.length) { const id = queue.shift(), a = boxes.get(id), v = launch(id);
     for (const [other, b] of boxes) if (!seen.has(other)) { const top = swept(sim.things.get(other)), dy = (sim.things.get(other).move ? aabb(sim.things.get(other)).max[1] : top.max[1]) - a.max[1]; const d = reach(v, dy, scene); if (d >= 0 && gap(a, b) <= d + slack) { seen.add(other); queue.push(other); } } }
-  if (first) for (const t of all) if (t.kind === 'coin' || t.kind === 'goal') {
+  if (first && !/\.hook\(/.test(rules)) /* a rope reaches farther than a jump */ for (const t of all) if (t.kind === 'coin' || t.kind === 'goal') {
     const b = swept(t);
     const ok = [...seen].some((id) => { const s = boxes.get(id), dy = b.min[1] - s.max[1] - scene.player.height; const d = reach(launch(id), dy, scene); return d >= 0 && gap(s, b) <= d + slack; });
     if (!ok) notes.push(`WARN ${t.id}: looks unreachable (jump is ${r(jumpStats(scene).height)} m high, ${r(jumpStats(scene).distance)} m far). Move it closer, add a platform, or raise player.jump.`);

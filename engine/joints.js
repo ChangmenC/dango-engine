@@ -10,8 +10,8 @@ export const wrongJoin = (j) => {
   if (j.limits !== undefined && !(Array.isArray(j.limits) && j.limits.length === 2 && j.limits[0] <= j.limits[1] && ['hinge', 'slide'].includes(j.how))) return '"limits" is [from, to] for a hinge (degrees) or a slide (metres), 0 = as it stands now.'; for (const k of ['length', 'stiff', 'damp', 'back']) if (j[k] !== undefined && !(j[k] >= 0)) return `"${k}" must be a number, 0 or more.`; return null;
 };
 
-const turn = (q, v) => { const { x, y, z, w } = q, t = [2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0])]; return [v[0] + w * t[0] + y * t[2] - z * t[1], v[1] + w * t[1] + z * t[0] - x * t[2], v[2] + w * t[2] + x * t[1] - y * t[0]]; };
-const back = (q) => ({ x: -q.x, y: -q.y, z: -q.z, w: q.w }), mul = (a, b) => ({ w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z, x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w });
+export const turn = (q, v) => { const { x, y, z, w } = q, t = [2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0])]; return [v[0] + w * t[0] + y * t[2] - z * t[1], v[1] + w * t[1] + z * t[0] - x * t[2], v[2] + w * t[2] + x * t[1] - y * t[0]]; };
+export const back = (q) => ({ x: -q.x, y: -q.y, z: -q.z, w: q.w }); const mul = (a, b) => ({ w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z, x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w });
 
 export function createJoints({ world, RAPIER, things }) {
   const list = []; const J = RAPIER.JointData;
