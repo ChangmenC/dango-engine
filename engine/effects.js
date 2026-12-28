@@ -1,6 +1,7 @@
 // Lamps, neon signs and running effects (fire, smoke, sparks, mist, portal, light shafts). Loaded only when a scene has one.
 import * as THREE from 'three/webgpu';
-import { Fn, uniform, positionWorld, positionView, screenCoordinate, interleavedGradientNoise, texture, uv, vec2, vec3, vec4, float, color, time, hash, instanceIndex, fract, sin, cos, exp, pow, mix, smoothstep, normalize, cross, length, atan, positionGeometry, positionLocal, cameraPosition, mx_noise_float, varying, viewportLinearDepth, linearDepth, cameraNear, cameraFar } from 'three/tsl';
+import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTexturesLib.js';
+import { Fn, uniform, positionWorld, positionView, screenCoordinate, interleavedGradientNoise, texture, uv, vec2, vec3, vec4, float, color, time, hash, instanceIndex, fract, sin, cos, exp, pow, mix, smoothstep, normalize, cross, length, atan, positionGeometry, positionLocal, cameraPosition, mx_noise_float, varying, viewportLinearDepth, linearDepth, cameraNear, cameraFar, dot, normalView, positionViewDirection } from 'three/tsl';
 const POOL = 12;
 const fx = (o) => { o.userData.fx = true; o.castShadow = o.receiveShadow = false; return o; };
 /** 0 when something solid is right behind: hides the hard line where a soft card cuts through a wall. */
@@ -57,20 +58,37 @@ function neonSign(stage, t, wave) {
   if (t.board !== false) { const b = new THREE.Mesh(new THREE.BoxGeometry(w - pad * k * 0.9, h - pad * k * 0.9, 0.12), new THREE.MeshStandardMaterial({ color: '#14151c', roughness: 0.45, metalness: 0.3 })); b.castShadow = true; group.add(b); }
   group.position.fromArray(t.at); group.rotation.y = t.yaw * Math.PI / 180; stage.add(group);
 }
+/** A flat picture: poster, screen, sticker on a wall. Faces +z; `size` is its height. */
+function poster(stage, t, map) {
+  const h = t.size, w = h * map.image.width / map.image.height, m = new THREE.MeshStandardNodeMaterial({ map, transparent: true, roughness: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); if (t.glow) { m.emissiveMap = map; m.emissive.set('#ffffff'); m.emissiveIntensity = t.glow; }
+  o.position.fromArray(t.at); o.rotation.set((t.pitch ?? 0) * Math.PI / 180, t.yaw * Math.PI / 180, 0, 'YXZ'); o.receiveShadow = true; stage.add(o);
+}
+/** Lamps that shine one way, are a glowing surface, or throw shadows. They are not part of the pool. */
+function aimed(stage, l, wave) {
+  let p; if (l.panel) { THREE.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init()); p = new THREE.RectAreaLight(l.color, 0, ...l.panel); const face = fx(new THREE.Mesh(new THREE.PlaneGeometry(...l.panel), new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false }))); face.material.colorNode = color(l.color).mul(wave).mul(2.4 * l.power); face.position.fromArray(l.at); face.lookAt(...l.to); stage.add(face); }
+  else if (l.to) { p = new THREE.SpotLight(l.color, 0, l.reach, Math.min(80, l.angle) * Math.PI / 180, 0.45, 1.4); p.target.position.fromArray(l.to); stage.add(p.target); } else p = new THREE.PointLight(l.color, 0, l.reach, 1.6);
+  p.position.fromArray(l.at); if (l.panel) p.lookAt(...l.to); if (l.shadow && !l.panel) { p.castShadow = true; p.shadow.mapSize.set(1024, 1024); p.shadow.camera.near = 0.08; p.shadow.camera.far = l.reach; p.shadow.bias = -0.0006; p.shadow.normalBias = 0.03; p.shadow.radius = 3; } p.lamp = l; stage.add(p);
+  if (l.beam && !l.panel) { // the air inside the cone
+    const len = l.reach * 0.85, r = Math.tan(Math.min(80, l.angle) * Math.PI / 180) * len, m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }), k = varying(positionGeometry.y.negate().div(len)); m.colorNode = color(l.color).mul(wave); m.opacityNode = pow(dot(normalView, positionViewDirection).abs(), 2.2).mul(pow(k.oneMinus().max(0), 1.6)).mul(mx_noise_float(positionWorld.mul(1.3).add(vec3(0, time.mul(-0.12), 0))).mul(0.3).add(0.85)).mul(0.3 * l.beam).mul(soft(0.6));
+    const o = fx(new THREE.Mesh(new THREE.ConeGeometry(r, len, 48, 1, true).translate(0, -len / 2, 0), m)); o.position.fromArray(l.at); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), new THREE.Vector3(...l.to).sub(o.position).normalize()); o.renderOrder = 4; stage.add(o);
+  } return p;
+}
 const wobble = (f, clock, i) => { if (!f) return 1; const n = Math.sin(clock * 11 + i * 9) * Math.sin(clock * 7.3 + i * 4) * Math.sin(clock * 3.1 + i), cut = Math.sin(clock * 1.3 + i * 5) > 0.93 && Math.sin(clock * 47) > 0 ? 0.75 : 0; return Math.max(0.08, 1 - f * (0.25 + 0.25 * n + cut)); };
 
-export function createEffects({ scene, look }) {
+export function createEffects({ scene, look, pics }) {
   const { stage } = look, waves = new Map(), list = scene.lights, haze = (look.preset.night ? 1 : 0.45) * 0.28 + 0.5 * Math.min(1, (scene.weather.fog ?? 0) + (scene.weather.rain ?? 0) * 0.4);
   for (const l of list) waves.set(l, uniform(1));
-  for (const t of scene.effects) if (t.kind === 'neon') neonSign(stage, t, waves.get(list.find((l) => l.id === t.id)) ?? float(1)); else if (t.kind === 'effect') MAKE[t.effect](stage, t, look);
+  for (const t of scene.effects) if (t.kind === 'picture') poster(stage, t, pics.get(t.file)); else if (t.kind === 'neon') neonSign(stage, t, waves.get(list.find((l) => l.id === t.id)) ?? float(1)); else if (t.kind === 'effect') MAKE[t.effect](stage, t, look);
   // A soft glow around each lamp; it grows with fog and rain.
-  for (const l of list) if (l.halo) { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }), c = vec3(...l.at), f = normalize(cameraPosition.sub(c)), right = normalize(cross(vec3(0, 1, 0), f)), g = positionGeometry, s = l.reach * 0.42 * l.halo; m.positionNode = c.add(right.mul(g.x).add(cross(f, right).mul(g.y)).mul(s)).add(f.mul(0.15)); m.colorNode = color(l.color).mul(waves.get(l)); m.opacityNode = pow(smoothstep(1, 0, length(g.xy.mul(2))), 3).mul(haze).mul(soft(0.5)); const o = fx(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m)); o.frustumCulled = false; o.renderOrder = 3; stage.add(o); }
+  for (const l of list) if (l.halo && !l.panel) { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }), c = vec3(...l.at), f = normalize(cameraPosition.sub(c)), right = normalize(cross(vec3(0, 1, 0), f)), g = positionGeometry, s = l.reach * 0.42 * l.halo; m.positionNode = c.add(right.mul(g.x).add(cross(f, right).mul(g.y)).mul(s)).add(f.mul(0.15)); m.colorNode = color(l.color).mul(waves.get(l)); m.opacityNode = pow(smoothstep(1, 0, length(g.xy.mul(2))), 3).mul(haze).mul(soft(0.5)); const o = fx(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m)); o.frustumCulled = false; o.renderOrder = 3; stage.add(o); }
   // Real light sources cost time per pixel, so a fixed number of them serves the lamps nearest to the player.
-  const pool = list.slice(0, POOL).map((l) => { const p = new THREE.PointLight(l.color, 0, l.reach, 1.6); fx(p); p.lamp = l; stage.add(p); return p; }), spot = new THREE.Vector3();
+  const special = list.filter((l) => l.to || l.shadow).slice(0, 8).map((l) => aimed(stage, l, waves.get(l))), many = list.filter((l) => !special.some((p) => p.lamp === l)), night = look.preset.night ? 3 : 1.5;
+  const pool = many.slice(0, POOL).map((l) => { const p = new THREE.PointLight(l.color, 0, l.reach, 1.6); fx(p); p.lamp = l; stage.add(p); return p; }), spot = new THREE.Vector3();
   const far = (l) => spot.fromArray(l.at).distanceTo(look.focus) - l.reach;
   return { tick(clock, dt) {
     list.forEach((l, i) => { waves.get(l).value = wobble(l.flicker, clock, i); });
-    if (list.length > POOL) { const want = [...list].sort((a, b) => far(a) - far(b)).slice(0, POOL), free = want.filter((l) => !pool.some((p) => p.lamp === l)); for (const p of pool) if (!want.includes(p.lamp)) { p.fade = dt ? Math.max(0, (p.fade ?? 1) - dt * 3) : 0; if (!p.fade) { p.lamp = free.pop() ?? p.lamp; p.color.set(p.lamp.color); p.distance = p.lamp.reach; } } else p.fade = dt ? Math.min(1, (p.fade ?? 1) + dt * 3) : 1; }
-    for (const p of pool) { p.position.fromArray(p.lamp.at); p.intensity = p.lamp.power * p.lamp.reach * (look.preset.night ? 3 : 1.5) * waves.get(p.lamp).value * (p.fade ?? 1); }
+    for (const p of special) p.intensity = p.lamp.power * waves.get(p.lamp).value * night * (p.lamp.panel ? 3 : p.lamp.reach * (p.lamp.to ? 2 : 1));
+    if (many.length > POOL) { const want = [...many].sort((a, b) => far(a) - far(b)).slice(0, POOL), free = want.filter((l) => !pool.some((p) => p.lamp === l)); for (const p of pool) if (!want.includes(p.lamp)) { p.fade = dt ? Math.max(0, (p.fade ?? 1) - dt * 3) : 0; if (!p.fade) { p.lamp = free.pop() ?? p.lamp; p.color.set(p.lamp.color); p.distance = p.lamp.reach; } } else p.fade = dt ? Math.min(1, (p.fade ?? 1) + dt * 3) : 1; }
+    for (const p of pool) { p.position.fromArray(p.lamp.at); p.intensity = p.lamp.power * p.lamp.reach * night * waves.get(p.lamp).value * (p.fade ?? 1); }
   } };
 }

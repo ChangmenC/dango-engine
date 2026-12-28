@@ -16,6 +16,7 @@ const SUFFIX = { col: { collider: 'mesh' }, hull: { collider: 'hull' }, box: { c
 export function hints(name = '', extras = {}) {
   const m = /[-_](col|hull|box|colonly|convcolonly|nocol|water|rigid|coin|goal|hazard|spring|checkpoint)(?:\.?\d+)?$/i.exec(name);
   const out = m ? { ...SUFFIX[m[1].toLowerCase()] } : {};
+  if (/^(COL|UCX|UBX|USP|UCP)_/.test(name)) Object.assign(out, { collider: name.startsWith('UBX') ? 'box' : 'hull', hidden: true }); // the way Unity and Unreal projects name them
   for (const k of ['collider', 'kind', 'mass', 'power', 'hidden']) if (extras?.[k] !== undefined) out[k] = extras[k];
   return out;
 }

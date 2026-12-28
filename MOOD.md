@@ -1,8 +1,17 @@
 Fields of scene.json. Each costs nothing unless used.
 - `"weather": "rain"` or amounts `{ "rain": 1, "fog": 0.4 }`: rain (also wets the ground: puddles, reflections), storm, snow (also covers what faces up), fog, petals, leaves, fireflies, dust, lightning, wet, wind. Roofs keep rain and snow out.
 - `"style"`: toon, ink, oil, pixel, comic, sketch, crt, film, noir, dream.
+- `"look": "cinema"` turns on a tested set of film effects (about 4 ms per frame; off on phones by itself). Or single amounts, 1 = normal: `{ "gi": 1, "reflect": 1, "rays": 1, "blur": 0.4 }`: gi (light bounces from walls and glowing things), reflect (shiny floors and metal mirror the picture), rays (sun beams), blur (background out of focus; `focus` metres, default the player), motion (blur), flare, grain, fringe, warm -1 to 1, vivid (1 = as it is), tone "neutral" | "film" | "soft". `"mirror": [x,y,z]`: what shiny things reflect is photographed from there once, free while playing; set by itself when a `finish` is used, put it where the shiny things are. Indoors that place also decides how little sky light comes in.
+- `"sky": "evening.hdr"` (or .exr, .jpg; 2:1 picture in the game folder): lights the scene and finds its own sun.
+- `"finish"` on boxes, spheres, capsules, one word instead of a shader; `color` optional: carpaint chrome gold silver copper steel plastic rubber porcelain glass frosted crystal ice pearl velvet silk leather marble jade skin carbon lava hologram shield. On models by material or object name: `"models": [{ ..., "finish": { "Body*": "carpaint", "Window": { "finish": "glass", "color": "#cfe" } } }]` (their pictures stay).
+- `"picture": "wall.jpg"` on a thing, or `{ "color": "w.jpg", "normal": "w_n.jpg", "rough": "w_r.jpg", "tile": 2 }` (one copy every 2 m; without `tile` it is stretched over each side).
 - More `kind`s in `things`, only to be seen:
-  `{ "id": "l", "kind": "light", "at": [0,3,0], "color": "#ffd9a0", "power": 1, "reach": 8, "flicker": 0 }`
+  `{ "id": "l", "kind": "light", "at": [0,3,0], "color": "#ffd9a0", "power": 1, "reach": 8, "flicker": 0 }`; `"halo": 0` without the glow around it, `"shadow": true` throws shadows (a few only). With `"to": [x,y,z]` it is a spotlight: `angle` 30, `"beam": 1` shows the light in the air; or with `"panel": [w,h]` a glowing surface (ceiling light, softbox, window).
   `{ "id": "n", "kind": "neon", "text": "酒場", "at": [0,3,-4], "color": "#ff4fa3", "size": 0.8 }` (size = letter height; `down` true writes downwards, `board` false drops the dark plate; faces +z, turn with `yaw`; stands 0.1 in front of the wall)
+  `{ "id": "p", "kind": "picture", "file": "poster.png", "at": [0,2,-4.9], "size": 1.4 }` (height; also `yaw`, `pitch`, `glow`; may be see-through)
   `{ "id": "f", "kind": "effect", "effect": "fire", "at": [0,0,0], "size": 1 }`: fire, smoke, steam, sparks, mist, portal, shaft (sunbeam through a window: `at` its middle, `box` [width, height, length]; follows `look.sun`).
 
+Better than any browser can do live: let Blender (free) work it out once.
+- `dango bake scene.json`: soft shadows and bounced light of all lamps and glowing materials go into the `models` (seconds; costs nothing while playing). Again after moving lamps.
+- `dango import x.blend out.glb --materials` (node materials become pictures) `--faces 20000` (fewer triangles) `--sim 1-90` (cloth, falling and breaking things become an animation: `"play": true` in `models`, or `sim.act('modelId')` once when it should happen).
+- `dango render scene.json out.png` shows how it would look with perfect light: compare and correct lamps. Also `render x.blend cover.png|clip.mp4` and `render x.blend sky.hdr --sky` for a background.

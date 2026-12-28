@@ -1,5 +1,5 @@
 // Scene format: one JSON file is the whole level. Validation messages always say what to change.
-export const KINDS = ['solid', 'coin', 'goal', 'hazard', 'checkpoint', 'spring', 'trigger', 'decor', 'light', 'neon', 'effect', 'walker'];
+export const KINDS = ['solid', 'coin', 'goal', 'hazard', 'checkpoint', 'spring', 'trigger', 'decor', 'light', 'neon', 'effect', 'picture', 'walker'];
 export const SKINS = ['plain', 'grass', 'planks', 'crate', 'stone', 'tiles', 'asphalt', 'brick', 'wood', 'plaster', 'tatami', 'snow', 'glass', 'building', 'cobble', 'concrete', 'metal', 'roof', 'dirt', 'sand'];
 export const DECOR = ['tree', 'pine', 'bush', 'rock', 'flower', 'sign', 'crate', 'island', 'lamp', 'lantern', 'bench', 'plant', 'cabin', 'oak'];
 export const BACKDROPS = ['islands', 'sea', 'clouds', 'mountains', 'city', 'none'];
@@ -9,10 +9,14 @@ export const SKIES = ['day', 'sunset', 'overcast', 'dawn', 'dusk', 'night', 'cit
 export const WEATHER = ['rain', 'snow', 'fog', 'petals', 'leaves', 'fireflies', 'dust', 'lightning', 'wet', 'cover', 'wind'], STORM = { rain: 1.5, lightning: 1, wind: 0.8 };
 export const STYLES = ['toon', 'ink', 'oil', 'pixel', 'comic', 'sketch', 'crt', 'film', 'noir', 'dream'];
 export const EFFECTS = ['fire', 'smoke', 'steam', 'sparks', 'mist', 'portal', 'shaft'];
-const LOOK = { exposure: 1, ao: true, bloom: 1, resolution: 1, sun: null, ambient: 1, clouds: null, contrast: 1 };
-const THING = ['id', 'kind', 'box', 'sphere', 'capsule', 'at', 'yaw', 'color', 'mass', 'move', 'power', 'friction', 'bounce', 'hidden', 'skin', 'dress', 'repeat', 'model', 'scale', 'glow'];
-const LIGHT = ['id', 'kind', 'at', 'color', 'power', 'reach', 'flicker', 'halo', 'repeat'], EXTRA = { light: LIGHT, neon: [...LIGHT, 'text', 'size', 'yaw', 'down', 'board'], effect: [...LIGHT, 'effect', 'size', 'yaw', 'box'] };
-const MODEL = ['id', 'file', 'at', 'yaw', 'scale', 'collider', 'play'], WALKER = ['id', 'kind', 'at', 'yaw', 'color', 'repeat', 'model', 'turn', 'height', 'radius', 'speed', 'harm', 'path', 'figure'];
+const LOOK = { exposure: 1, ao: true, bloom: 1, resolution: 1, sun: null, ambient: 1, clouds: null, contrast: 1, mirror: null, cinema: false, gi: 0, reflect: 0, rays: 0, blur: 0, focus: null, motion: 0, flare: 0, fringe: 0, grain: 0, warm: 0, vivid: 1, tone: 'neutral' };
+/** "cinema": a tested set of the costly effects at once. Single values next to it win. */
+const CINEMA = { gi: 0.8, reflect: 1, rays: 1, blur: 0.35, motion: 0.5, flare: 0.5, grain: 0.35 };
+export const FINISHES = ['carpaint', 'chrome', 'gold', 'silver', 'copper', 'steel', 'plastic', 'rubber', 'porcelain', 'glass', 'frosted', 'crystal', 'ice', 'pearl', 'velvet', 'silk', 'leather', 'marble', 'jade', 'skin', 'carbon', 'lava', 'hologram', 'shield'], TONES = ['neutral', 'film', 'soft', 'plain'];
+const PICTURE = /\.(png|jpe?g|webp|avif)$/i, inside = (f) => typeof f === 'string' && !/(^|[\\/])\.\.([\\/]|$)|^[\\/]|^\w:/.test(f);
+const THING = ['id', 'kind', 'box', 'sphere', 'capsule', 'at', 'yaw', 'color', 'mass', 'move', 'power', 'friction', 'bounce', 'hidden', 'skin', 'dress', 'repeat', 'model', 'scale', 'glow', 'finish', 'picture'];
+const LIGHT = ['id', 'kind', 'at', 'color', 'power', 'reach', 'flicker', 'halo', 'repeat'], EXTRA = { light: [...LIGHT, 'to', 'angle', 'shadow', 'panel', 'beam'], picture: ['id', 'kind', 'at', 'repeat', 'file', 'size', 'yaw', 'pitch', 'glow'], neon: [...LIGHT, 'text', 'size', 'yaw', 'down', 'board'], effect: [...LIGHT, 'effect', 'size', 'yaw', 'box'] };
+const MODEL = ['id', 'file', 'from', 'at', 'yaw', 'scale', 'collider', 'play', 'finish'], WALKER = ['id', 'kind', 'at', 'yaw', 'color', 'repeat', 'model', 'turn', 'height', 'radius', 'speed', 'harm', 'path', 'figure'];
 const FIGURE = ['skin', 'hair', 'cloth', 'legs', 'boots', 'body', 'stance', 'parts'], SHAPE = { box: 3, sphere: 1, capsule: 2, cylinder: 3, cone: 2, torus: 2 }, PART = [...Object.keys(SHAPE), 'on', 'at', 'rot', 'scale', 'color', 'round', 'rough', 'metal', 'glow', 'mirror'], JOINTS = ['hips', 'torso', 'head', 'armL', 'armR', 'handL', 'handR', 'legL', 'legR', 'footL', 'footR'];
 const PLAYER = { at: [0, 1, 0], speed: 6, jump: 9, radius: 0.35, height: 1.5, coyote: 0.1, buffer: 0.12, model: null, figure: null, hold: null, turn: 0, color: '#ff7d3b' };
 
@@ -38,7 +42,7 @@ export function normalize(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { scene: null, errors: ['scene: must be a JSON object with "player" and "things".'] };
   keys(raw, TOP, 'scene');
   const scene = {
-    name: raw.name ?? 'untitled', gravity: raw.gravity ?? -22, killY: raw.killY ?? -12, sky: raw.sky ?? 'day', look: { ...LOOK, ...(raw.look ?? {}) },
+    name: raw.name ?? 'untitled', gravity: raw.gravity ?? -22, killY: raw.killY ?? -12, sky: raw.sky ?? 'day', look: { ...LOOK, ...(raw.look === 'cinema' || raw.look?.cinema ? CINEMA : {}), ...(typeof raw.look === 'object' ? raw.look : {}) },
     win: raw.win ?? 'goal', hint: raw.hint ?? '', backdrop: raw.backdrop ?? (raw.models?.length ? 'clouds' : 'islands'), logic: raw.logic ?? null, view: raw.view ?? null, keys: {}, sound: raw.sound ?? false, next: raw.next ?? null, files: [], timer: raw.timer ?? true, labels: raw.labels ?? {}, figures: { person: {}, ...(raw.figures ?? {}) },
     camera: { offset: [0, 4.5, 10], ...(raw.camera ?? {}) }, player: { ...PLAYER, ...(raw.player ?? {}) }, models: [], things: [], lights: [], effects: [], style: raw.style ?? null,
     weather: raw.weather === 'storm' ? { ...STORM } : typeof raw.weather === 'string' ? { [raw.weather]: 1 } : { ...(raw.weather ?? {}) },
@@ -52,9 +56,13 @@ export function normalize(raw) {
   for (const f of ['logic', 'view']) if (scene[f] && (typeof scene[f] !== 'string' || !/\.m?js$/.test(scene[f]) || /(^|[\\/])\.\.([\\/]|$)|^[\\/]|^\w:/.test(scene[f]))) err(`scene.${f}`, 'must be the name of a .js file next to the scene file.');
   for (const [name, k] of Object.entries(raw.keys ?? {})) { const l = [k].flat(); if (!/^[a-z]\w*$/i.test(name) || TAKEN.includes(name.toLowerCase())) err(`scene.keys.${name}`, `choose another name; not ${TAKEN.join(', ')}.`); else if (!l.length || !l.every((c) => typeof c === 'string' && /^(Key[A-Z]|Digit\d|Mouse[RM]?|Space|Tab|Enter|Shift(Left|Right)|Control(Left|Right)|[A-Z]\w+)$/.test(c))) err(`scene.keys.${name}`, 'must be key codes such as "KeyE", "Digit1", "ShiftLeft", "MouseR", or a list of them.'); else scene.keys[name] = l; }
   for (const k of Object.keys(scene.labels)) if (!['jump', 'action'].includes(k) && !scene.keys[k]) err(`scene.labels.${k}`, 'is no key; use jump, action or a name from scene.keys.');
-  if (!SKIES.includes(scene.sky) && !/^#[0-9a-f]{6}$/i.test(scene.sky)) err('scene.sky', `use ${SKIES.map((s) => `"${s}"`).join(', ')} or a colour like "#9fd3ff".`);
+  if (/\.(hdr|exr|png|jpe?g|webp)$/i.test(scene.sky)) { if (inside(scene.sky)) scene.files.push(scene.sky); else err('scene.sky', 'the picture must be in the game folder.'); }
+  else if (!SKIES.includes(scene.sky) && !/^#[0-9a-f]{6}$/i.test(scene.sky)) err('scene.sky', `use ${SKIES.map((s) => `"${s}"`).join(', ')}, a colour like "#9fd3ff" or a 2:1 picture of a sky (.hdr .exr .jpg).`);
+  if (raw.look !== undefined && raw.look !== 'cinema' && (typeof raw.look !== 'object' || !raw.look)) err('scene.look', 'must be "cinema" or an object.');
   keys(scene.look, Object.keys(LOOK), 'scene.look');
   if (scene.look.sun && !vec(scene.look.sun)) err('scene.look.sun', 'must be [x, y, z], the direction the light comes FROM.');
+  if (scene.look.mirror && scene.look.mirror !== true && !vec(scene.look.mirror)) err('scene.look.mirror', 'must be [x, y, z], the place from which the surroundings are photographed for reflections, or true (above the start).'); if (scene.look.mirror === true) scene.look.mirror = [scene.player.at[0], scene.player.at[1] + 1.6, scene.player.at[2]];
+  for (const k of ['gi', 'reflect', 'rays', 'blur', 'motion', 'flare', 'fringe', 'grain', 'vivid']) if (!(scene.look[k] >= 0 && scene.look[k] <= 3)) err(`scene.look.${k}`, 'must be an amount: 0 off, 1 normal, up to 3.'); if (!(Math.abs(scene.look.warm) <= 1)) err('scene.look.warm', 'must be from -1 (cold) to 1 (warm).'); if (!TONES.includes(scene.look.tone)) err('scene.look.tone', `use ${TONES.join(', ')}.`);
   if (!BACKDROPS.includes(scene.backdrop)) err('scene.backdrop', `use ${BACKDROPS.join(', ')}.`);
   keys(scene.weather, WEATHER, 'scene.weather');
   for (const [k, v] of Object.entries(scene.weather)) if (!(v >= 0 && v <= 3)) err(`scene.weather.${k}`, 'must be an amount: 0 off, 1 normal, up to 3.');
@@ -81,10 +89,12 @@ export function normalize(raw) {
     else if (ids.has(id)) err(where, `id "${id}" is already used; ids must be unique.`);
     ids.add(id);
   };
+  const finished = (f, where) => { if (!FINISHES.includes(f)) err(where, `unknown finish "${f}".${near(String(f), FINISHES)}`); };
+  const pic = (f, where) => { if (!PICTURE.test(f) || !inside(f)) err(where, 'must be a .png, .jpg, .webp or .avif file in the game folder.'); else if (!scene.files.includes(f)) scene.files.push(f); };
   for (const [i, m] of (raw.models ?? []).entries()) {
     const where = `models[${i}]${m.id ? ` "${m.id}"` : ''}`;
     keys(m, MODEL, where); claim(m.id, where);
-    need(m.file, `${where} "file"`);
+    need(m.file, `${where} "file"`); for (const [k, v] of Object.entries(m.finish ?? {})) finished(typeof v === 'string' ? v : v?.finish, `${where} finish "${k}"`);
     if (m.collider && !['auto', 'mesh', 'hull', 'box', 'none'].includes(m.collider)) err(where, 'collider must be auto, mesh, hull, box or none.');
     if (m.at && !vec(m.at)) err(where, '"at" must be [x, y, z].');
     scene.models.push({ at: [0, 0, 0], yaw: 0, scale: 1, collider: 'auto', ...m });
@@ -101,11 +111,13 @@ export function normalize(raw) {
   const extra = (t, where) => {
     keys(t, EXTRA[t.kind], where); claim(t.id, where); if (!vec(t.at)) return err(where, 'needs "at": [x, y, z].');
     for (const k of ['power', 'reach', 'size', 'flicker', 'halo']) if (t[k] !== undefined && !(t[k] >= 0)) err(where, `"${k}" must be a number, 0 or more.`);
+    if (t.kind === 'picture') { pic(t.file, `${where} "file"`); return scene.effects.push({ size: 1, yaw: 0, pitch: 0, glow: 0, ...t }); }
+    if (t.kind === 'light') { if (t.to && !vec(t.to)) err(where, '"to" must be [x, y, z], the place the lamp shines at.'); if ((t.angle || t.panel || t.beam) && !t.to) err(where, '"angle", "panel" and "beam" need "to": [x, y, z], the place the lamp shines at.'); if (t.panel && !(Array.isArray(t.panel) && t.panel.length === 2 && t.panel.every((n) => n > 0))) err(where, '"panel" must be [width, height] of a glowing surface.'); }
     if (t.kind === 'neon' && !(typeof t.text === 'string' && t.text)) err(where, 'neon needs "text", e.g. "酒場".');
     if (t.kind === 'effect' && !EFFECTS.includes(t.effect)) return err(where, `needs "effect": ${EFFECTS.join(', ')}.`);
     const d = { light: { color: '#ffd9a0', reach: 8, halo: 1 }, neon: { color: '#ff4fa3', reach: 6, halo: 0, size: 0.8 }, effect: { size: 1, ...(t.effect === 'fire' ? { reach: 9, flicker: 0.7 } : t.effect === 'portal' ? { reach: 7 } : {}) } }[t.kind];
     const x = { yaw: 0, power: 1, flicker: 0, halo: 0, ...d, ...t }; scene.effects.push(x); if (!x.power || !x.reach) return;
-    const glow = { id: x.id, color: x.color ?? { fire: '#ff8a3c', portal: '#7a5cff' }[x.effect], power: x.power, reach: x.reach, flicker: x.flicker, halo: x.halo }, a = x.yaw * Math.PI / 180, off = x.kind === 'neon' ? 0.7 : x.effect === 'fire' ? 0 : x.effect ? 0.5 : 0;
+    const glow = { id: x.id, color: x.color ?? { fire: '#ff8a3c', portal: '#7a5cff' }[x.effect], power: x.power, reach: x.reach, flicker: x.flicker, halo: x.halo, ...(x.to ? { to: x.to, angle: x.angle ?? 30, panel: x.panel, beam: x.beam } : {}), ...(x.shadow ? { shadow: true } : {}) }, a = x.yaw * Math.PI / 180, off = x.kind === 'neon' ? 0.7 : x.effect === 'fire' ? 0 : x.effect ? 0.5 : 0;
     scene.lights.push({ ...glow, at: [x.at[0] + Math.sin(a) * off, x.at[1] + (x.effect === 'fire' ? 0.7 * x.size : 0), x.at[2] + Math.cos(a) * off] });
   };
   for (const [where, t] of list) {
@@ -124,9 +136,11 @@ export function normalize(raw) {
     if (shaped.length > 1) err(where, `has ${shaped.join(' and ')}; keep exactly one shape.`);
     const base = { ...defaults };
     if (shaped.length) for (const k of ['box', 'sphere', 'capsule']) delete base[k];
-    const thing = { kind, yaw: 0, color: '#8fa3b8', mass: 0, friction: 0.8, bounce: 0, hidden: false, ...base, ...t };
+    if (t.finish || t.picture) base.skin = 'plain'; const thing = { kind, yaw: 0, color: '#8fa3b8', mass: 0, friction: 0.8, bounce: 0, hidden: false, ...base, ...t };
     if (thing.skin && thing.skin !== 'spikes' && !SKINS.includes(thing.skin)) err(where, `unknown skin "${thing.skin}".${near(String(thing.skin), SKINS)}`);
     if (thing.skin && !thing.box && thing.skin !== 'plain') err(where, 'skins need a "box" shape.');
+    if (thing.finish) finished(thing.finish, where); if ((thing.finish || thing.picture) && thing.skin !== 'plain') err(where, 'keep one of "skin", "finish" and "picture".'); if (thing.finish && t.color === undefined) thing.color = null;
+    if (thing.picture) { const p = typeof thing.picture === 'string' ? { color: thing.picture } : thing.picture; keys(p, ['color', 'normal', 'rough', 'tile', 'metal', 'glow', 'cutout'], `${where}.picture`); for (const k of ['color', 'normal', 'rough']) if (p[k]) pic(p[k], `${where}.picture.${k}`); if (p.normal && !p.tile) err(`${where}.picture`, '"normal" needs "tile": metres one copy covers.'); if (t.color === undefined) thing.color = null; }
     if (kind === 'decor' && !DECOR.includes(t.model)) err(where, `decor needs "model": ${DECOR.join(', ')}.`);
     if (!thing.box && !thing.sphere && !thing.capsule) err(where, 'needs a shape: "box": [w, h, d], "sphere": radius or "capsule": [radius, height].');
     if (thing.box && !(vec(thing.box) && thing.box.every((n) => n > 0))) err(where, '"box" must be [width, height, depth], all above 0 (full sizes, not halves).');
@@ -140,6 +154,8 @@ export function normalize(raw) {
     scene.things.push(thing);
   }
   for (const t of scene.things) if (t.kind === 'decor' && (t.model === 'lamp' || t.model === 'lantern')) { const a = t.yaw * Math.PI / 180, s = t.scale, o = t.model === 'lamp' ? [0.75, 3.35] : [0, -0.35]; scene.lights.push({ id: t.id, color: t.color === '#8fa3b8' ? (t.model === 'lamp' ? '#ffd9a0' : '#ff9a4a') : t.color, power: t.power ?? 1, reach: (t.model === 'lamp' ? 9 : 5) * s, flicker: 0, halo: 1, at: [t.at[0] + Math.cos(a) * o[0] * s, t.at[1] + o[1] * s, t.at[2] - Math.sin(a) * o[0] * s] }); }
+  // Shiny materials need something to mirror: look around once from the eyes of the player.
+  if (scene.look.mirror === null && (scene.look.reflect || scene.things.some((t) => t.finish) || scene.models.some((m) => m.finish)) && vec(scene.player.at)) scene.look.mirror = [scene.player.at[0], scene.player.at[1] + 1.6, scene.player.at[2]];
   scene.decor = scene.things.filter((t) => t.kind === 'decor'); scene.things = scene.things.filter((t) => t.kind !== 'decor');
   return { scene, errors };
 }

@@ -1,11 +1,12 @@
 // dango perf scene.json --why: switches the features of a scene off one at a time and measures what each really costs.
 /** The switches this scene uses: [name, the scene without it, what to do if it is too slow]. */
 export function switches(raw, scene) {
-  const out = [], cut = (name, tip, change) => { const c = structuredClone(raw); change(c); out.push([name, c, tip]); }, look = (k, v) => (c) => { c.look = { ...c.look, [k]: v }; };
+  const out = [], cut = (name, tip, change) => { const c = structuredClone(raw); change(c); out.push([name, c, tip]); }, look = (k, v) => (c) => { c.look = { ...(c.look === 'cinema' ? { cinema: true } : c.look), [k]: v }; };
   for (const [k, v] of Object.entries(scene.weather)) if (v > 0 && k !== 'wind') cut(`weather ${k}`, k === 'wet' ? 'wet ground mirrors the scene: a smaller ground box, or "wet": 0' : `a smaller amount, e.g. ${+(v / 2).toFixed(2)}`, (c) => { c.weather = { ...scene.weather, [k]: 0 }; });
   if (scene.style) cut(`style ${scene.style}`, 'another style, or none', (c) => { delete c.style; });
   if (scene.backdrop !== 'none') cut(`backdrop ${scene.backdrop}`, '"backdrop": "none" when it is never in view', (c) => { c.backdrop = 'none'; });
   if (scene.look.ao) cut('look.ao (soft contact shadows)', '"look": {"ao": false}', look('ao', false)); if (scene.look.bloom) cut('look.bloom (glow)', '"look": {"bloom": 0}', look('bloom', 0));
+  for (const [k, tip] of [['gi', 'a smaller value does not help; bake the light with Blender instead: dango bake'], ['reflect', 'look.mirror gives reflections for nothing'], ['rays', '0 where the sun is never in view'], ['blur', '0, or only for pictures'], ['motion', '0'], ['flare', '0'], ['fringe', '0'], ['grain', '0']]) if (scene.look[k]) cut(`look.${k}`, tip, look(k, 0));
   const kinds = new Map(); for (const t of raw.things ?? []) if (['light', 'neon', 'effect', 'decor'].includes(t.kind)) { const k = t.kind === 'effect' ? `effect ${t.type ?? t.effect ?? t.model ?? ''}`.trim() : t.kind; kinds.set(k, (kinds.get(k) ?? 0) + 1); }
   for (const [k, n] of kinds) cut(`${k} x${n}`, k === 'decor' ? 'fewer, or only near the player' : 'fewer of them, or smaller', (c) => { c.things = c.things.filter((t) => (t.kind === 'effect' ? `effect ${t.type ?? t.effect ?? t.model ?? ''}`.trim() : t.kind) !== k); });
   return out;

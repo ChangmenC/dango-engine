@@ -57,6 +57,7 @@ export function createWeather({ scene, sim, look }) {
   const wet = W.wet ?? 0, white = W.snow && scene.weather.cover !== 0 ? (W.cover ?? Math.min(1, W.snow)) : 0, done = new WeakSet(), floors = [], filmed = new Map(), box = new THREE.Box3(); let mirror = null, level = 0;
   if (wet) {
     let area = 0; for (const t of sim.things.values()) if (t.box && !t.model && !t.hidden && t.kind === 'solid' && !t.move && t.box[0] * t.box[2] > area) { area = t.box[0] * t.box[2]; level = t.at[1] + t.box[1] / 2; }
+    if (scene.models.length) { const p = scene.player.at, hit = sim.ray([p[0], p[1] + 0.5, p[2]], [0, -1, 0], 50, true); if (hit) level = p[1] + 0.5 - hit.distance; } // the ground may be part of a model
     mirror = reflector({ resolutionScale: 0.5, bounces: false, samples: scene.look.ao ? 0 : look.renderer.samples /* without ao both views share their shaders, so their depth pictures must be of the same kind */ }); mirror.target.rotateX(-Math.PI / 2); mirror.target.position.y = level; mirror.target.userData.fx = true; stage.add(mirror.target);
     // The ground shows the mirror picture, so it must not be drawn into it.
     const own = mirror.reflector.updateBefore; mirror.reflector.updateBefore = function (f) { const on = floors.filter((o) => o.visible); for (const o of on) o.visible = false; const r = own.call(this, f); for (const o of on) o.visible = true; return r; };
@@ -66,7 +67,7 @@ export function createWeather({ scene, sim, look }) {
   const puddle = () => smoothstep(0.62, 0.78, mx_noise_float(positionWorld.xz.mul(0.38)).mul(0.5).add(0.42 + wet * 0.2)).mul(up()).mul(open());
   const N = THREE.NodeMaterial.prototype;
   /** Ground that lies on the mirror level gets its own copy of the material, with reflections. */
-  const lay = (o) => { if (!mirror || o.isInstancedMesh || Array.isArray(o.material) || !o.material.isMeshStandardMaterial || o.material.transparent) return; o.updateWorldMatrix(true, false); box.setFromObject(o); if (Math.abs(box.max.y - level) > 0.1 || Math.min(box.max.x - box.min.x, box.max.z - box.min.z) < 1) return; if (!filmed.has(o.material)) { const m = o.material.clone(); for (const k of ['colorNode', 'roughnessNode', 'normalNode', 'aoNode']) if (o.material[k]) m[k] = o.material[k]; /* undefined would break the shader */ filmed.set(o.material, m); cover(m, true); } o.material = filmed.get(o.material); floors.push(o); };
+  const lay = (o) => { if (!mirror || o.isInstancedMesh || Array.isArray(o.material) || !o.material.isMeshStandardMaterial || o.material.transparent) return; o.updateWorldMatrix(true, false); box.setFromObject(o); if (Math.abs(box.max.y - level) > 0.06 || Math.min(box.max.x - box.min.x, box.max.z - box.min.z) < 1) return; if (!filmed.has(o.material)) { const m = o.material.clone(); for (const k of ['colorNode', 'roughnessNode', 'normalNode', 'aoNode']) if (o.material[k]) m[k] = o.material[k]; /* undefined would break the shader */ filmed.set(o.material, m); cover(m, true); } o.material = filmed.get(o.material); floors.push(o); };
   const cover = (m, film = false) => {
     if (done.has(m) || !m.isMeshStandardMaterial && !m.isMeshStandardNodeMaterial || m.transparent) return; done.add(m); if (!wet && !white) return;
     const snow = () => smoothstep(0.3, 0.46, normalWorld.y.add(mx_noise_float(positionWorld.mul(3.4)).mul(0.13))).mul(open()).mul(white);
@@ -92,6 +93,6 @@ export function createWeather({ scene, sim, look }) {
     tick(clock) {
       eye.value.copy(camera.position).lerp(look.focus, 0.55);
       if (mirror) mirror.target.position.set(eye.value.x, level, eye.value.z);
-      if (bolt) { const gap = 6.5 / W.lightning, n = Math.floor(clock / gap), a = clock - n * gap - 2.4, on = a > 0 && a < 1; if (on && n !== last) strike(last = n); const f = on ? Math.exp(-a * 7) + (a > 0.16 ? Math.exp(-(a - 0.16) * 6) * 0.8 : 0) : 0; bolt.visible = f > 0.35; look.flash.value = f; look.hemi.intensity = preset.fill[2] * look.ambient * (1 + f * 5); }
+      if (bolt) { const gap = 6.5 / W.lightning, n = Math.floor(clock / gap), a = clock - n * gap - 2.4, on = a > 0 && a < 1; if (on && n !== last) strike(last = n); const f = on ? Math.exp(-a * 7) + (a > 0.16 ? Math.exp(-(a - 0.16) * 6) * 0.8 : 0) : 0; bolt.visible = f > 0.35; look.flash.value = f; look.hemi.intensity = preset.fill[2] * look.ambient * look.open * (1 + f * 5); }
     } };
 }

@@ -1,14 +1,13 @@
 #!/usr/bin/env node
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
-import { spawn } from 'node:child_process';
+import { existsSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, normalize as clean, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { start } from './engine/load.js';
 import { ask, check, describe } from './engine/inspect.js';
 import { parseInputs } from './engine/sim.js';
-import { blender, chromium, FLAGS } from './tools/browser.js';
+import { chromium, FLAGS } from './tools/browser.js';
 const HOME = dirname(fileURLToPath(import.meta.url)), [cmd, file, ...rest] = process.argv.slice(2);
 if (/^(open|map|find|code|set|play|diff|close|install)$/.test(cmd ?? '') && !(cmd === 'play' && /\.json$/.test(file ?? ''))) { const { main } = await import('./attach/cli.js'); await main(process.argv.slice(2)); await new Promise((r) => setTimeout(r, 20)); process.exit(process.exitCode ?? 0); }
 /** npm may put the libraries next to this package instead of inside it. */
@@ -25,11 +24,14 @@ dango <command> <scene.json>
   mood                               how to add weather, lights, neon, effects, art styles
   more                               how to add enemies, animated characters, first person, keys, sound, levels, saves, own drawing
   pack     scene game.html           the finished game as one file: double click to play, phones too
-  import   model.blend|fbx|obj|stl|ply|usd|gltf out.glb   convert with Blender (BLENDER_EXE overrides the path)
+With Blender (free; BLENDER_EXE overrides the path):
+  import   model.blend|fbx|obj|stl|ply|usd|gltf out.glb [--faces 20000] [--materials] [--sim 1-90]   convert; fewer triangles; node materials -> pictures; cloth and rigid bodies -> animation
+  bake     scene [model id] [--size 2048]   soft shadows and bounced light of all lamps, worked out once, free while playing
+  render   scene|model.blend|glb out.png|.mp4|sky.hdr [--from x,y,z --to x,y,z] [--size 1920x1080] [--sky] [--clear]   path traced picture, film or sky
 
 EXISTING THREE.JS PROJECT (manual: attach/SKILL.md)
 ${(await import('./attach/cli.js')).HELP}`;
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.glb': 'model/gltf-binary', '.wasm': 'application/wasm', '.png': 'image/png' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.glb': 'model/gltf-binary', '.wasm': 'application/wasm', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
 /** The debug mode is a folder of its own. Without it (lean install) nothing here changes. */
 const DEBUG = join(HOME, 'debug', 'server.js'), debugMode = async () => (existsSync(DEBUG) ? import(pathToFileURL(DEBUG).href) : null);
 function serve(scene, port, dbg = null) {
@@ -93,13 +95,16 @@ const commands = {
   },
   async knobs() { const d = await debugMode(); if (!d) throw new Error('the debug mode is not installed'); console.log(d.knobs(file, pos)); },
   async notes() { const d = await debugMode(); if (!d) throw new Error('the debug mode is not installed'); console.log(d.notes(file)); },
+  async bake() { const n = (k, d) => { const i = rest.indexOf(k); return i < 0 ? d : Number(rest[i + 1]); }, { bake } = await import('./tools/bake.js'), out = await bake(file, { size: n('--size', 2048), samples: n('--samples', 256), only: pos[0] && !/^\d+$/.test(pos[0]) ? pos[0] : null }); for (const o of out) console.log(`${o.id}: ${o.file}  ${o.objects} objects lit in ${o.seconds} s (${o.device}). scene.json now uses it; "from" keeps the unlit file for the next bake.`); },
+  async render() {
+    const n = (k, d) => (opt(k)[0] === undefined ? d : opt(k)[0].split(/[x,-]/).map(Number)), place = (k) => (opt(k)[0] === undefined ? undefined : opt(k)[0].split(',').map(Number)), out = pos[0] ?? file.replace(/\.\w+$/, '.png'), sky = rest.includes('--sky'), { render } = await import('./tools/bake.js');
+    const r = await render(file, out, { size: n('size', sky ? [2048, 1024] : [1920, 1080]), samples: n('samples', [sky ? 256 : 192])[0], from: place('from'), to: place('to'), fov: n('fov', [undefined])[0], sky, clear: rest.includes('--clear'), frames: n('frames') }); console.log(`${resolve(out)}  ${r.seconds} s (${r.device})${sky ? `\nuse it: "sky": "${basename(out)}" (copy it next to scene.json)` : ''}`);
+  },
   async import() {
-    const exe = blender(), out = resolve(pos[0] ?? file.replace(/\.\w+$/, '.glb'));
-    if (!existsSync(file)) throw new Error(`cannot read ${file}`); if (resolve(file) === out) throw new Error('output would overwrite the input; choose another name.');
-    const p = spawn(exe, ['-b', '--factory-startup', '--disable-autoexec', '--python-exit-code', '3', '-P', join(HOME, 'tools', 'blender_to_glb.py'), '--', resolve(file), out]); let log = '';
-    p.stdout.on('data', (d) => (log += d)); p.stderr.on('data', (d) => (log += d)); const code = await new Promise((ok, no) => { p.on('close', ok); p.on('error', no); });
-    const done = /DANGO_RESULT (.*)/.exec(log); if (code || !done) throw new Error(/DANGO_ERROR (.*)/.exec(log)?.[1] ?? `Blender failed (${code}):\n${log.slice(-800)}`);
-    console.log(`${out}`); for (const o of JSON.parse(done[1])) console.log(`${o.name} size ${JSON.stringify(o.size)} collider ${o.collider ?? 'by name/auto'}${o.kind ? ` kind ${o.kind}` : ''}${o.mass ? ` mass ${o.mass}` : ''}`);
+    const out = resolve(pos[0] ?? file.replace(/\.\w+$/, '.glb')); if (!existsSync(file)) throw new Error(`cannot read ${file}`); if (resolve(file) === out) throw new Error('output would overwrite the input; choose another name.');
+    const has = (k) => rest.includes(`--${k}`), num = (k, d) => (has(k) ? (Number.isFinite(+opt(k)[0]) ? +opt(k)[0] : d) : undefined), sim = has('sim') ? (/^\d+-\d+$/.test(opt('sim')[0] ?? '') ? opt('sim')[0].split('-').map(Number) : [1, 90]) : undefined;
+    const { inBlender } = await import('./tools/bake.js'), { parts, notes } = await inBlender('blender_to_glb.py', [resolve(file), out, JSON.stringify({ faces: num('faces', 20000), materials: num('materials', 1024), sim })]);
+    console.log(`${out}  ${(statSync(out).size / 1e6).toFixed(1)} MB`); for (const x of notes) console.log(x); for (const o of parts) console.log(`${o.name} size ${JSON.stringify(o.size)} collider ${o.collider ?? 'by name/auto'}${o.kind ? ` kind ${o.kind}` : ''}${o.mass ? ` mass ${o.mass}` : ''}`);
   },
 };
 if (cmd === 'mood') console.log(await readFile(join(HOME, 'MOOD.md'), 'utf8'));

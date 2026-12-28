@@ -1,6 +1,6 @@
 // Default picture quality: physical sky, sky light, cascaded shadows, ambient occlusion, bloom, water. All from Three.js, wired once.
 import * as THREE from 'three/webgpu';
-import { pass, mrt, normalView, screenUV, builtinAOContext, fog, rangeFogFactor, positionWorld, positionWorldDirection, positionLocal, positionView, cameraPosition, normalize, vec4, vec3, vec2, float, time, mx_noise_float, mx_worley_noise_vec2, viewportLinearDepth, linearDepth, cameraNear, cameraFar, color, mix, smoothstep, transformNormalToView, Fn, dot, exp, pow, uniform, interleavedGradientNoise, screenCoordinate, screenSize, rtt, uv, luminance, textureBicubicLevel, floor, hash, max } from 'three/tsl';
+import { pass, mrt, normalView, screenUV, builtinAOContext, fog, rangeFogFactor, positionWorld, positionWorldDirection, positionLocal, positionView, cameraPosition, normalize, vec4, vec3, vec2, float, time, mx_noise_float, mx_worley_noise_vec2, viewportLinearDepth, linearDepth, cameraNear, cameraFar, color, mix, smoothstep, transformNormalToView, Fn, dot, exp, pow, uniform, interleavedGradientNoise, screenCoordinate, screenSize, rtt, uv, luminance, textureBicubicLevel, floor, hash, max, texture, equirectUV } from 'three/tsl';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
@@ -21,17 +21,21 @@ const SKIES = {
   storm: { sun: [-6, 16, 8], horizon: '#8794a0', zenith: '#3c4753', light: '#d5e0f0', power: 0.9, fill: ['#b9c8d8', '#545c60', 1], env: 0.6, exposure: 1, clouds: ['#98a5b2', '#39434e', 1], air: 0.01 },
   snow: { sun: [-11, 9, 7], horizon: '#c9d9ea', zenith: '#6f97c4', light: '#ffeacc', power: 2.5, fill: ['#cfe0f5', '#8fa3bd', 0.7], env: 0.6, exposure: 1, clouds: ['#fff6ea', '#a9b9cd', 0.45], air: 0.007 },
 };
-export async function createLook(scene, container) {
-  const look = scene.look, preset = SKIES[scene.sky] ?? SKIES.day, plain = !SKIES[scene.sky], sea = ['islands', 'sea'].includes(scene.backdrop);
+const TONE = { neutral: THREE.NeutralToneMapping, film: THREE.ACESFilmicToneMapping, soft: THREE.AgXToneMapping, plain: THREE.LinearToneMapping };
+export async function createLook(scene, container, files) {
+  const shot = /\.\w+$/.test(scene.sky) ? await (await import('./pictures.js')).panorama(scene.sky, files[scene.sky]) : null, base = shot && (shot.mean < 0.09 ? SKIES.night : SKIES.day);
+  const phone = matchMedia('(pointer: coarse)').matches; if (phone) scene.look = { ...scene.look, gi: 0, reflect: 0, motion: 0, blur: 0 };
+  const look = scene.look, preset = shot ? { ...base, sun: shot.sun, horizon: shot.horizon, power: shot.power, env: 1, fill: [shot.horizon, base.fill[1], 0.12], stars: 0, clouds: [0, 0, 0] } : SKIES[scene.sky] ?? SKIES.day, plain = !shot && !SKIES[scene.sky], sea = ['islands', 'sea'].includes(scene.backdrop);
   const renderer = new THREE.WebGPURenderer({ antialias: true, powerPreference: 'high-performance' });
   await renderer.init();
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = preset.exposure * look.exposure;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = TONE[look.tone]; renderer.toneMappingExposure = preset.exposure * look.exposure;
   container.appendChild(renderer.domElement);
+  const costly = look.gi || look.reflect || look.rays || look.blur || look.motion || look.flare || look.fringe || look.grain || look.warm || look.vivid !== 1;
   const stage = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.1, 600), sunDir = new THREE.Vector3(...(look.sun ?? preset.sun)).normalize();
 
   const bottom = color(plain ? scene.sky : preset.horizon), top = plain ? mix(bottom, color('#1f6fc4'), 0.35) : color(preset.zenith);
   const flash = uniform(0), extras = preset.night || preset.stars || scene.weather.fog || scene.weather.lightning, haze = Math.min(1, (scene.weather.fog ?? 0) * 0.75);
-  const cover = plain ? look.clouds ?? 0 : Math.max(look.clouds ?? (sea || scene.backdrop === 'clouds' ? 0 /* these have real ones */ : preset.clouds[2]), look.clouds == null && scene.weather.rain ? 0.8 : 0);
+  const cover = plain ? look.clouds ?? 0 : shot ? 0 : Math.max(look.clouds ?? (sea || scene.backdrop === 'clouds' ? 0 /* these have real ones */ : preset.clouds[2]), look.clouds == null && scene.weather.rain ? 0.8 : 0);
   const sunlit = Fn(([dir]) => { const h = dir.y.max(0), glow = dot(dir, uniform(sunDir)).max(0); return mix(bottom, top, float(1).sub(exp(h.mul(-4.2)))).add(vec3(1, 0.85, 0.6).mul(pow(glow, 40).mul(0.25).add(pow(glow, 6).mul(0.1)))).add(vec3(1, 0.9, 0.7).mul(pow(glow, 900).mul(cover > 0.7 ? 0 : 5))); });
   // Night: moon and stars instead of the sun's glow. Fog hides the sky near the horizon; lightning lights up all of it.
   const nightly = Fn(([dir]) => { const h = dir.y.max(0), m = dot(dir, uniform(sunDir)).max(0), base = mix(bottom, top, float(1).sub(exp(h.mul(-4.2)))).toVar(); if (preset.moon !== 0) base.addAssign(vec3(0.6, 0.75, 1).mul(pow(m, 24).mul(0.16)).add(vec3(1, 0.97, 0.88).mul(smoothstep(0.99925, 0.99945, m)).mul(mx_noise_float(dir.mul(60)).mul(0.25).add(1.5)))); return base; });
@@ -40,8 +44,8 @@ export async function createLook(scene, container) {
   const [lit, shade] = preset.clouds, cloudy = cover ? clouds(renderer, { cover, sunDir, light: lit, shade, night: preset.night }) : (d, c) => c;
   const dome = new THREE.Scene(), shell = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 24), new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide })), ground = new THREE.Mesh(new THREE.SphereGeometry(9, 24, 12, 0, 6.3, Math.PI * 0.53, 1.5), new THREE.MeshBasicMaterial({ color: preset.night ? '#0c1220' : sea ? '#6fae9a' : new THREE.Color(preset.horizon).lerp(new THREE.Color('#7d7264'), 0.65), side: THREE.BackSide }));
   shell.material.colorNode = skyIn(normalize(positionLocal), true); dome.add(shell, ground);
-  stage.environment = new THREE.PMREMGenerator(renderer).fromScene(dome, 0.02).texture; stage.environmentIntensity = preset.env * look.ambient;
-  stage.backgroundNode = cloudy(positionWorldDirection, skyIn(positionWorldDirection));
+  stage.environment = new THREE.PMREMGenerator(renderer)[shot ? 'fromEquirectangular' : 'fromScene'](...(shot ? [shot.map] : [dome, 0.02])).texture; stage.environmentIntensity = preset.env * look.ambient;
+  stage.backgroundNode = shot ? texture(shot.map, equirectUV(positionWorldDirection)) : cloudy(positionWorldDirection, skyIn(positionWorldDirection));
   // Air: far things fade, and towards the sun the air itself shines.
   const ray = positionWorld.sub(cameraPosition), air = sea || plain ? bottom : mix(bottom, color(preset.light).mul(preset.night ? 0.5 : 1.15), pow(dot(ray.normalize(), uniform(sunDir)).max(0), 5).mul(preset.night ? 0.15 : 0.6)), thin = sea || plain ? rangeFogFactor(45, 190) : float(1).sub(exp(ray.length().sub(6).max(0).mul(-0.62 * preset.air))).mul(0.92).max(rangeFogFactor(60, 260)); stage.fogNode = fog(air, thin);
   const hemi = new THREE.HemisphereLight(preset.fill[0], sea || preset.night ? preset.fill[1] : new THREE.Color(preset.fill[1]).lerp(new THREE.Color('#857867'), 0.7), preset.fill[2] * look.ambient); stage.add(hemi);
@@ -49,24 +53,29 @@ export async function createLook(scene, container) {
   const sun = new SunLight(preset.light, preset.power); sun.position.copy(sunDir); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.far = 70; sun.shadow.normalBias = 0.05; sun.shadow.bias = -0.0002; sun.shadow.radius = 2; stage.add(sun);
 
   const pipeline = new THREE.RenderPipeline(renderer), main = pass(stage, camera); let out = main;
-  let pre = null; if (look.ao || scene.style) {
-    pre = pass(stage, camera, { samples: 0 }); pre.transparent = false; pre.setResolutionScale(scene.style ? 1 : 0.5); pre.setMRT(mrt({ output: normalView }));
+  const film = costly ? await import('./lens.js') : null; let pre = null, optics = null; if (look.ao || scene.style || costly) {
+    pre = pass(stage, camera, { samples: 0 }); pre.transparent = false; pre.setResolutionScale(scene.style || costly ? 1 : 0.5); pre.setMRT(film ? film.notes(look) : mrt({ output: normalView }));
     if (look.ao) {
     const n = pre.getTextureNode(), d = pre.getTextureNode('depth'), occ = ao(d, n, camera); occ.radius.value = 0.6; occ.samples.value = 10; const soft = bilateralBlur(occ.getTextureNode(), null, 3, 0.25);
     main.contextNode = builtinAOContext(soft.getTextureNode().sample(screenUV).r); }
   }
-  if (look.bloom) out = main.add(softGlow(main.getTextureNode()).mul(0.18 * look.bloom));
+  if (film) { optics = film.lens({ main, pre, look, camera, sunDir, tint: new THREE.Color(preset.light) }); out = optics.light(out); }
+  if (look.bloom) out = out.add(softGlow(main.getTextureNode()).mul(0.18 * look.bloom));
+  if (optics) out = optics.camera(out);
   if (look.contrast && !scene.style) out = graded(out, look.contrast * (sea || plain ? 0.35 : preset.night ? 0.6 : 1));
+  if (optics) out = optics.last(out);
   if (scene.style) { pipeline.outputColorTransform = false; out = (await import('./style.js')).restyle(scene.style, out, pre, renderer); }
   pipeline.outputNode = out;
 
-  const phone = matchMedia('(pointer: coarse)').matches; let quality = 1, slow = 0, seen = 0;
+  let quality = 1, slow = 0, seen = 0;
   let lens = 50; const resize = () => { renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.25 : 1.5) * look.resolution * quality); renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? Math.min(90, lens + 16) : lens; /* upright phone: show more to the sides */ camera.updateProjectionMatrix(); };
   addEventListener('resize', resize); resize();
-  return { renderer, stage, camera, sun, pipeline, preset, sunDir, hemi, flash, ambient: look.ambient, horizon: plain ? scene.sky : preset.horizon, fogColor: air, thin, focus: new THREE.Vector3(), fov(degrees) { lens = degrees; resize(); }, render: () => pipeline.render(),
+  /** Looks around once from a point; everything shiny then mirrors the real place instead of only the sky. */
+  const surroundings = (at, open = 1) => { view.open = open; const old = stage.environment, rain = []; stage.traverse((o) => { if (o.visible && (o.isPoints || o.isSprite || o.userData.fx && o.isInstancedMesh)) { rain.push(o); o.visible = false; } }); const made = new THREE.PMREMGenerator(renderer).fromScene(stage, 0, 0.25, 150, { size: 512, position: new THREE.Vector3(...at) }); for (const o of rain) o.visible = true; stage.environment = made.texture; stage.environmentIntensity = 0.7 + 0.3 * look.ambient; hemi.intensity = preset.fill[2] * look.ambient * open; /* under a roof the sky gives no light */ old?.dispose?.(); };
+  const view = { open: 1, surroundings, renderer, stage, camera, sun, pipeline, preset, sunDir, hemi, flash, ambient: look.ambient, horizon: plain ? scene.sky : preset.horizon, fogColor: air, thin, focus: new THREE.Vector3(), optics, fov(degrees) { lens = degrees; resize(); }, render: () => pipeline.render(),
     /** Weak PC: after two seconds below 50 fps, lower the resolution one step (at most twice). */
     pace(dt) { seen++; if (dt > 0.02) slow++; if (seen === 120) { if (slow > 80 && quality > (phone ? 0.45 : 0.6) && document.hasFocus()) { quality -= 0.2; resize(); } seen = slow = 0; } }, backend: renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2',
-    finish: () => renderer.backend.isWebGPUBackend ? renderer.backend.device.queue.onSubmittedWorkDone() : Promise.resolve(renderer.backend.gl.finish()) };
+    finish: () => renderer.backend.isWebGPUBackend ? renderer.backend.device.queue.onSubmittedWorkDone() : Promise.resolve(renderer.backend.gl.finish()) }; return view;
 }
 
 /** The last touch of a photograph: deeper shadows, clear lights, a little darker towards the corners. */

@@ -22,6 +22,18 @@ There are two ways to use it:
 - **Make a new game.** A level is one `scene.json`. The result packs into a single web page that opens with a double click, on phones too.
 - **Work on a project you already have.** It attaches to any Three.js project. Point at something in the picture and the agent learns which file and line made it. After a change, it compares the pictures and tells you if anything else moved.
 
+## Built for agents
+
+An AI agent has three problems with 3D on the web: it cannot see the picture, one small change means reading a lot of code, and it starts from zero every time. The engine is designed around them:
+
+| The problem | Plain Three.js | With dango |
+|---|---|---|
+| It cannot see | Screenshot after screenshot, each one costs tokens | Gameplay, brightness and before/after differences come as text |
+| Where is the code? | Read all of it | Click something in the picture and get file and line; change a value and it is written back to the source |
+| What went wrong? | A black screen and a guess | Every error says how to fix it, such as `Did you mean "gold"?` |
+| Writing the same things again | Light, physics, camera and materials every time | One word each; the manual is read only when needed |
+| Checking | Every run is different | The same input always gives the same result |
+
 ## Numbers
 
 The same AI model got the same brief twice: once with plain Three.js, once with dango-engine. Each cell is one complete run, and runs vary, so read this as a trend.
@@ -142,6 +154,9 @@ dango diff before                 # compare with the picture from before
 | | |
 |---|---|
 | **Picture** | 9 skies, moving clouds and mist, soft shadows, glow, reflections; 20 surfaces such as stone, brick, wood, roof tiles and metal |
+| **Materials** | 24, one word each: car paint, glass, gold, marble, silk, leather, lava, force field and more; or your own pictures |
+| **Light** | Spotlights with visible beams, glowing panels, screen reflections, bounced light, depth of field, motion blur; `"look": "cinema"` turns them all on; your own HDR skies |
+| **Blender** | Works out once what is too hard live: baked soft light, node materials to pictures, cloth and collapsing things to animation, fewer triangles, rendered covers and clips |
 | **Weather** | Rain, snow, fog, petals, leaves, fireflies, lightning; rain wets the ground and roofs keep it off |
 | **Style** | One word: toon, ink, oil, pixel, comic, sketch, old TV, film, black and white, dream |
 | **Physics** | Rapier; crates to push, moving platforms, springs, switches. The same input always gives the same result, so an agent can check its work |

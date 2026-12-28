@@ -10,6 +10,8 @@ import { dress, DRESSED } from './kit.js';
 import * as art from './art.js';
 import { rehearse } from './warm.js';
 import { createTags } from './tags.js';
+import { hints } from './glb.js';
+import { bakedLight, withoutLamps } from './baked.js';
 const q = new URLSearchParams(location.search), manual = q.has('manual'), $ = (id) => document.getElementById(id), msg = $('msg'); document.body.classList.add('loading');
 const fail = (e) => { document.body.classList.remove('loading'); msg.textContent = `${e.message ?? e}`; msg.style.fontSize = '18px'; window.__dango = { error: String(e.stack ?? e) }; throw e; };
 const SEE = ['goal', 'checkpoint'], shown = (t) => !t.model && !t.hidden && t.kind !== 'walker' && !DRESSED(t);
@@ -27,8 +29,9 @@ async function main() {
   // What the game keeps (sim.save): survives restarts, levels and closing the page. Pictures always start with nothing kept.
   const shelf = `dango:${whole ? `${location.pathname}|${whole.name}` : q.get('game') ?? ''}`; let kept = '{}'; try { if (!manual) kept = localStorage.getItem(shelf) ?? '{}'; } catch {} const saved = JSON.parse(kept), keep = () => { const now = JSON.stringify(saved); if (manual || now === kept) return; kept = now; try { localStorage.setItem(shelf, now); } catch {} };
   let sim = createSim(RAPIER, scene, files, logic, saved);
-  const look = await createLook(scene, document.body), { renderer, stage, camera } = look;
+  const look = await createLook(scene, document.body, files), { renderer, stage, camera } = look;
   // Extras are fetched only when the scene uses them; a plain scene never loads that code.
+  const paint = scene.logic || /"(finish|picture)":/.test(JSON.stringify([scene.things, scene.models])) ? await import('./finish.js') : null; let pics = new Map(); const loadPictures = async () => { if (scene.files.some((f) => /\.(png|jpe?g|webp|avif)$/i.test(f))) pics = await (await import('./pictures.js')).pictures(scene, files); }; await loadPictures();
   let air = null, extras = null; const lively = Object.values(scene.weather).some((v) => v > 0);
 
   // Positions between two 60 Hz steps, so motion is smooth on 120/144 Hz screens.
@@ -44,35 +47,36 @@ async function main() {
   const rebuild = () => {
     for (const { mesh } of batches) { stage.remove(mesh); mesh.dispose(); }
     const groups = new Map(); drawn = [...sim.things.keys()].join();
-    for (const t of sim.things.values()) if (shown(t)) { const key = [t.kind === 'coin' ? 'coin' : SEE.includes(t.kind) ? 'see' : 'solid', t.box, t.sphere, t.capsule, ...(t.glow ? [t.glow, t.color] : [])].join('|'); groups.has(key) ? groups.get(key).push(t) : groups.set(key, [t]); }
+    for (const t of sim.things.values()) if (shown(t)) { const key = [t.kind === 'coin' ? 'coin' : SEE.includes(t.kind) ? 'see' : 'solid', t.box, t.sphere, t.capsule, ...(t.glow || t.finish ? [t.glow, t.color, t.finish] : []), t.picture && JSON.stringify([t.picture, t.color, t.mass > 0 || t.move || t.yaw])].join('|'); groups.has(key) ? groups.get(key).push(t) : groups.set(key, [t]); }
     batches = [...groups].map(([key, list]) => {
-      const see = key.startsWith('see'), mesh = new THREE.InstancedMesh(geometry(list[0], key), see ? glass : key.startsWith('coin') ? metal : list[0].glow ? new THREE.MeshStandardMaterial({ roughness: 0.4, emissive: list[0].color, emissiveIntensity: list[0].glow }) : solid, list.length);
-      mesh.castShadow = !see; mesh.receiveShadow = !see; mesh.frustumCulled = false; list.forEach((t, i) => mesh.setColorAt(i, new THREE.Color(t.color))); stage.add(mesh);
+      const see = key.startsWith('see'), one = list[0], own = one.finish ? paint.finish(one.finish, one.color) : one.picture ? paint.pictured(one.picture, one.color, pics, one.mass > 0 || !!one.move || !!one.yaw) : null, mesh = new THREE.InstancedMesh(geometry(list[0], key), own ?? (see ? glass : key.startsWith('coin') ? metal : list[0].glow ? new THREE.MeshStandardMaterial({ roughness: 0.4, emissive: list[0].color, emissiveIntensity: list[0].glow }) : solid), list.length);
+      mesh.castShadow = !see && !(own && (own.transmission || own.blending === THREE.AdditiveBlending)); mesh.receiveShadow = !see; mesh.frustumCulled = false; if (own) { if (air) air.cover(own); } else list.forEach((t, i) => mesh.setColorAt(i, new THREE.Color(t.color))); stage.add(mesh);
       return { mesh, ids: list.map((t) => t.id), live: list.some((t) => t.mass > 0 || t.move || t.kind === 'coin'), fresh: true };
     });
   };
 
   // Content: everything the scene file describes. It can be thrown away and built again while the page runs.
-  let follow = [], content = [], moving = []; const build = async () => {
+  const shows = new Map(); let follow = [], content = [], moving = []; const build = async () => {
     const kept = new Set(stage.children); art.reseed(); kit = dress(stage, sim, scene, look.preset, renderer);
-    extras = scene.effects.length || scene.lights.length ? (await import('./effects.js')).createEffects({ scene, look }) : null;
+    extras = scene.effects.length || scene.lights.length ? (await import('./effects.js')).createEffects({ scene, look, pics }) : null;
     air = lively ? (await import('./weather.js')).createWeather({ scene, sim, look }) : null;
   // Models: drawn as authored. Parts that move or disappear follow their physics body.
   for (const m of scene.models) {
-    const { scene: root, animations: clips } = await new GLTFLoader().parseAsync(files[m.file].slice().buffer, url('./')), clean = THREE.PropertyBinding.sanitizeNodeName;
-    if (m.play) { const mixer = new THREE.AnimationMixer(root), list = m.play === true ? clips : clips.filter((c) => c.name.toLowerCase() === String(m.play).toLowerCase()); if (!list.length) throw new Error(`model "${m.id}" has no clip "${m.play}". It has: ${clips.map((c) => c.name).join(', ') || 'none'}.`); for (const c of list) mixer.clipAction(c).play(); moving.push(mixer); }
+    const loaded = await new GLTFLoader().parseAsync(files[m.file].slice().buffer, url('./')), { scene: root, animations: clips } = loaded, note = loaded.parser.json.extras?.dangoLight, parserLight = note && { parser: loaded.parser, note }, clean = THREE.PropertyBinding.sanitizeNodeName;
+    if (m.play) { const mixer = new THREE.AnimationMixer(root), list = m.play === true ? clips : clips.filter((c) => c.name.toLowerCase() === String(m.play).toLowerCase()); if (!list.length) throw new Error(`model "${m.id}" has no clip "${m.play}". It has: ${clips.map((c) => c.name).join(', ') || 'none'}.`); for (const c of list) mixer.clipAction(c).play(); moving.push(mixer); } else if (clips.length) { const mixer = new THREE.AnimationMixer(root); moving.push(mixer); shows.set(m.id, { mixer, clips }); }
+    if (m.finish) paint.refinish(root, m.finish, m.id); if (parserLight) await bakedLight(root, parserLight.parser, parserLight.note);
     root.position.fromArray(m.at); root.rotation.y = m.yaw * Math.PI / 180; root.scale.setScalar(m.scale); stage.add(root); root.updateMatrixWorld(true);
     const parts = [...sim.things.values()].filter((t) => t.model === m.id), seen = new Set(), linked = [];
     root.traverse((o) => {
       const name = o.userData?.name ?? o.name, t = parts.find((p) => clean(p.part) === clean(name) && !seen.has(p.id));
       if (o.isMesh) { o.castShadow = o.receiveShadow = true; for (const mt of [o.material].flat()) seeThrough(mt, /[-_]nocol(\.?\d+)?$/i.test(name)); if (/[-_]water(\.?\d+)?$/i.test(name)) { o.material = waterMaterial(); o.castShadow = false; } }
-      if (/[-_](convcolonly|colonly)(\.?\d+)?$/i.test(name) || o.userData?.hidden) o.visible = false;
+      if (hints(name, o.userData).hidden) o.visible = false;
       if (t && (o.isMesh || o.isGroup) && (t.mass > 0 || t.kind !== 'solid')) { seen.add(t.id); linked.push([t.id, o]); }
     });
     for (const [id, o] of linked) { const pivot = new THREE.Group(); pivot.position.fromArray(sim.things.get(id).at); stage.add(pivot); pivot.updateMatrixWorld(); pivot.attach(o); follow.push([id, pivot]); }
   }
 
-  content = stage.children.filter((o) => !kept.has(o)); if (air) { air.cover(solid); for (const c of content) c.traverse((o) => { if (o.isMesh && !o.userData.fx) air.lay(o); if (o.isMesh && !o.userData.fx) for (const m of [o.material].flat()) air.cover(m); }); }
+  withoutLamps(stage); content = stage.children.filter((o) => !kept.has(o)); if (air) { air.cover(solid); for (const c of content) c.traverse((o) => { if (o.isMesh && !o.userData.fx) air.lay(o); if (o.isMesh && !o.userData.fx) for (const m of [o.material].flat()) air.cover(m); }); }
   for (const loose of [true, false]) for (const c of content) if (!c.userData.fx && !!c.userData.loose === loose) c.traverse((o) => { if (o.isMesh && !o.userData.fx) for (const m of [o.material].flat()) seeThrough(m, loose); });
   }; await build();
   let P = scene.player; const cast = scene.logic || P.model || P.figure || scene.things.some((t) => t.kind === 'walker') ? await import('./actors.js') : null, puffs = art.particles(stage), firstPerson = scene.camera.first;
@@ -95,7 +99,7 @@ async function main() {
   /** First person: turn and tilt follow from where the simulation says the player looks. */
   const face = () => { const [x, y, z] = sim.aim; turn = Math.atan2(-x, -z); tilt = Math.asin(Math.max(-1, Math.min(1, y))); }, gaze = () => [-Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), -Math.cos(turn) * Math.cos(tilt)]; if (firstPerson) face();
   const sync = (dt, k = 1, snap = false) => {
-    blend = k; clock += dt; if (toast.until && clock > toast.until) { toast.until = 0; $('toast').className = ''; } effects(); actors?.tick(sim, dt, clock, k, frameEvents); for (const m of moving) m.update(dt); const f = sim.player.feet, v = sim.player.velocity, o = before.get('player'); at.fromArray(f); if (o && k < 1) { pa.fromArray(o); if (pa.distanceTo(at) < 2) at.lerpVectors(pa, at, k); } at.y -= 0.02; /* the controller keeps a 2 cm gap; do not show it */
+    blend = k; clock += dt; if (toast.until && clock > toast.until) { toast.until = 0; $('toast').className = ''; } effects(); actors?.tick(sim, dt, clock, k, frameEvents); for (const e of frameEvents) if (e.type === 'act' && shows.has(e.id)) { const { mixer, clips } = shows.get(e.id), l = e.clip ? clips.filter((c) => c.name.toLowerCase() === e.clip.toLowerCase()) : clips; mixer.stopAllAction(); for (const c of l.length ? l : clips) { const a = mixer.clipAction(c); a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; a.reset().play(); } } for (const m of moving) m.update(dt); const f = sim.player.feet, v = sim.player.velocity, o = before.get('player'); at.fromArray(f); if (o && k < 1) { pa.fromArray(o); if (pa.distanceTo(at) < 2) at.lerpVectors(pa, at, k); } at.y -= 0.02; /* the controller keeps a 2 cm gap; do not show it */
     hero.root.position.copy(at); hero.update(Math.min(dt, 0.05), clock, { speed: Math.hypot(v[0], v[2]), face: Math.atan2(sim.state.facing[0], sim.state.facing[1]), grounded: sim.player.grounded, vy: v[1], won: sim.state.status === 'won' }); puffs.update(dt);
     const bus = { event: (type, id) => frameEvents.some((e) => e.type === type && e.id === id) }; kit.tick(clock);
     for (const [id, n] of kit.nodes) { const t = sim.things.get(id); n.group.visible = !!t?.alive; if (n.parts) for (const f of n.parts) f(!!t?.alive); if (!t?.alive) continue; if (t.mass > 0 || t.move) { pose(t, k); n.group.position.copy(pb); n.group.quaternion.copy(qb); } n.update?.(clock, bus, dt); }
@@ -103,14 +107,16 @@ async function main() {
     for (const b of batches) { if (!b.live && !b.fresh) continue; b.fresh = false; b.ids.forEach((id, i) => { const t = sim.things.get(id); pose(t, k); dummy.position.copy(pb); dummy.quaternion.copy(qb); dummy.scale.setScalar(t.alive ? 1 : 0); if (t.kind === 'coin') { dummy.position.y += Math.sin(clock * 2.5 + i) * 0.07; dummy.rotation.set(0, clock * 2.2 + i * 0.4, 0); } dummy.updateMatrix(); b.mesh.setMatrixAt(i, dummy.matrix); }); b.mesh.instanceMatrix.needsUpdate = true; }
     follow.forEach(([id, g], i) => { const t = sim.things.get(id); pose(t, k); g.visible = t.alive; g.position.copy(pb); g.quaternion.copy(qb); if (t.kind === 'coin') { g.position.y += Math.sin(clock * 2.5 + i) * 0.07; g.rotation.y = clock * 2.2 + i * 0.4; } });
     if (firstPerson) { if (manual) face(); camera.position.set(at.x, at.y + P.height * 0.88, at.z); aim.fromArray(gaze()).add(camera.position); } else { aim.lerp(pa.set(at.x, at.y + 1, at.z), snap ? 1 : 1 - Math.exp(-7 * dt)); camera.position.copy(aim).add(swing()); } camera.lookAt(aim); hand?.update(snap ? 0 : dt, clock, Math.hypot(v[0], v[2]), sim.player.grounded); look.focus.copy(aim); extras?.tick(clock, snap ? 0 : dt); air?.tick(clock); camera.updateMatrixWorld(); tags.tick(sim, clock, frameEvents); mine?.tick?.({ dt: snap ? 0 : dt, clock, k, events: frameEvents }); noise?.(frameEvents, sim);
-    player.screen.value.set(0.5, 0.5); pa.set(at.x, at.y + P.height * 0.5, at.z); camera.updateMatrixWorld(); player.depth.value = pa.distanceTo(camera.position); player.feet.value = at.y;
+    player.screen.value.set(0.5, 0.5); pa.set(at.x, at.y + P.height * 0.5, at.z); camera.updateMatrixWorld(); player.depth.value = pa.distanceTo(camera.position); player.feet.value = at.y; look.optics?.tick(firstPerson ? sim.look(60)?.distance ?? 12 : player.depth.value);
     if (!firstPerson) { const c = camera.position, hid = [0.35, 0.95].some((h) => { const to = [at.x - c.x, at.y + P.height * h - c.y, at.z - c.z], hit = sim.ray([c.x, c.y, c.z], to, 60, true); return hit && hit.distance < Math.hypot(...to) - 1.1; }); player.open.value += ((hid ? 1 : 0) - player.open.value) * (snap ? 1 : 1 - Math.exp(-10 * dt)); }
     pa.project(camera); player.screen.value.set((pa.x + 1) / 2, (1 - pa.y) / 2);
     const st = sim.state, set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; }; $('coins').hidden = !st.totalCoins; set('coinText', `金币 ${st.coins}/${st.totalCoins}`); const bars = JSON.stringify(st.bars); if (bars !== barsNow) { barsNow = bars; $('bars').replaceChildren(...Object.entries(st.bars).map(([name, v]) => { const [n, max] = Array.isArray(v) ? v : [v, 1], d = document.createElement('div'); d.textContent = Array.isArray(v) ? `${name} ${Math.ceil(n)}/${max}` : name; d.style.setProperty('--p', `${Math.max(0, Math.min(1, n / max)) * 100}%`); return d; })); } $('info').hidden = !st.hud; set('info', st.hud); if (scene.timer) set('time', `${(st.frame * DT).toFixed(1)} 秒`); $('time').hidden = !scene.timer; $('win').className = st.status === 'playing' ? '' : 'on'; if (st.status !== 'playing') { set('winTitle', st.status === 'won' ? '通关' : '落败'); set('winKey', st.status === 'won' && scene.next ? (pad ? '点一下去下一关' : '按 空格 去下一关') : pad ? '点一下再来一次' : '按 R 再来一次'); set('winText', st.note ?? [`用时 ${(st.frame * DT).toFixed(1)} 秒`, st.totalCoins ? `金币 ${st.coins}/${st.totalCoins}` : '', st.deaths ? `失误 ${st.deaths}` : ''].filter(Boolean).join('　')); }
   };
+  /** How much of the sky is seen from a place: 1 in the open, 0 in a closed room. */
+  const openSky = (p) => { let free = 0; for (let i = 0; i < 48; i++) { const y = 0.12 + 0.88 * (i + 0.5) / 48, a = i * 2.39996, s = Math.sqrt(1 - y * y); if (!sim.ray(p, [Math.cos(a) * s, y, Math.sin(a) * s], 60, true)) free += y; } return Math.min(1, free / 26.9); };
   const goNext = () => { keep(); if (whole) { location.hash = encodeURIComponent(scene.next); location.reload(); } else { q.set('scene', scene.next); location.search = q; } }, done = () => sim.state.status === 'won' && scene.next && !manual;
   const keys = new Set(), taps = new Set(), on = (...k) => k.some((x) => keys.has(x) || taps.has(x)); // taps: a quick press between two frames still counts
-  const restart = () => { keep(); sim = api.sim = createSim(RAPIER, scene, files, logic, saved); before.clear(); tags.clear(); if (firstPerson) face(); seenEvents = 0; drawn = null; mine?.restart?.(); sync(0, 1, true); }, own = new Set(Object.values(scene.keys).flat()), spin = scene.camera.orbit;
+  const restart = () => { keep(); sim = api.sim = createSim(RAPIER, scene, files, logic, saved); before.clear(); tags.clear(); for (const s of shows.values()) s.mixer.stopAllAction(); if (firstPerson) face(); seenEvents = 0; drawn = null; mine?.restart?.(); sync(0, 1, true); }, own = new Set(Object.values(scene.keys).flat()), spin = scene.camera.orbit;
   addEventListener('keydown', (e) => { if (e.ctrlKey || e.altKey || e.metaKey) return; keys.add(e.code); if (!e.repeat) taps.add(e.code); if (e.code === 'Space' && !e.repeat && done()) return goNext(); if (e.code === 'KeyR' && !e.repeat && !own.has('KeyR')) restart(); if (/Arrow|Space|Tab/.test(e.code)) e.preventDefault(); }); addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
   const button = (e) => ['Mouse', 'MouseM', 'MouseR'][e.button] ?? ''; if (firstPerson && !manual) { const cv = renderer.domElement; addEventListener('click', () => { if (!document.pointerLockElement) cv.requestPointerLock?.()?.catch?.(() => {}); }); addEventListener('mousemove', (e) => { if (document.pointerLockElement) rotate(e.movementX, e.movementY); }); }
   addEventListener('pointerdown', (e) => { if (firstPerson && !document.pointerLockElement && e.pointerType === 'mouse') return; /* this click only takes the mouse */ keys.add(button(e)); taps.add(button(e)); }); addEventListener('pointerup', (e) => keys.delete(button(e)));
@@ -118,7 +124,7 @@ async function main() {
   /** Take over a changed scene file without reloading the page. False: sky or picture settings changed, which needs a reload. */
   const apply = async (raw) => {
     const n = normalize(raw); if (n.errors.length) throw new Error(n.errors.join('\n')); const look = (s) => JSON.stringify([s.sky, s.look, s.backdrop, s.logic, s.weather, s.style, s.view, s.keys, s.sound, s.camera.orbit, s.camera.fov, s.camera.first, s.player.model, s.player.figure, s.player.hold, s.figures, s.player.color, s.next]); if (look(n.scene) !== look(scene)) return false;
-    scene = n.scene; P = scene.player; hero.root.scale.setScalar(P.height / 1.5); await fetchModels(); sim.world?.free?.(); restart(); for (const o of content) { stage.remove(o); o.traverse((c) => { c.geometry?.dispose(); }); } follow = []; moving = []; await build(); offset.fromArray(scene.camera.offset); sync(0, 1, true); render(); return true;
+    scene = n.scene; P = scene.player; hero.root.scale.setScalar(P.height / 1.5); await fetchModels(); await loadPictures(); sim.world?.free?.(); restart(); for (const o of content) { stage.remove(o); o.traverse((c) => { c.geometry?.dispose(); }); } follow = []; moving = []; shows.clear(); await build(); if (scene.look.mirror) look.surroundings(scene.look.mirror, openSky(scene.look.mirror)); offset.fromArray(scene.camera.offset); sync(0, 1, true); render(); return true;
   };
   pad = !manual && matchMedia('(pointer: coarse)').matches ? (await import('./touch.js')).touch(!!logic, Object.keys(scene.keys), scene.labels, spin ? rotate : firstPerson ? (dx, dy) => rotate(dx * 2, dy * 2) : null) : null; if (pad) addEventListener('pointerdown', () => { if (done()) goNext(); else if (sim.state.status !== 'playing') restart(); }, true);
   const touched = (name) => !!pad && (pad[name] || pad.taps.has(name));
@@ -140,6 +146,7 @@ async bench(n, nonstop = false /* no pause for the screen: keeps the GPU at full
     stage.traverse((o) => { undo.push([o, o.visible, o.frustumCulled, o.count]); o.visible = true; o.frustumCulled = false; if (o.isInstancedMesh && !o.count) o.count = 1; });
     await rehearse(renderer.backend.device, render);
     for (let i = 0; i < 3; i++) { await new Promise(requestAnimationFrame); render(); await look.finish(); }
+    if (scene.look.mirror) look.surroundings(scene.look.mirror, openSky(scene.look.mirror));
     for (const [o, v, f, c] of undo) { o.visible = v; o.frustumCulled = f; if (o.isInstancedMesh) o.count = c; } cool?.(); cv.style.visibility = '';
   }
   let last = 0, acc = 0, beat = 0; addEventListener('pagehide', keep); const loop = (now) => { if (++beat % 120 === 0) keep(); const dt = Math.min((now - last) / 1000, 0.1); acc += dt; last = now; if (spin) turn += ((on('KeyE') && !own.has('KeyE') ? 1 : 0) - (on('KeyQ') && !own.has('KeyQ') ? 1 : 0)) * dt * 2.2; while (acc >= DT) { step(input()); taps.clear(); pad?.taps.clear(); acc -= DT; } sync(dt, acc / DT); render(); look.pace(dt); };

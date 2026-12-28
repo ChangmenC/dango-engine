@@ -37,7 +37,7 @@ Enemies and people that find their way (kind "walker"), own characters made of p
 
 A rich picture costs only data: relief skins (stone, plaster, brick, roof, wood) instead of plain, oak trees, lanterns near the places that matter, sky dusk/sunset/night with weather, roofs and rims on walls, things of three sizes. Judge the first `--full` picture like an art director and improve what is empty, flat or toy-like.
 
-Weather, wet ground, lamps, neon signs, fire/smoke/portal/sunbeams, art styles (toon, ink, pixel...): `dango mood` prints how. Read it when the game wants any of these; do not build them yourself.
+Weather, wet ground, lamps, spotlights, neon signs, posters and own textures, 24 materials by one word (car paint, glass, gold, marble, lava...), reflections, bounced light, depth of field (`"look": "cinema"`), fire/smoke/portal/sunbeams, art styles (toon, ink, pixel...), light and simulations worked out by Blender: `dango mood` prints how. Read it when the game wants any of these; do not build them yourself.
 
 ## logic.js (only for rules the kinds do not cover; set `"logic": "logic.js"`)
 ```js
@@ -54,7 +54,7 @@ export function tick(sim, input) { // 60 times per second; no Math.random, no Da
 ## Models from Blender, Maya, 3ds Max, C4D...
 `"models": [{ "id": "isl", "file": "island.glb", "at": [0,0,0], "yaw": 0, "scale": 1 }]`. The file must be in the game folder. Convert with `node dango.js import model.blend out.glb` (also fbx obj stl ply usd gltf). Never compress the mesh. What each object is comes from, in order:
 1. custom properties: `collider` mesh|hull|box|none, `kind`, `mass`, `power`, `hidden`; 2. Blender rigid body settings (.blend only);
-3. the object name, which works in every program: `-col -hull -box -nocol -water -rigid -colonly -convcolonly -coin -goal -hazard -spring -checkpoint`; 4. otherwise the exact mesh.
+3. the object name, which works in every program: `-col -hull -box -nocol -water -rigid -colonly -convcolonly `-coin -goal -hazard -spring -checkpoint`, or in front of it `COL_ UCX_ UBX_` (invisible collision shapes); 4. otherwise the exact mesh.
 Part ids are `model/objectName`.
 
 Tuning with the person (needs the `debug` folder): `dango knobs scene.json crate.box player.jump` puts those sliders into the game (they press F2); `dango notes scene.json` prints what they set or wrote.
