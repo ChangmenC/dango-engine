@@ -8,7 +8,7 @@ import { createSim, DT, parseInputs } from './sim.js';
 import { createLook, waterMaterial, seeThrough, player } from './look.js';
 import { dress, strips, landMaterial, DRESSED } from './kit.js';
 import * as art from './art.js';
-import { rehearse } from './warm.js';
+import { rehearse, patient, hoard, foresee } from './warm.js';
 import { createStock } from './stock.js';
 import { createFar } from './far.js';
 import { createTags } from './tags.js';
@@ -174,13 +174,20 @@ async bench(n, nonstop = false /* no pause for the screen: keeps the GPU at full
     /** A model of the scene as a Three.js object, to be moved or changed by hand. */
     model(id) { props.out(id); return roots.get(id)?.root; } })) ?? null; if (mine?.hero === false) { limbs?.tick(() => false); hero.root.visible = false; } if (mine?.hero === false) hero.root.traverse((o) => { o.layers.disableAll(); });
   sync(0, 1, true); while (actors && !actors.ready) await new Promise((r) => setTimeout(r, 5)); sync(0, 1, true);
+  /** Things the rules will bring later stand there for the rehearsal, so that their shaders exist before the first of them comes. */
+  const extrasLater = async () => {
+    if (!logic) return null; const list = foresee(await fetch(pack?.logic ? import.meta.resolve(pack.logic) : url(scene.logic)).then((r) => r.text()).catch(() => '')), f = scene.player.at, things = []; if (list.some((t) => t.finish || t.picture) && !paint) paint = await import('./finish.js');
+    for (const [i, t] of list.entries()) { const one = normalize({ win: 'none', player: { at: [0, 0, 0] }, figures: scene.figures, things: [{ ...t, id: `later-${i}`, at: [f[0] + i % 6 - 3, f[1] + 1, f[2] - 2 - Math.floor(i / 6)] }] }); if (!one.errors.length && one.scene.files.every((n) => files[n])) things.push(...one.scene.things.filter((t) => t.kind !== 'walker')); } if (!things.length) return null;
+    const mine = sim, ghost = createSim(RAPIER, { ...normalize({ win: 'none', player: { at: f }, things: [] }).scene, things }, files), show = async (s) => { sim = s; kit.follow(sim); stock.tick(sim, (t) => { pose(t, 1); return [pb, qb]; }); garage?.tick(sim, 0, 0); await 0; garage?.tick(sim, 0, 0); };
+    await show({ things: new Map([...mine.things, ...ghost.things]), changes: -1 }); sim = mine; return () => { show(mine); ghost.world.free(); };
+  };
   { // Draw everything once, also what is hidden or out of view: shaders get built now and not as hitches while playing.
-    const undo = [], cv = renderer.domElement, cool = actors?.warm(); cv.style.visibility = 'hidden';
+    const undo = [], cv = renderer.domElement, cool = actors?.warm(), later = await extrasLater(); cv.style.visibility = 'hidden';
     stage.traverse((o) => { undo.push([o, o.visible, o.frustumCulled, o.count]); o.visible = true; o.frustumCulled = false; if (o.isInstancedMesh && !o.count) o.count = 1; });
     look.warming = true; await rehearse(renderer.backend.device, () => { render(); look.rehearse(); });
     for (let i = 0; i < 3; i++) { await new Promise(requestAnimationFrame); render(); if (!i) look.rehearse(); await look.finish(); }
-    if (scene.look.mirror) await mirrorAll();
-    for (const [o, v, f, c] of undo) { o.visible = v; o.frustumCulled = f; if (o.isInstancedMesh) o.count = c; } cool?.(); cv.style.visibility = ''; look.warming = false;
+    if (scene.look.mirror) await mirrorAll(); hoard(renderer);
+    for (const [o, v, f, c] of undo) { o.visible = v; o.frustumCulled = f; if (o.isInstancedMesh) o.count = c; } cool?.(); later?.(); cv.style.visibility = ''; look.warming = false;
   }
   /** Gives the graphics card back at once. Browsers do it late: after some ten reloads or levels, loading took three times as long, and then the page crashed. */
   const leave = () => { keep(); renderer.setAnimationLoop(null); renderer.onDeviceLost = () => {}; const { device, gl } = renderer.backend; if (!device) return gl?.getExtension('WEBGL_lose_context')?.loseContext(); device.destroy(); device.queue.submit([]); device.queue.onSubmittedWorkDone(); /* without these two the browser never sends the first one */ };
@@ -188,6 +195,6 @@ async bench(n, nonstop = false /* no pause for the screen: keeps the GPU at full
   const lost = (info) => { renderer.setAnimationLoop(null); if (manual) { api.error = `graphics device lost: ${info.message}`; return; } keep(); const now = Date.now(), t = +(sessionStorage.dangoLost ?? 0); sessionStorage.dangoLost = now; msg.style.fontSize = '18px'; if (now - t > 20000) { msg.textContent = say.gpu; setTimeout(() => location.reload(), 600); } else msg.textContent = say.gpuTwice; };
   let last = 0, acc = 0, beat = 0; addEventListener('pagehide', leave); addEventListener('pageshow', (e) => e.persisted && location.reload()); renderer.onDeviceLost = lost; const loop = (now) => { try { turnOver(now); } catch (e) { renderer.setAnimationLoop(null); fail(e); } }, turnOver = (now) => { const t0 = performance.now(); if (++beat % 120 === 0) keep(); const dt = Math.min((now - last) / 1000, 0.1); acc += dt; last = now; if (spin) turn += ((on('KeyE') && !own.has('KeyE') ? 1 : 0) - (on('KeyQ') && !own.has('KeyQ') ? 1 : 0)) * dt * 2.2; if (stick) { stick.look(dt); if (stick.taps.has('jump') && sim.state.status !== 'playing') { stick.taps.clear(); if (done()) return goNext(); restart(); } } while (acc >= DT) { step(input()); taps.clear(); pad?.taps.clear(); stick?.taps.clear(); acc -= DT; } sync(dt, acc / DT); render(); look.pace(dt, performance.now() - t0); };
   api.pause = (on) => { keys.clear(); taps.clear(); last = performance.now(); renderer.setAnimationLoop(on ? null : loop); }; if (!manual) api.pause(false);
-  document.body.classList.remove('loading'); msg.textContent = ''; render(); window.__dango = api; // set last: "ready" means ready to play
+  document.body.classList.remove('loading'); msg.textContent = ''; render(); if (!manual || q.has('patient')) patient(renderer, () => true); window.__dango = api; // set last: "ready" means ready to play
 }
 main().catch(fail);

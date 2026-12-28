@@ -80,13 +80,14 @@ export function createCarBodies({ stage, pose, puffs, sim: first, model, cover }
   return {
     async start() { for (const t of first.things.values()) if (t.kind === 'car') await make(t); crowd.settle(); }, crowd, cars,
     tick(sim, dt, clock) {
-      for (const t of sim.things.values()) { if (t.kind !== 'car') continue; const c = cars.get(t.id); if (!c) { cars.set(t.id, null); if (!t.file) make(t).then(() => crowd.settle()); else make(t); continue; }
+      let born = false; // in its place and in the common drawing before it is seen for the first time
+      for (const t of sim.things.values()) { if (t.kind !== 'car') continue; let c = cars.get(t.id); if (!c) { if (c === null) continue; /* its model is on the way */ cars.set(t.id, null); make(t).then(() => crowd.settle()); c = cars.get(t.id); if (!c) continue; born = true; }
         const [at, turn] = pose(t), d = t.drive; c.group.position.copy(at); c.group.quaternion.copy(turn); const coat = `${t.finish}|${t.color}`; if (c.body && coat !== c.coat) { c.coat = coat; crowd.out(t.id); c.body.material = finish(t.finish, t.color); cover?.(c.body.material); crowd.add(t.id, { group: c.group, still: false }, 3); crowd.settle(); }
         for (const w of c.wheels) { const y = w.y ?? -t.box[1] / 2 + t.wheels.r; w.node.position.y = y + clamp(d.drop[w.i], -0.14, 0.2); w.node.rotation.set(0, 0, 0); if (w.flip) w.node.rotateY(Math.PI); if (w.i < 2) w.node.rotateY(-d.steer); w.node.rotateX(w.flip ? -d.spin[w.i] : d.spin[w.i]); }
         if (c.brake) c.brake.scale.setScalar(d.brake > 0.05 || d.loose > 0.95 ? 1 : 0.0001);
         if (dt) for (let i = 0; i < 4; i++) { const slip = d.on[i] ? d.slip[i] : 0; if (slip < 0.12) { c.was[i] = null; continue; } const [x, z] = t.wheels.at[i]; p.set(x, -t.box[1] / 2 + 0.03 + d.drop[i], z).applyQuaternion(turn).add(at); v.set(0.1, 0, 0).applyQuaternion(turn); const now = { p: p.clone(), l: [p.x - v.x, p.y, p.z - v.z], r: [p.x + v.x, p.y, p.z + v.z], dark: Math.min(0.62, slip) }, was = c.was[i]; if (!was || was.p.distanceTo(p) > 0.35) { if (was && was.p.distanceTo(p) < 3) mark(was, now, now.dark); c.was[i] = now; } if (slip > 0.35 && i > 1 && clock > c.puff) { c.puff = clock + 0.05; puffs.dust(p.x, p.y + 0.1, p.z, 0.55, '#e8e8ea', 1); } }
       }
-      crowd.tick((id) => !!sim.things.get(id)?.alive);
+      if (born) crowd.settle(); crowd.tick((id) => !!sim.things.get(id)?.alive);
       for (const [id, c] of cars) if (c && !sim.things.has(id)) { crowd.remove(id); c.group.removeFromParent(); cars.delete(id); }
     },
     clear() { next = 0; marks.visible = false; mg.attributes.color.array.fill(0); mg.attributes.color.needsUpdate = true; for (const c of cars.values()) c?.was.fill(null); },

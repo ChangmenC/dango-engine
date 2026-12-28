@@ -13,3 +13,32 @@ export async function rehearse(device, draw) {
   try { draw(); } finally { for (const undo of kept.reverse()) undo(); }
   await Promise.all(jobs); return jobs.length;
 }
+/**
+ * While playing: what is drawn for the first time gets its pipelines built in the background and appears when they are ready, a few frames late, instead of stopping the
+ * game for them (50 to 400 ms). What was already to be seen is never left out: if its material changes, the picture waits. `userData.now`: this one replaces another, wait too.
+ */
+export function patient(renderer, on) {
+  const { backend } = renderer, build = backend.createRenderPipeline, seen = new WeakMap();
+  backend.createRenderPipeline = function (r, promises) {
+    const { object: o, context } = r; let known = seen.get(o); if (!known) seen.set(o, known = new Set()); const fresh = !known.has(context.id) && o.isMesh && !o.isQuadMesh && !o.userData.now && r.scene?.isScene; known.add(context.id);
+    return build.call(this, r, promises ?? (on() && fresh ? [] : null));
+  };
+}
+
+/** Three.js throws a shader away with the last thing that used it, so whatever was drawn once for practice would be built again when it is really needed. Keep them. */
+export function hoard(renderer) {
+  const { _nodes: n, _pipelines: p } = renderer, all = [...(n?.nodeBuilderCache?.values() ?? []), ...(p?.caches?.values() ?? []), ...Object.values(p?.programs ?? {}).flatMap((m) => [...m.values()])]; for (const x of all) if (x.usedTimes < 1e6) x.usedTimes += 1e6;
+}
+
+const FIELDS = ['kind', 'box', 'sphere', 'capsule', 'skin', 'finish', 'color', 'glow', 'picture', 'body', 'yaw', 'file', 'mass', 'bounce'];
+/** Reads in the text of the rules what they will bring into the game: every { ... } that looks like a thing. Nobody has to list it, and what is overlooked only appears a moment later. */
+export function foresee(text) {
+  const list = new Map(); text = text.replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, ' ');
+  for (const [whole] of text.matchAll(/\{[^{}]*\}/g)) {
+    const t = {}; for (const [, key, value] of whole.matchAll(/([a-z]+)['"]?\s*:\s*('[^']*'|"[^"]*"|-?[\d.]+(?![\w.])|\[[^\][{}]*\])/g)) if (FIELDS.includes(key)) try { t[key] = JSON.parse(value.replace(/'/g, '"')); } catch { /* worked out by the rules: unknown here */ }
+    for (const k of ['color']) if (Array.isArray(t[k])) t[k] = t[k][0]; if (Array.isArray(t.box) && t.box.length !== 3) delete t.box; if (t.kind === 'decor' || !(t.kind || t.box || t.sphere || t.capsule || t.skin || t.finish || /\b(box|sphere)\s*:/.test(whole))) continue;
+    if (!t.kind && !t.box && !t.sphere && !t.capsule || t.kind === 'hazard' && !t.box) if (/\bsphere\s*:/.test(whole)) t.sphere = 0.5; else t.box = [1, 1, 1]; if (/\bmass\s*:/.test(whole)) t.mass ??= 1; if (/\bglow\s*:/.test(whole)) t.glow ??= 2;
+    list.set(JSON.stringify(t), t); if (list.size >= 40) break;
+  }
+  return [...list.values()];
+}

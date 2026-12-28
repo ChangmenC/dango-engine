@@ -22,10 +22,13 @@ export const once = (key, make) => { if (!shapes.has(key)) shapes.set(key, older
 export const forget = (key) => { const s = shapes.get(key); shapes.delete(key); if (older !== shapes) older.delete(key); for (const o of [s].flat()) (o?.geometry ?? o)?.dispose?.(); };
 const shadow = (m, cast = true, recv = true) => { m.castShadow = cast; m.receiveShadow = recv; return m; };
 
+/** What looks alike is one material: Three.js builds the shader of every material anew, 6 ms each. A road with 140 street lamps had 140 kinds of light bulb. */
+const looks = new Map(), lookOf = (m) => [m.color?.getHex(), m.emissive?.getHex(), m.emissiveIntensity, m.roughness, m.metalness, m.side, m.vertexColors, m.flatShading, m.transparent, m.opacity, m.name, m.map?.uuid, m.type, m.colorNode && m.uuid].join();
+const alike = (m) => { const k = lookOf(m); if (!looks.has(k)) looks.set(k, m); return looks.get(k); };
 /** Props that never move, joined into one mesh per material and 24 m of ground: the same picture with a fraction of the draw calls. */
 export function weld(stage, pile) {
   pile.updateMatrixWorld(true); const sets = new Map(), at = new THREE.Vector3();
-  pile.traverse((o) => { if (!o.isMesh) return; const m = o.material; o.getWorldPosition(at); const key = [m.color?.getHex(), m.emissive?.getHex(), m.emissiveIntensity, m.roughness, m.metalness, m.side, m.vertexColors, m.transparent, m.map?.uuid, m.type, m.colorNode && m.uuid, o.castShadow, o.receiveShadow, Math.round(at.x / 24), Math.round(at.z / 24) /* a small prop stands around 0: floor() would cut it in four */].join(); sets.has(key) ? sets.get(key).push(o) : sets.set(key, [o]); });
+  pile.traverse((o) => { if (!o.isMesh) return; const m = o.material; o.getWorldPosition(at); o.material = alike(m); const key = [lookOf(m), o.castShadow, o.receiveShadow, Math.round(at.x / 24), Math.round(at.z / 24) /* a small prop stands around 0: floor() would cut it in four */].join(); sets.has(key) ? sets.get(key).push(o) : sets.set(key, [o]); });
   for (const list of sets.values()) {
     if (list.length === 1 && list[0].parent === pile) { stage.add(list[0]); continue; }
     const { material, castShadow, receiveShadow } = list[0], keep = ['position', 'normal', ...(material.vertexColors ? ['color'] : []), ...(material.map ? ['uv'] : [])];

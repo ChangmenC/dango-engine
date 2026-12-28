@@ -48,13 +48,13 @@ export function createCrowd(stage) {
   const open = (set) => { const one = set.parts[0].o;
     if (set.tint) { set.all = row(one.geometry, one.material, set.parts.length); for (const p of set.parts) place(set, p); }
     else { set.all = pile(set.parts.map((p) => p.o.geometry), one.material); set.parts.forEach((p, i) => { p.at = set.all.slot[i]; set.all.put(p.at, p.o.matrixWorld); p.o.layers.disableAll(); }); set.all.mesh.computeBoundingSphere(); }
-    Object.assign(set.all.mesh, { castShadow: one.castShadow, receiveShadow: one.receiveShadow, renderOrder: one.renderOrder }); stage.add(set.all.mesh); };
+    Object.assign(set.all.mesh, { castShadow: one.castShadow, receiveShadow: one.receiveShadow, renderOrder: one.renderOrder }); if (set.parts.some((p) => p.drawn)) set.all.mesh.userData.now = true; /* they were to be seen already */ stage.add(set.all.mesh); };
   return {
     add(id, n, least = FEW) { const parts = []; n.group.updateMatrixWorld(true); seen(n.group, (o) => {
       if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.geometry.morphAttributes.position || o.userData.floor || Array.isArray(o.material) || o.matrixWorld.determinant() < 0 /* mirrored */) return; const m = o.material, tint = !!o.userData.tint; if (m.transparent && m.blending !== THREE.AdditiveBlending) return; // what is behind glass depends on the order
       const key = [tint ? o.geometry.uuid : m.uuid, o.castShadow, o.receiveShadow, o.renderOrder, !!o.geometry.index, layout(o.geometry)].join('|'); if (!sets.has(key)) sets.set(key, { tint, min: tint ? 1 : m.transparent ? FLAMES : least, parts: [], all: null }); const set = sets.get(key), p = { o, id, set, at: null }; set.parts.push(p); parts.push(p); fresh.add(set); }); nodes.set(id, { n, parts, on: true }); loose.add(id); },
     /** After adding: finds a place for everything new. What is left over is drawn the plain way. */
-    settle() { for (const set of fresh) { if (set.all) { for (const p of set.parts) if (p.at === null) place(set, p); } else if (set.parts.length >= set.min) { open(set); for (const p of set.parts) loose.add(p.id); } } fresh = new Set();
+    settle() { for (const set of fresh) { if (set.all) { for (const p of set.parts) if (p.at === null) place(set, p); } else if (set.parts.length >= set.min) { open(set); for (const p of set.parts) loose.add(p.id); } else for (const p of set.parts) p.drawn = true; } fresh = new Set();
       for (const id of loose) { const g = nodes.get(id)?.n.group; if (!g) continue; let left = false; seen(g, (o) => { if ((o.isMesh || o.isLight || o.isSprite) && o.layers.mask) left = true; }); if (!left) g.removeFromParent(); } loose.clear(); },
     remove(id) { const e = nodes.get(id); if (!e) return; nodes.delete(id); for (const p of e.parts) { p.set.parts.splice(p.set.parts.indexOf(p), 1); if (p.at !== null) p.set.all.drop(p.at); } e.n.group.removeFromParent(); },
     /** Back to a thing of its own, which may be changed freely. */

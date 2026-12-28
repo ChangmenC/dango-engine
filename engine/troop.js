@@ -13,10 +13,10 @@ const sets = (parts, apart) => { const by = new Map(); parts.forEach((p, j) => {
 const join = (parts, l) => { const first = parts[l[0]].geometry; if (l.length === 1) return first; if (!joined.has(first)) joined.set(first, mergeGeometries(l.map((j, s) => { const g = parts[j].geometry.clone(); g.morphAttributes = {}; g.setAttribute('part', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(s), 1)); return g; }))); return joined.get(first); };
 
 /** parts: meshes of the rig. room: for how many. */
-export function troop(stage, parts, room, apart = false) {
+export function troop(stage, parts, room, apart = false, now = false) {
   const color = new THREE.Color(), of = [], groups = sets(parts, apart).map((l) => {
     const p = parts[l[0]], shape = join(parts, l); let geo = shape; if (p.userData.own) { geo = new THREE.BufferGeometry(); geo.index = shape.index; for (const [k, v] of Object.entries(shape.attributes)) geo.setAttribute(k, v); geo.setAttribute('tint', new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3)); }
-    const many = l.length > 1, m = new THREE.InstancedMesh(geo, many ? moving(p.material) : p.material, room); if (p.userData.suit) m.setColorAt(0, WHITE); m.castShadow = p.castShadow; m.receiveShadow = p.receiveShadow; m.frustumCulled = false;
+    const many = l.length > 1, m = new THREE.InstancedMesh(geo, many ? moving(p.material) : p.material, room); if (p.userData.suit) m.setColorAt(0, WHITE); m.castShadow = p.castShadow; m.receiveShadow = p.receiveShadow; m.frustumCulled = false; m.userData.now = now;
     if (many) { m.userData.table = new THREE.DataTexture(new Float32Array(room * l.length * 16), l.length * 4, room, THREE.RGBAFormat, THREE.FloatType); m.userData.table.needsUpdate = true; } for (let i = 0; i < room; i++) m.setMatrixAt(i, many ? SAME : NONE);
     const g = { m, l, table: many ? m.userData.table : null, suit: !!p.userData.suit }; l.forEach((j, s) => { of[j] = [g, s]; }); stage.add(m); return g; });
   const put = (i, j, M) => { const [g, s] = of[j]; if (g.table) M.toArray(g.table.image.data, (i * g.l.length + s) * 16); else g.m.setMatrixAt(i, M); };
