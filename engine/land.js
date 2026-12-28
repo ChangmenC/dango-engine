@@ -1,6 +1,6 @@
 // Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // Ground with hills. The height of every place is one formula, so rules, physics, pictures and scattered things agree without a file. Roads and rivers press their bed into it.
-import { curveOf } from './curve.js';
+import { curveOf, piecesIn } from './curve.js';
 const lerp = (a, b, t) => a + (b - a) * t, ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * t * (t * (t * 6 - 15) + 10));
 const dot = (n, x, y, seed) => { let h = Math.imul(n * 374761 + x * 668265263 + y * 1274126177 + seed * 69069, 0x9e3779b1); h ^= h >>> 15; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; return (h >>> 0) / 4294967296; };
 /** Smooth noise from -1 to 1, one bump per unit. */
@@ -14,7 +14,7 @@ export function hills(L) {
 
 /** -> { height(x, z), x0, z0, nx, nz, cell, heights } ; heights: columns along x, rows along z, as drawn and as felt by physics. at, size: one tile of an endless land */
 export function land(scene, at = scene.land.at, size = scene.land.size) {
-  const L = scene.land, [w, d] = size, [cx, base, cz] = at, beds = scene.strips.filter((s) => !s.hidden && s.path).map((s) => ({ c: curveOf(scene, s.id), half: s.water ? s.width / 2 + 0.4 : Math.max(s.width / 2, ...scene.strips.filter((o) => o.along === s.id && !o.water).flatMap((o) => [o.side ?? 0].flat().map((x) => Math.abs(x) + o.width / 2))) + 0.6, low: s.water ? s.depth ?? 1.5 : Math.min(0.12, s.thick * 0.6), water: s.water, lift: s.lift ?? 0 }));
+  const L = scene.land, [w, d] = size, [cx, base, cz] = at, beds = scene.strips.filter((s) => !s.hidden && s.path).flatMap((s) => piecesIn(curveOf(scene, s.id), [cx - w / 2 - 60, cz - d / 2 - 60, cx + w / 2 + 60, cz + d / 2 + 60]).map((c) => ({ c, half: s.water ? s.width / 2 + 0.4 : Math.max(s.width / 2, ...scene.strips.filter((o) => o.along === s.id && !o.water).flatMap((o) => [o.side ?? 0].flat().map((x) => Math.abs(x) + o.width / 2))) + 0.6, low: s.water ? s.depth ?? 1.5 : Math.min(0.12, s.thick * 0.6), water: s.water, lift: s.lift ?? 0 })));
   const raw = hills(L);
   const cell = Math.max(L.cell, Math.sqrt(w * d / 160000)), nx = Math.max(2, Math.round(w / cell)), nz = Math.max(2, Math.round(d / cell)), sx = w / nx, sz = d / nz, /* a few millimetres aside: physics misses the ground under a ray that runs exactly along an edge, and people write round numbers */ mx = cx + 0.0073, mz = cz + 0.0031, x0 = mx - w / 2, z0 = mz - d / 2, heights = new Float32Array((nx + 1) * (nz + 1)), far = new Float32Array(heights.length).fill(1e9), bed = new Float32Array(heights.length);
   // Beds: walk along every path and note the nearest one for the ground around it.

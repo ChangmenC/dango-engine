@@ -58,18 +58,22 @@ export function landMaterial(scene, renderer, night) {
 }
 
 /** Roads, rivers, kerbs, rails and lines: every strip is one shape and one draw. */
-export function strips(stage, scene, { night, renderer, paint, pics }) {
+export function strips(stage, sim, scene, { night, renderer, paint, pics }) {
   if (scene.land && !scene.land.endless) { // in tiles, so that what is out of view is not drawn
     const l = landOf(scene), { positions, normals } = mesh(l), at = new THREE.BufferAttribute(positions, 3), up = new THREE.BufferAttribute(normals, 3), m = landMaterial(scene, renderer, night);
     const T = Math.max(16, Math.round(48 / Math.max(l.sx, l.sz))); for (let j = 0; j < l.nz; j += T) for (let i = 0; i < l.nx; i += T) { const w = Math.min(T, l.nx - i), d = Math.min(T, l.nz - j), index = new Uint32Array(w * d * 6), W = l.nx + 1; let q = 0, lo = Infinity, hi = -Infinity; for (let z = j; z < j + d; z++) for (let x = i; x < i + w; x++) { const k = z * W + x; index.set([k, k + W, k + 1, k + 1, k + W, k + W + 1], q); q += 6; lo = Math.min(lo, l.heights[k]); hi = Math.max(hi, l.heights[k]); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', at); g.setAttribute('normal', up); g.setIndex(new THREE.BufferAttribute(index, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(l.x0 + (i + w / 2) * l.sx, (lo + hi) / 2, l.z0 + (j + d / 2) * l.sz), Math.hypot(w * l.sx, hi - lo + 2, d * l.sz) / 2 + 1); g.boundingBox = new THREE.Box3(new THREE.Vector3(l.x0 + i * l.sx, lo, l.z0 + j * l.sz), new THREE.Vector3(l.x0 + (i + w) * l.sx, hi, l.z0 + (j + d) * l.sz)); const o = cast(new THREE.Mesh(g, m)); o.name = scene.land.id; o.userData.still = true; stage.add(o); }
   }
-  for (const s of scene.strips) {
-    if (s.hidden) continue; const skin = { grass: 'lawn', planks: 'wood', crate: 'wood' }[s.skin] ?? s.skin, { positions, normals, indices, tones } = sweep(curveOf(scene, s.id), s), g = new THREE.BufferGeometry(), tint = s.color[0] === '#8fa3b8' ? undefined : s.color[0], color = new THREE.Color(); g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3)); g.setIndex(indices);
+  const road = (s, { positions, normals, indices, tones }) => {
+    const skin = { grass: 'lawn', planks: 'wood', crate: 'wood' }[s.skin] ?? s.skin, g = new THREE.BufferGeometry(), tint = s.color[0] === '#8fa3b8' ? undefined : s.color[0], color = new THREE.Color(); g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3)); g.setIndex(indices);
     let m; if (s.water) m = surface.river ??= waterMaterial(); else if (s.finish) m = paint().finish(s.finish, s.color[0] === '#8fa3b8' ? null : s.color[0]); else if (s.picture) m = paint().pictured(s.picture, s.color[0] === '#8fa3b8' ? '#ffffff' : s.color[0], pics(), false); else if (skin === 'lawn' || RELIEF.includes(skin)) m = surface[`${skin}${tint ?? ''}false`] ??= relief(renderer, new THREE.MeshStandardMaterial(), skin, tint, false); else if (SKIN[skin]) { const key = `${skin}${tint ?? ''}`; if (!surface[key]) SKIN[skin](surface[key] = new THREE.MeshStandardMaterial(), tint, night); m = surface[key]; }
     else { m = surface.band ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }); const list = s.color.map((c) => color.set(c).toArray()); g.setAttribute('color', new THREE.Float32BufferAttribute(tones.flatMap((t) => list[t]), 3)); }
-    const o = cast(new THREE.Mesh(g, m)); o.name = s.id; o.castShadow = !s.water && s.thick > 0.05; stage.add(o);
-  }
+    const o = cast(new THREE.Mesh(g, m)); o.name = s.id; o.castShadow = !s.water && s.thick > 0.05; return o;
+  }, live = new Map(), group = new THREE.Group(); let seen = null, version = -1;
+  for (const s of scene.strips) if (!s.hidden && !curveOf(scene, s.id).endless) stage.add(road(s, sweep(curveOf(scene, s.id), s)));
+  if (!sim.roads) return null; stage.add(group);
+  /** Endless roads: the same pieces that physics has. */
+  const follow = ({ roads }) => { if (roads === seen && roads.version === version) return; if (roads !== seen) { for (const o of live.values()) { o.removeFromParent(); o.geometry.dispose(); } live.clear(); } seen = roads; version = roads.version; for (const [k, o] of live) if (!roads.live.has(k)) { o.removeFromParent(); o.geometry.dispose(); live.delete(k); } for (const [k, a] of roads.live) if (!live.has(k)) { const o = road(a.s, a); o.position.fromArray(a.at); group.add(o); live.set(k, o); } }; follow(sim); return follow;
 }
 
 /** Walls and floors that never move, joined into one mesh per surface and 32 m of ground. One that gets removed by the rules loses its triangles; it gets them back after a restart. */

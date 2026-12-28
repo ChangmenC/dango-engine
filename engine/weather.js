@@ -1,6 +1,6 @@
 // Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // Weather: rain, snow, fog, petals, leaves, fireflies, dust, lightning, wet ground. Loaded only when a scene asks for it. Everything moves on the graphics card.
-import { curveOf } from './curve.js';
+import { curveOf, piecesIn } from './curve.js';
 import * as THREE from 'three/webgpu';
 import { Fn, uniform, texture, vec2, vec3, vec4, float, color, time, hash, instanceIndex, mod, floor, fract, sin, cos, exp, pow, mix, smoothstep, normalize, cross, length, dot, positionGeometry, positionWorld, positionView, cameraPosition, normalWorld, normalViewGeometry, diffuseColor, materialRoughness, materialEmissive, mx_noise_float, varying, reflector, rangeFogFactor, fog } from 'three/tsl';
 import { common } from './still.js';
@@ -22,7 +22,7 @@ function travelling(sim, scene) {
 }
 /** One row of the picture: rays from above. */
 function rows(world, scene, N, lo, size, data) {
-  const low = scene.killY, high = 80 + (scene.land ? scene.land.at[1] + scene.land.hills * 1.6 : 0), rivers = scene.strips.filter((s) => s.water && !s.hidden).map((s) => [curveOf(scene, s.id), s]).filter(([c, s]) => c.box[0] - s.width < lo[0] + size[0] && c.box[2] + s.width > lo[0] && c.box[1] - s.width < lo[1] + size[1] && c.box[3] + s.width > lo[1]);
+  const low = scene.killY, high = 80 + (scene.land ? scene.land.at[1] + scene.land.hills * 1.6 : 0), rivers = scene.strips.filter((s) => s.water && !s.hidden).flatMap((s) => piecesIn(curveOf(scene, s.id), [lo[0] - s.width, lo[1] - s.width, lo[0] + size[0] + s.width, lo[1] + size[1] + s.width]).map((c) => [c, s])).filter(([c, s]) => c.box[0] - s.width < lo[0] + size[0] && c.box[2] + s.width > lo[0] && c.box[1] - s.width < lo[1] + size[1] && c.box[3] + s.width > lo[1]);
   return (j) => { const sim = world(); for (let i = 0; i < N; i++) {
     const x = lo[0] + (i + 0.5) / N * size[0], z = lo[1] + (j + 0.5) / N * size[1]; let y = high, top = low; const end = world().areas && scene.land?.endless ? (top = sim.ground(x, z)) : low;
     for (let k = 0; k < 6; k++) { const h = sim.ray([x, y, z], [0, -1, 0], y - end, end === low ? false : 2); if (!h) break; const t = sim.things.get(h.id); y -= h.distance; if (t && !t.hidden && !t.move && !(t.mass > 0) && t.kind !== 'trigger') { top = y; break; } y -= 0.05; }

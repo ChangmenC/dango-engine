@@ -1,0 +1,38 @@
+// Roads without an end: pieces that join exactly, come and go around the player, carry cars, and rows of things along them that area() returns.
+import test, { after } from 'node:test'; import assert from 'node:assert/strict'; import { spawn } from 'node:child_process'; import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { dirname, join } from 'node:path'; import { fileURLToPath } from 'node:url'; import { chromium } from 'playwright-core'; import { chromium as findChromium, FLAGS } from '../tools/browser.js'; import { start } from '../engine/load.js'; import { normalize } from '../engine/schema.js'; import { endless } from '../engine/curve.js';
+const HOME = dirname(dirname(fileURLToPath(import.meta.url))), dir = mkdtempSync(join(tmpdir(), 'dango-roads-')); after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 9, retryDelay: 300 }));
+const PATH = [[0, 0], [90, 20], [170, -40], [270, -60], [360, 10], [460, 40], [560, -20], [650, 0]], land = { id: 'ground', kind: 'land', size: 'endless', hills: 7, wave: 110 }, road = { id: 'road', kind: 'strip', endless: true, width: 8, skin: 'asphalt', path: PATH };
+const things = [land, road, { id: 'line', kind: 'strip', along: 'road', width: 0.16, thick: 0.03, lift: 0.02, dash: [2, 3], solid: false }, { id: 'kerb', kind: 'strip', along: 'road', side: [-4.3, 4.3], width: 0.45, thick: 0.4, lift: 0.07, color: ['#ffffff', '#c8262c'], every: 1.2 }, { id: 'me', kind: 'car', along: 'road', at: 20, side: 2, follow: 'road', speed: 28 }];
+writeFileSync(join(dir, 'logic.js'), `export function area() { return [{ id: 'pine', kind: 'decor', model: 'pine', scatter: 8, away: 5 }, { id: 'lamp', kind: 'decor', model: 'lamp', along: 'road', side: -5.4, every: 30 }, { id: 'coin', kind: 'coin', along: 'road', side: 2, every: 50, from: 10 }]; }\n`); writeFileSync(join(dir, 'scene.json'), JSON.stringify({ win: 'none', logic: 'logic.js', map: true, look: { view: 160 }, player: { drive: 'me' }, things }));
+const load = () => start(join(dir, 'scene.json')), near = (a, b, e, m) => assert.ok(Math.abs(a - b) < e, `${m ?? ''} ${a} is not ${b}`);
+
+test('the pattern goes on both ways without a kink, and knows where one is', () => {
+  const c = endless(PATH.map(([x, z]) => [x, 0, z]), (i, x) => (i % 7) * 0.5 + Math.round(x / 650) * 0.3); let last = c.at(-1500);
+  for (let s = -1499.5; s < 3000; s += 0.5) { const p = c.at(s), l = Math.hypot(...p.at.map((v, i) => v - last.at[i])); near(l, 0.5, 0.01, `step at ${s}`); assert.ok(p.dir[0] * last.dir[0] + p.dir[2] * last.dir[2] > 0.9998, `kink at ${s}`); near(p.slope, last.slope, 0.01, `slope at ${s}`); last = p; }
+  for (const s of [-1200, -3, 400, 2500.25]) { const p = c.at(s, 3), n = c.near(p.at), m = c.near(p.at, s + 5); near(n.s, s, 0.05); near(n.side, 3, 0.02); near(m.s, s, 0.05); }
+});
+test('pieces fit together to the last digit, for the road, whole dashes and whole colours', async () => {
+  const sim = await load(), { live } = sim.roads; let seen = 0;
+  for (const [key, a] of live) { const b = live.get(`${a.s.id}|${a.m + 1}`); if (!b) continue; seen++; const world = (p) => { const out = []; for (let i = 0; i < p.positions.length; i += 3) out.push([0, 1, 2].map((k) => p.positions[i + k] + p.at[k])); return out; }, A = world(a), B = world(b);
+    if (a.s.dash) { near(a.l.long % 5, 0, 1e-9); continue; } if (a.s.every) near((a.l.long / 2.4) % 1, 0, 1e-9); for (const p of B.slice(0, 4)) assert.ok(A.some((q) => Math.hypot(...q.map((v, i) => v - p[i])) < 1e-4), `${key}: ${p}`); }
+  assert.ok(seen > 12, `${seen}`);
+});
+test('a car drives on for ever: over every joint, the far pieces go, the same run comes out the same', async () => {
+  const run = async () => { const sim = await load(), road = sim.strip('road'); sim.drive(null); let s = 20, most = 0, off = 0, coins = new Set(); for (let i = 0; i < 60 * 45; i++) { sim.step(); const p = sim.position('me'); if (i % 10 === 0) { const n = road.near(p, s); s = n.s; off = Math.max(off, n.distance); sim.player.teleport([p[0], p[1] + 5, p[2]]); most = Math.max(most, sim.roads.live.size); for (const c of sim.ids('coin')) coins.add(c); } } return { s, off, most, now: [...sim.roads.live.values()].filter((a) => a.s.id === 'road').map((a) => a.m * a.l.long), hash: sim.hash(), at: sim.position('me'), crashes: sim.events.filter((e) => e.type === 'crash').length }; }, a = await run();
+  assert.ok(a.s > 800, `got to ${a.s}`); assert.ok(a.off < 4, `${a.off} m from the middle`); assert.equal(a.crashes, 0); assert.ok(a.most < 60, `${a.most} pieces`); assert.ok(Math.min(...a.now) > a.s - 460, `${a.now}`); assert.ok(Math.max(...a.now) > a.s + 120); assert.equal((await run()).hash, a.hash);
+});
+test('of a row along the road every square gets its part, nothing twice, nothing missing', async () => {
+  const sim = await load(), road = sim.strip('road'), lamps = [...sim.areas.live.values()].flatMap((a) => a.decor.filter((d) => d.model === 'lamp').map((d) => road.near(d.at).s)).sort((a, b) => a - b); assert.ok(lamps.length > 8, `${lamps.length}`); const gaps = lamps.slice(1).map((s, i) => Math.round(s - lamps[i])); assert.ok(gaps.every((g) => g === 30), `${gaps}`);
+  for (const a of sim.areas.live.values()) for (const d of a.decor) if (d.model === 'pine') assert.ok(road.near(d.at).distance > 8.9, 'no tree on the road');
+});
+test('mistakes name their remedy', () => {
+  const say = (more, scene = {}) => normalize({ things: [land, { ...road, ...more }], ...scene }).errors.join(); assert.equal(say({}), ''); assert.match(say({ loop: true }), /without "loop"/); assert.match(say({ path: [[0, 0], [40, 0]] }), /at least 100 m/); assert.match(say({ path: [[0, 0, 0], [400, 5, 0]] }), /same height/); assert.match(normalize({ things: [{ ...road, path: [[0, 0, 0], [400, 0, 0]] }] }).errors.join(), /world without an end/);
+  assert.match(normalize({ things: [land, road, { id: 'l', kind: 'decor', model: 'lamp', along: 'road', every: 20 }] }).errors.join(), /return it from `area\(\)`/);
+});
+test('in the browser: as many shapes as pieces, no new shader on the way, also after a restart', { timeout: 90000 }, async () => {
+  const s = spawn(process.execPath, [join(HOME, 'dango.js'), 'serve', join(dir, 'scene.json'), '--port', '24497']), b = await chromium.launch({ executablePath: findChromium(), args: FLAGS });
+  try { await new Promise((r) => s.stdout.once('data', r)); const p = await b.newPage({ viewport: { width: 640, height: 360 } }), bad = []; p.on('pageerror', (e) => bad.push(e.message)); await p.goto('http://127.0.0.1:24497/engine/view.html?scene=scene.json&manual&patient'); await p.waitForFunction(() => window.__dango, null, { timeout: 60000 });
+    const r = await p.evaluate(async () => { const G = window.__dango, N = G.look.renderer._nodes.nodeBuilderCache, drawn = () => { let n = 0; G.look.stage.traverse((o) => { if (o.isMesh && ['road', 'line', 'kerb'].includes(o.name)) n++; }); return n; }, both = () => [drawn(), G.sim.roads.live.size]; G.sync(1 / 60); G.render(); const a = N.size, out = [both()]; for (let k = 0; k < 6; k++) { const { at } = G.sim.strip('road').at(150 + k * 90, 2); G.sim.player.teleport(at); for (let i = 0; i < 40; i++) { G.step({}); G.sync(1 / 60); } G.render(); await new Promise(requestAnimationFrame); } out.push(both(), N.size - a); await G.run('restart; wait 3'); out.push(both()); return out; });
+    assert.deepEqual(bad, []); for (const [drawn, there] of [r[0], r[1], r[3]]) { assert.equal(drawn, there); assert.ok(there > 15 && there < 60, `${there}`); } assert.equal(r[2], 0);
+  } finally { s.kill(); await Promise.race([b.close(), new Promise((r) => setTimeout(r, 3000))]); }
+});
