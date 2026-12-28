@@ -3,16 +3,19 @@ export const KINDS = ['solid', 'coin', 'goal', 'hazard', 'checkpoint', 'spring',
 export const SKINS = ['plain', 'grass', 'planks', 'crate', 'stone', 'tiles', 'asphalt', 'brick', 'wood', 'plaster', 'tatami', 'snow', 'glass', 'building', 'cobble', 'concrete', 'metal', 'roof', 'dirt', 'sand'];
 export const DECOR = ['tree', 'pine', 'bush', 'rock', 'flower', 'sign', 'crate', 'island', 'lamp', 'lantern', 'bench', 'plant', 'cabin', 'oak'];
 export const BACKDROPS = ['islands', 'sea', 'clouds', 'mountains', 'city', 'none'];
-const TOP = ['name', 'gravity', 'killY', 'player', 'camera', 'sky', 'weather', 'style', 'backdrop', 'hint', 'look', 'models', 'things', 'logic', 'view', 'keys', 'sound', 'win', 'next', 'assets', 'timer', 'labels', 'figures'];
+const TOP = ['name', 'gravity', 'killY', 'player', 'camera', 'sky', 'weather', 'style', 'backdrop', 'hint', 'look', 'models', 'things', 'logic', 'view', 'keys', 'sound', 'win', 'next', 'assets', 'timer', 'labels', 'figures', 'moods'];
 const TAKEN = ['x', 'z', 'jump', 'action', 'right', 'left', 'forward', 'back', 'wait'];
 export const SKIES = ['day', 'sunset', 'overcast', 'dawn', 'dusk', 'night', 'city', 'storm', 'snow'];
 export const WEATHER = ['rain', 'snow', 'fog', 'petals', 'leaves', 'fireflies', 'dust', 'lightning', 'wet', 'cover', 'wind'], STORM = { rain: 1.5, lightning: 1, wind: 0.8 };
 export const STYLES = ['toon', 'ink', 'oil', 'pixel', 'comic', 'sketch', 'crt', 'film', 'noir', 'dream'];
+const MOOD = ['sky', 'style', 'weather', 'sun', 'exposure', 'seconds', 'how'];
 export const EFFECTS = ['fire', 'smoke', 'steam', 'sparks', 'mist', 'portal', 'shaft'];
 const LOOK = { exposure: 1, ao: true, bloom: 1, resolution: 1, sun: null, ambient: 1, clouds: null, contrast: 1, mirror: null, cinema: false, gi: 0, reflect: 0, rays: 0, blur: 0, focus: null, motion: 0, flare: 0, fringe: 0, grain: 0, warm: 0, vivid: 1, tone: 'neutral' };
 /** "cinema": a tested set of the costly effects at once. Single values next to it win. */
 const CINEMA = { gi: 0.8, reflect: 1, rays: 1, blur: 0.35, motion: 0.5, flare: 0.5, grain: 0.35 };
 export const FINISHES = ['carpaint', 'chrome', 'gold', 'silver', 'copper', 'steel', 'plastic', 'rubber', 'porcelain', 'glass', 'frosted', 'crystal', 'ice', 'pearl', 'velvet', 'silk', 'leather', 'marble', 'jade', 'skin', 'carbon', 'lava', 'hologram', 'shield'], TONES = ['neutral', 'film', 'soft', 'plain'];
+/** How a new art style comes in. */
+export const WAYS = ['fade', 'wipe', 'circle', 'brush'];
 const PICTURE = /\.(png|jpe?g|webp|avif)$/i, inside = (f) => typeof f === 'string' && !/(^|[\\/])\.\.([\\/]|$)|^[\\/]|^\w:/.test(f);
 const THING = ['id', 'kind', 'box', 'sphere', 'capsule', 'at', 'yaw', 'color', 'mass', 'move', 'power', 'friction', 'bounce', 'hidden', 'skin', 'dress', 'repeat', 'model', 'scale', 'glow', 'finish', 'picture'];
 const LIGHT = ['id', 'kind', 'at', 'color', 'power', 'reach', 'flicker', 'halo', 'repeat'], EXTRA = { light: [...LIGHT, 'to', 'angle', 'shadow', 'panel', 'beam'], picture: ['id', 'kind', 'at', 'repeat', 'file', 'size', 'yaw', 'pitch', 'glow'], neon: [...LIGHT, 'text', 'size', 'yaw', 'down', 'board'], effect: [...LIGHT, 'effect', 'size', 'yaw', 'box'] };
@@ -44,9 +47,18 @@ export function normalize(raw) {
   const scene = {
     name: raw.name ?? 'untitled', gravity: raw.gravity ?? -22, killY: raw.killY ?? -12, sky: raw.sky ?? 'day', look: { ...LOOK, ...(raw.look === 'cinema' || raw.look?.cinema ? CINEMA : {}), ...(typeof raw.look === 'object' ? raw.look : {}) },
     win: raw.win ?? 'goal', hint: raw.hint ?? '', backdrop: raw.backdrop ?? (raw.models?.length ? 'clouds' : 'islands'), logic: raw.logic ?? null, view: raw.view ?? null, keys: {}, sound: raw.sound ?? false, next: raw.next ?? null, files: [], timer: raw.timer ?? true, labels: raw.labels ?? {}, figures: { person: {}, ...(raw.figures ?? {}) },
-    camera: { offset: [0, 4.5, 10], ...(raw.camera ?? {}) }, player: { ...PLAYER, ...(raw.player ?? {}) }, models: [], things: [], lights: [], effects: [], style: raw.style ?? null,
-    weather: raw.weather === 'storm' ? { ...STORM } : typeof raw.weather === 'string' ? { [raw.weather]: 1 } : { ...(raw.weather ?? {}) },
+    camera: { offset: [0, 4.5, 10], ...(raw.camera ?? {}) }, player: { ...PLAYER, ...(raw.player ?? {}) }, models: [], things: [], lights: [], effects: [], style: raw.style ?? null, moods: {},
   };
+  /** Weather as amounts, rain wets the ground. */
+  const weather = (w, where) => { const all = w === 'storm' ? { ...STORM } : typeof w === 'string' ? { [w]: 1 } : { ...(w ?? {}) }; keys(all, WEATHER, where); for (const [k, v] of Object.entries(all)) if (!(v >= 0 && v <= 3)) err(`${where}.${k}`, 'must be an amount: 0 off, 1 normal, up to 3.'); if (all.rain) all.wet ??= 1; return all; };
+  const photo = /\.(hdr|exr|png|jpe?g|webp)$/i, sky = (s, where) => { if (!SKIES.includes(s) && !/^#[0-9a-f]{6}$/i.test(s)) err(where, `use ${SKIES.map((x) => `"${x}"`).join(', ')}, a colour like "#9fd3ff" or a 2:1 picture of a sky (.hdr .exr .jpg).`); }, style = (s, where) => { if (s !== null && !STYLES.includes(s)) err(where, `unknown style "${s}".${near(String(s), STYLES)}`); };
+  scene.weather = weather(raw.weather, 'scene.weather');
+  for (const [name, m] of Object.entries(raw.moods ?? {})) {
+    const where = `moods.${name}`; if (!/^[a-z]\w*$/i.test(name) || !m || typeof m !== 'object') { err(where, 'needs a name of letters and an object, e.g. "night": { "sky": "night", "weather": "rain", "style": "ink" }.'); continue; } keys(m, MOOD, where); const one = scene.moods[name] = { ...m };
+    if ('style' in m) style(m.style, `${where}.style`); if ('weather' in m) one.weather = weather(m.weather, `${where}.weather`); if (m.sun && !vec(m.sun)) err(`${where}.sun`, 'must be [x, y, z], the direction the light comes FROM.');
+    if ('sky' in m) { if (photo.test(m.sky) || photo.test(scene.sky)) err(`${where}.sky`, 'a picture as sky cannot change while playing; use the named skies or colours in the scene and its moods.'); else sky(m.sky, `${where}.sky`); }
+    if (m.exposure !== undefined && !(m.exposure > 0 && m.exposure <= 4)) err(`${where}.exposure`, 'must be a number above 0, 1 = as it is.'); if (m.seconds !== undefined && !(m.seconds >= 0)) err(`${where}.seconds`, 'must be 0 or more.'); if (m.how !== undefined && !WAYS.includes(m.how)) err(`${where}.how`, `use ${WAYS.join(', ')}.`);
+  }
   if (!Number.isFinite(scene.gravity)) err('scene.gravity', 'must be one number, e.g. -22 (Y axis only).');
   if (!['goal', 'all-coins', 'goal+all-coins', 'none'].includes(scene.win)) err('scene.win', 'use "goal", "all-coins", "goal+all-coins" or "none".');
   keys(scene.camera, ['offset', 'orbit', 'fov', 'first', 'look'], 'scene.camera'); if (scene.camera.look && !vec(scene.camera.look)) err('scene.camera.look', 'must be [x, y, z], the place a first person player looks at first.'); if (scene.camera.first) scene.camera.fov ??= 75;
@@ -56,18 +68,15 @@ export function normalize(raw) {
   for (const f of ['logic', 'view']) if (scene[f] && (typeof scene[f] !== 'string' || !/\.m?js$/.test(scene[f]) || /(^|[\\/])\.\.([\\/]|$)|^[\\/]|^\w:/.test(scene[f]))) err(`scene.${f}`, 'must be the name of a .js file next to the scene file.');
   for (const [name, k] of Object.entries(raw.keys ?? {})) { const l = [k].flat(); if (!/^[a-z]\w*$/i.test(name) || TAKEN.includes(name.toLowerCase())) err(`scene.keys.${name}`, `choose another name; not ${TAKEN.join(', ')}.`); else if (!l.length || !l.every((c) => typeof c === 'string' && /^(Key[A-Z]|Digit\d|Mouse[RM]?|Space|Tab|Enter|Shift(Left|Right)|Control(Left|Right)|[A-Z]\w+)$/.test(c))) err(`scene.keys.${name}`, 'must be key codes such as "KeyE", "Digit1", "ShiftLeft", "MouseR", or a list of them.'); else scene.keys[name] = l; }
   for (const k of Object.keys(scene.labels)) if (!['jump', 'action'].includes(k) && !scene.keys[k]) err(`scene.labels.${k}`, 'is no key; use jump, action or a name from scene.keys.');
-  if (/\.(hdr|exr|png|jpe?g|webp)$/i.test(scene.sky)) { if (inside(scene.sky)) scene.files.push(scene.sky); else err('scene.sky', 'the picture must be in the game folder.'); }
-  else if (!SKIES.includes(scene.sky) && !/^#[0-9a-f]{6}$/i.test(scene.sky)) err('scene.sky', `use ${SKIES.map((s) => `"${s}"`).join(', ')}, a colour like "#9fd3ff" or a 2:1 picture of a sky (.hdr .exr .jpg).`);
+  if (photo.test(scene.sky)) { if (inside(scene.sky)) scene.files.push(scene.sky); else err('scene.sky', 'the picture must be in the game folder.'); }
+  else sky(scene.sky, 'scene.sky');
   if (raw.look !== undefined && raw.look !== 'cinema' && (typeof raw.look !== 'object' || !raw.look)) err('scene.look', 'must be "cinema" or an object.');
   keys(scene.look, Object.keys(LOOK), 'scene.look');
   if (scene.look.sun && !vec(scene.look.sun)) err('scene.look.sun', 'must be [x, y, z], the direction the light comes FROM.');
   if (scene.look.mirror && scene.look.mirror !== true && !vec(scene.look.mirror)) err('scene.look.mirror', 'must be [x, y, z], the place from which the surroundings are photographed for reflections, or true (above the start).'); if (scene.look.mirror === true) scene.look.mirror = [scene.player.at[0], scene.player.at[1] + 1.6, scene.player.at[2]];
   for (const k of ['gi', 'reflect', 'rays', 'blur', 'motion', 'flare', 'fringe', 'grain', 'vivid']) if (!(scene.look[k] >= 0 && scene.look[k] <= 3)) err(`scene.look.${k}`, 'must be an amount: 0 off, 1 normal, up to 3.'); if (!(Math.abs(scene.look.warm) <= 1)) err('scene.look.warm', 'must be from -1 (cold) to 1 (warm).'); if (!TONES.includes(scene.look.tone)) err('scene.look.tone', `use ${TONES.join(', ')}.`);
   if (!BACKDROPS.includes(scene.backdrop)) err('scene.backdrop', `use ${BACKDROPS.join(', ')}.`);
-  keys(scene.weather, WEATHER, 'scene.weather');
-  for (const [k, v] of Object.entries(scene.weather)) if (!(v >= 0 && v <= 3)) err(`scene.weather.${k}`, 'must be an amount: 0 off, 1 normal, up to 3.');
-  if (scene.weather.rain) scene.weather.wet ??= 1;
-  if (scene.style !== null && !STYLES.includes(scene.style)) err('scene.style', `unknown style "${scene.style}".${near(String(scene.style), STYLES)}`);
+  style(scene.style, 'scene.style');
   if (!vec(scene.camera.offset)) err('scene.camera.offset', 'must be [x, y, z].');
   keys(scene.player, Object.keys(PLAYER), 'scene.player');
   if (!vec(scene.player.at)) err('scene.player.at', 'must be [x, y, z] of the FEET.');

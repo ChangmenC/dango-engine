@@ -18,7 +18,7 @@ const shadow = (m, cast = true, recv = true) => { m.castShadow = cast; m.receive
 /** Props that never move, joined into one mesh per material and 24 m of ground: the same picture with a fraction of the draw calls. */
 export function weld(stage, pile) {
   pile.updateMatrixWorld(true); const sets = new Map(), at = new THREE.Vector3();
-  pile.traverse((o) => { if (!o.isMesh) return; const m = o.material; o.getWorldPosition(at); const key = [m.color?.getHex(), m.emissive?.getHex(), m.emissiveIntensity, m.roughness, m.metalness, m.side, m.vertexColors, m.transparent, m.map?.uuid, m.type, m.colorNode && m.uuid, o.castShadow, o.receiveShadow, Math.floor(at.x / 24), Math.floor(at.z / 24)].join(); sets.has(key) ? sets.get(key).push(o) : sets.set(key, [o]); });
+  pile.traverse((o) => { if (!o.isMesh) return; const m = o.material; o.getWorldPosition(at); const key = [m.color?.getHex(), m.emissive?.getHex(), m.emissiveIntensity, m.roughness, m.metalness, m.side, m.vertexColors, m.transparent, m.map?.uuid, m.type, m.colorNode && m.uuid, o.castShadow, o.receiveShadow, Math.round(at.x / 24), Math.round(at.z / 24) /* a small prop stands around 0: floor() would cut it in four */].join(); sets.has(key) ? sets.get(key).push(o) : sets.set(key, [o]); });
   for (const list of sets.values()) {
     if (list.length === 1 && list[0].parent === pile) { stage.add(list[0]); continue; }
     const { material, castShadow, receiveShadow } = list[0], keep = ['position', 'normal', ...(material.vertexColors ? ['color'] : []), ...(material.map ? ['uv'] : [])];

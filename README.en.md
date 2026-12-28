@@ -71,7 +71,7 @@ Changing an existing project, with the same five edits:
 
 Where it does not win:
 
-- A frame takes about twice the time of hand-written Three.js (1.7 to 3.8 ms against 0.7 to 1.7 ms), because physics, contact shadows, glow and sky are on by default. The limit for 60 frames a second is 16.7 ms. Measured on an RTX 4070 Ti.
+- It runs heavier than hand-written Three.js: a frame takes up to twice the time (1.8 to 4.3 ms against 1.2 to 2.1 ms), because physics, contact shadows, glow and sky are on by default. On an RTX 4070 Ti all four games stay above 120 fps at 1080p. With the processor slowed down four times, the platform game runs at about 57 fps (hand-written: 85) and the courtyard at 39 to 61 (hand-written: 128); the engine drops costly effects by itself when it cannot keep up. Not yet tested on a real low-end PC or phone.
 - Small scenes load 0.4 to 0.9 seconds slower. Effects are prepared up front so that play does not stutter.
 - For one very small thing, plain Three.js is enough. The bigger the project and the more you change it, the more you save.
 
@@ -157,6 +157,7 @@ dango diff before                 # compare with the picture from before
 | **Materials** | 24, one word each: car paint, glass, gold, marble, silk, leather, lava, force field and more; or your own pictures |
 | **Light** | Spotlights with visible beams, glowing panels, screen reflections, bounced light, depth of field, motion blur; `"look": "cinema"` turns them all on; your own HDR skies |
 | **Blender** | Works out once what is too hard live: baked soft light, node materials to pictures, cloth and collapsing things to animation, fewer triangles, rendered covers and clips |
+| **Live change** | The game keeps running: `sim.mood("rain")` changes sky, weather and art style, `sim.paint("car", "#c4122f")` changes colour and material |
 | **Weather** | Rain, snow, fog, petals, leaves, fireflies, lightning; rain wets the ground and roofs keep it off |
 | **Style** | One word: toon, ink, oil, pixel, comic, sketch, old TV, film, black and white, dream |
 | **Physics** | Rapier; crates to push, moving platforms, springs, switches. The same input always gives the same result, so an agent can check its work |

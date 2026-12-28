@@ -42,7 +42,7 @@ const MAKE = {
       const ray = positionWorld.sub(cameraPosition), full = ray.length(), d = ray.div(full), o = back.mul(vec4(cameraPosition, 1)).xyz, v = back.mul(vec4(d, 0)).xyz, A = vec3(-0.5, -0.5, 0).sub(o).div(v), B = vec3(0.5, 0.5, 1).sub(o).div(v), lo = A.min(B), hi = A.max(B);
       const wall = viewportLinearDepth.mul(cameraFar.sub(cameraNear)).add(cameraNear).div(positionView.z.negate()).mul(full), from = lo.x.max(lo.y).max(lo.z).max(0), to = hi.x.min(hi.y).min(hi.z).min(wall), sum = float(0).toVar(), step = to.sub(from).max(0).div(12), j = interleavedGradientNoise(screenCoordinate.xy);
       for (let i = 0; i < 12; i++) { const p = cameraPosition.add(d.mul(from.add(step.mul(j.add(i))))), q = o.add(v.mul(from.add(step.mul(j.add(i))))), rim = smoothstep(0.5, 0.36, q.x.abs()).mul(smoothstep(0.5, 0.36, q.y.abs())); sum.addAssign(rim.mul(q.z.oneMinus().max(0)).mul(mx_noise_float(vec3(p.x.mul(0.9), p.y.mul(0.9).sub(time.mul(0.08)), p.z.mul(0.9))).mul(0.4).add(0.8))); }
-      return vec4(color(t.color ?? look.preset.light).mul(sum.mul(step).mul(0.55 * t.size)), 1);
+      return vec4((t.color ? color(t.color) : look.u.light).mul(sum.mul(step).mul(0.55 * t.size)), 1);
     })();
     const o = fx(new THREE.Mesh(g, m)); o.matrixAutoUpdate = false; o.matrix.copy(M); o.renderOrder = 4; o.frustumCulled = false; stage.add(o);
   },
@@ -76,16 +76,16 @@ function aimed(stage, l, wave) {
 const wobble = (f, clock, i) => { if (!f) return 1; const n = Math.sin(clock * 11 + i * 9) * Math.sin(clock * 7.3 + i * 4) * Math.sin(clock * 3.1 + i), cut = Math.sin(clock * 1.3 + i * 5) > 0.93 && Math.sin(clock * 47) > 0 ? 0.75 : 0; return Math.max(0.08, 1 - f * (0.25 + 0.25 * n + cut)); };
 
 export function createEffects({ scene, look, pics }) {
-  const { stage } = look, waves = new Map(), list = scene.lights, haze = (look.preset.night ? 1 : 0.45) * 0.28 + 0.5 * Math.min(1, (scene.weather.fog ?? 0) + (scene.weather.rain ?? 0) * 0.4);
+  const { stage, u, now } = look, waves = new Map(), list = scene.lights, haze = u.night.mul(0.154).add(0.126).add(u.fog.add(u.rain.mul(0.4)).min(1).mul(0.5));
   for (const l of list) waves.set(l, uniform(1));
   for (const t of scene.effects) if (t.kind === 'picture') poster(stage, t, pics.get(t.file)); else if (t.kind === 'neon') neonSign(stage, t, waves.get(list.find((l) => l.id === t.id)) ?? float(1)); else if (t.kind === 'effect') MAKE[t.effect](stage, t, look);
   // A soft glow around each lamp; it grows with fog and rain.
   for (const l of list) if (l.halo && !l.panel) { const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }), c = vec3(...l.at), f = normalize(cameraPosition.sub(c)), right = normalize(cross(vec3(0, 1, 0), f)), g = positionGeometry, s = l.reach * 0.42 * l.halo; m.positionNode = c.add(right.mul(g.x).add(cross(f, right).mul(g.y)).mul(s)).add(f.mul(0.15)); m.colorNode = color(l.color).mul(waves.get(l)); m.opacityNode = pow(smoothstep(1, 0, length(g.xy.mul(2))), 3).mul(haze).mul(soft(0.5)); const o = fx(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m)); o.frustumCulled = false; o.renderOrder = 3; stage.add(o); }
   // Real light sources cost time per pixel, so a fixed number of them serves the lamps nearest to the player.
-  const special = list.filter((l) => l.to || l.shadow).slice(0, 8).map((l) => aimed(stage, l, waves.get(l))), many = list.filter((l) => !special.some((p) => p.lamp === l)), night = look.preset.night ? 3 : 1.5;
+  const special = list.filter((l) => l.to || l.shadow).slice(0, 8).map((l) => aimed(stage, l, waves.get(l))), many = list.filter((l) => !special.some((p) => p.lamp === l));
   const pool = many.slice(0, POOL).map((l) => { const p = new THREE.PointLight(l.color, 0, l.reach, 1.6); fx(p); p.lamp = l; stage.add(p); return p; }), spot = new THREE.Vector3();
   const far = (l) => spot.fromArray(l.at).distanceTo(look.focus) - l.reach;
-  return { tick(clock, dt) {
+  return { tick(clock, dt) { const night = 1.5 + 1.5 * now.night;
     list.forEach((l, i) => { waves.get(l).value = wobble(l.flicker, clock, i); });
     for (const p of special) p.intensity = p.lamp.power * waves.get(p.lamp).value * night * (p.lamp.panel ? 3 : p.lamp.reach * (p.lamp.to ? 2 : 1));
     if (many.length > POOL) { const want = [...many].sort((a, b) => far(a) - far(b)).slice(0, POOL), free = want.filter((l) => !pool.some((p) => p.lamp === l)); for (const p of pool) if (!want.includes(p.lamp)) { p.fade = dt ? Math.max(0, (p.fade ?? 1) - dt * 3) : 0; if (!p.fade) { p.lamp = free.pop() ?? p.lamp; p.color.set(p.lamp.color); p.distance = p.lamp.reach; } } else p.fade = dt ? Math.min(1, (p.fade ?? 1) + dt * 3) : 1; }

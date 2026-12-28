@@ -1,6 +1,6 @@
 // Clouds of the sky: thickness computed once into a picture, then two look-ups per pixel; lit from the side of the sun, drifting.
 import * as THREE from 'three/webgpu';
-import { Fn, uv, vec2, vec3, vec4, float, mix, smoothstep, texture, time, dot, pow, exp, color, uniform } from 'three/tsl';
+import { Fn, uv, vec2, vec3, vec4, float, mix, smoothstep, texture, time, dot, pow } from 'three/tsl';
 import { fbm } from './surfaces.js';
 
 let sheet = null;
@@ -11,13 +11,13 @@ function bake(renderer) {
   renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(t); const quad = new THREE.QuadMesh(m); quad.render(renderer); renderer.setRenderTarget(keep); renderer.toneMapping = mapping; m.dispose(); return sheet = t.texture;
 }
 
-/** cover 0..1. Returns (dir, sky) => sky with clouds. */
-export function clouds(renderer, { cover, sunDir, light, shade, night }) {
-  const map = bake(renderer), sun = uniform(sunDir), bright = color(light), dark = color(shade), low = 0.525 - cover * 0.165, soft = 0.09 + cover * 0.03;
+/** cover 0..1; all of them shader inputs, so they may change at any time. Returns (dir, sky) => sky with clouds. */
+export function clouds(renderer, { cover, sun, light: bright, shade: dark, night }) {
+  const map = bake(renderer), low = cover.mul(-0.165).add(0.525), soft = cover.mul(0.03).add(0.09);
   return (dir, sky) => {
-    const p = dir.xz.div(dir.y.max(0).add(0.22)).mul(0.21).add(vec2(time.mul(0.0011), time.mul(0.0005))).toVar(), thick = (at) => { const a = texture(map, at); return smoothstep(low, low + soft, a.r.mul(0.6).add(a.g.mul(0.22)).add(a.b.mul(0.18))); };
+    const p = dir.xz.div(dir.y.max(0).add(0.22)).mul(0.21).add(vec2(time.mul(0.0011), time.mul(0.0005))).toVar(), thick = (at) => { const a = texture(map, at); return smoothstep(low, low.add(soft), a.r.mul(0.6).add(a.g.mul(0.22)).add(a.b.mul(0.18))); };
     const d = thick(p).toVar(), side = thick(p.add(sun.xz.mul(0.022))), glow = dot(dir, sun).max(0), lit = float(1).sub(side.mul(0.62)).sub(d.mul(0.12)).add(texture(map, p.mul(1.7)).b.sub(0.5).mul(1.1)).clamp(0, 1);
-    const c = mix(dark, bright, lit).add(bright.mul(pow(glow, 12).mul(d.oneMinus().mul(night ? 0.6 : 1.1).add(0.12)))), seen = d.mul(smoothstep(0.03, 0.3, dir.y)).mul(night ? 0.75 : 0.92);
+    const c = mix(dark, bright, lit).add(bright.mul(pow(glow, 12).mul(d.oneMinus().mul(mix(1.1, 0.6, night)).add(0.12)))), seen = d.mul(smoothstep(0.03, 0.3, dir.y)).mul(mix(0.92, 0.75, night)).mul(cover.mul(8).min(1));
     return mix(sky, c, seen);
   };
 }

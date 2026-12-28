@@ -24,7 +24,7 @@ const SKIN = {
     const q = onFace().div(vec2(2.1, 3)), c = floor(q), f = fract(q), wall = abs(normalWorldGeometry.y).lessThan(0.6), box = (x0, x1, y0, y1, s = 0.012) => smoothstep(x0 - s, x0 + s, f.x).mul(smoothstep(x1 + s, x1 - s, f.x)).mul(smoothstep(y0 - s, y0 + s, f.y)).mul(smoothstep(y1 + s, y1 - s, f.y));
     const pane = box(0.2, 0.8, 0.3, 0.8).mul(wall.select(1, 0)), frame = box(0.16, 0.84, 0.26, 0.84).mul(wall.select(1, 0)), bar = smoothstep(0.012, 0.022, f.x.sub(0.5).abs()), k = cellId(c), tone = cellId(c.add(77)), base = color(tint ?? '#8c8f9c').mul(mx_noise_float(positionWorld.mul(0.7)).mul(0.1).add(mx_noise_float(positionWorld.mul(9)).mul(0.05)).add(1)).mul(smoothstep(0, 0.05, f.y).mul(0.3).add(0.7));
     m.colorNode = mix(mix(base, base.mul(0.55), frame), color('#1a2836'), pane.mul(bar)); m.roughnessNode = mix(float(0.85), float(0.12), pane);
-    const curtain = smoothstep(0.62, 0.3, f.y).mul(0.5).add(0.5), on = step(night ? 0.52 : 0.93, k); m.emissiveNode = mix(color('#ffc070'), color('#bfe0ff'), step(0.8, tone)).mul(tone.mul(0.8).add(0.5)).mul(curtain).mul(pane).mul(bar).mul(on).mul(night ? 1.25 : 0.25);
+    const curtain = smoothstep(0.62, 0.3, f.y).mul(0.5).add(0.5), on = step(mix(0.93, 0.52, night), k); m.emissiveNode = mix(color('#ffc070'), color('#bfe0ff'), step(0.8, tone)).mul(tone.mul(0.8).add(0.5)).mul(curtain).mul(pane).mul(bar).mul(on).mul(mix(0.25, 1.25, night));
   },
 };
 function slab(t, kind, night, renderer) {
@@ -67,7 +67,7 @@ export function dress(stage, sim, scene, preset = {}, renderer) {
       if (t.dress !== false && !t.move) { strips.push([t.at[0] - w / 2, t.at[0] + w / 2, t.at[1] + h / 2, t.at[2], d / 2]); if (d >= 5) for (let x = -w / 2 + 1.6, i = 0; x < w / 2 - 1; x += 5.5, i++) (i % 3 === 2 ? pines : trees).push([t.at[0] + x, t.at[1] + h / 2, t.at[2] - d / 2 + 0.8, 1 + 0.35 * ((i * 7) % 3) / 2]); }
     } else if (skin === 'planks') { const own = new THREE.Group(), p = art.platform(own, w, h, d, t.color === '#8fa3b8' ? '#2f7fd6' : t.color, '#9be8ff'); p.position.y = h / 2; art.weld(g, own); if (t.move && t.move.to[1] === 0) { const jets = new THREE.Group(); jets.position.y = h / 2; g.add(jets); ticks.push(art.thrusters(jets, w, h)); } }
     else if (skin === 'crate') { const own = new THREE.Group(), c = art.crate(own, 1); c.scale.set(w, h, d); c.traverse((o) => { if (o.isMesh) o.material = surface[`crate${o.material.color.getHex()}`] ??= relief(renderer, new THREE.MeshStandardMaterial(), 'wood', `#${o.material.color.getHexString()}`, true); }); art.weld(g, own); }
-    else g.add(slab(t, skin, preset.night, renderer));
+    else g.add(slab(t, skin, preset.dark, renderer));
     g.position.fromArray(t.at); g.rotation.y = (t.yaw ?? 0) * Math.PI / 180; stage.add(g); nodes.set(t.id, { group: g, update, fixed: !update && !t.move && !t.mass && !(t.yaw % 90) && RELIEF.includes(skin) });
   }
   join(stage, nodes, sim);
@@ -84,7 +84,7 @@ export function dress(stage, sim, scene, preset = {}, renderer) {
   if (sea !== null) { const m = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), waterMaterial(false)); m.position.set((min[0] + max[0]) / 2, sea, -60); stage.add(m); }
   if (scene.backdrop === 'islands') { const span = max[0] - min[0] + 70, n = Math.round(span / 15); for (let i = 0; i < n; i++) far(min[0] - 35 + (i + 0.5) / n * span + art.rnd(-3, 3), scene.player.at[1] - art.rnd(2.5, 6), min[2] - art.rnd(24, 62), art.rnd(4, 7)); }
   if (scene.backdrop === 'mountains') art.mountains(stage, { min, max }, scene.killY);
-  if (scene.backdrop === 'city') { const m = new THREE.MeshStandardMaterial(), list = art.skyline({ min, max }, scene.killY); SKIN.building(m, '#6f7388', preset.night); const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), m, list.length), o = new THREE.Object3D(); list.forEach(([x, y, z, w, h, d], i) => { o.position.set(x, y, z); o.scale.set(w, h, d); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); }); mesh.frustumCulled = false; stage.add(mesh); }
+  if (scene.backdrop === 'city') { const m = new THREE.MeshStandardMaterial(), list = art.skyline({ min, max }, scene.killY); SKIN.building(m, '#6f7388', preset.dark); const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), m, list.length), o = new THREE.Object3D(); list.forEach(([x, y, z, w, h, d], i) => { o.position.set(x, y, z); o.scale.set(w, h, d); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); }); mesh.frustumCulled = false; stage.add(mesh); }
   if (['islands', 'sea', 'clouds'].includes(scene.backdrop) && !preset.night) ticks.push(art.makeClouds(stage, { min, max }, sea));
   if (oaks.length) growOaks(stage, oaks, renderer);
   if (strips.length || trees.length || pines.length || Object.values(extra).some((l) => l.length)) { const had = new Set(stage.children); art.dressing(stage, strips, trees, pines, extra); for (const o of stage.children) if (!had.has(o)) o.userData.loose = true; }

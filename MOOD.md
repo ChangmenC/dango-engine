@@ -11,6 +11,10 @@ Fields of scene.json. Each costs nothing unless used.
   `{ "id": "p", "kind": "picture", "file": "poster.png", "at": [0,2,-4.9], "size": 1.4 }` (height; also `yaw`, `pitch`, `glow`; may be see-through)
   `{ "id": "f", "kind": "effect", "effect": "fire", "at": [0,0,0], "size": 1 }`: fire, smoke, steam, sparks, mist, portal, shaft (sunbeam through a window: `at` its middle, `box` [width, height, length]; follows `look.sun`).
 
+Changing while the game runs (nobody stops, nothing reloads):
+- `"moods": { "night": { "sky": "night", "weather": "rain" }, "ink": { "style": "ink", "how": "brush" } }`: named states with any of sky, weather, style, sun, exposure. In logic `sim.mood('night')`, `sim.mood(['night', 'ink'], { seconds: 3, how: 'wipe' })`, `sim.mood()` = back to the scene as written. Sky, light, clouds, puddles and snow blend over `seconds` (1.5); a new style comes in by `how`: fade, wipe, circle (from the player), brush. To look at them without logic: `dango shot scene.json out.png "mood night; wait 100 | mood ink; wait 100"`.
+- `sim.paint('box', '#c4122f')`, `sim.paint('box', 'gold')`, `sim.paint('box', { finish: 'glass', color: '#aaccee' })` for things without a skin (a repeat's name paints all of them); parts of a model by material or object name: `sim.paint('car', { 'Body*': 'chrome', 'Rim*': '#222222' })`.
+
 Better than any browser can do live: let Blender (free) work it out once.
 - `dango bake scene.json`: soft shadows and bounced light of all lamps and glowing materials go into the `models` (seconds; costs nothing while playing). Again after moving lamps.
 - `dango import x.blend out.glb --materials` (node materials become pictures) `--faces 20000` (fewer triangles) `--sim 1-90` (cloth, falling and breaking things become an animation: `"play": true` in `models`, or `sim.act('modelId')` once when it should happen).

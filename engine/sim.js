@@ -1,6 +1,6 @@
 // The game simulation. Runs identically in Node (headless) and in the browser. Fixed 60 Hz, deterministic.
 import { readGlb, bounds, compose, yawQuat } from './glb.js';
-import { normalize } from './schema.js';
+import { normalize, FINISHES, WAYS } from './schema.js';
 import { createWalkers } from './walk.js';
 export const DT = 1 / 60;
 const TOUCH = new Set(['coin', 'goal', 'hazard', 'checkpoint', 'spring', 'trigger']);
@@ -88,6 +88,19 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
     bar(id, part) { const t = things.get(id); if (t) t.bar = part; },
     /** Play a clip of an animated model once: act('foe', 'Attack'). The player is 'player'. */
     act(id, clip) { emit('act', id, { clip }); },
+    /** Turn sky, weather and art style into those of scene.moods while playing: mood('night'), mood(['night', 'ink'], { seconds: 3, how: 'wipe' }); mood() goes back to the scene as written. */
+    mood(names = [], o = {}) {
+      const l = [names ?? []].flat(), lost = l.find((n) => !scene.moods[n]), of = (k) => o[k] ?? l.map((n) => scene.moods[n]?.[k]).findLast((v) => v !== undefined); if (typeof o === 'number') o = { seconds: o };
+      if (lost !== undefined) throw new Error(`mood: "${lost}" is not in scene.moods. It has: ${Object.keys(scene.moods).join(', ') || 'none; add e.g. "moods": { "night": { "sky": "night" } }'}.`); if (of('how') && !WAYS.includes(of('how'))) throw new Error(`mood: "how" is one of ${WAYS.join(', ')}.`);
+      state.mood = l; emit('mood', l.join('+') || 'scene', { names: l, seconds: state.frame ? of('seconds') ?? 1.5 : 0, how: of('how') ?? 'fade' });
+    },
+    /** New colour or material while playing: paint('car', '#c4122f'), paint('box', 'gold'), paint('wall', { finish: 'glass', color: '#abc' }); a name of a repeat paints all of them. Parts of a model: paint('car', { 'Body*': 'chrome' }). */
+    paint(id, what) {
+      const one = (w) => { const r = typeof w === 'string' ? (w[0] === '#' ? { color: w } : { finish: w }) : w; if (r.finish && !FINISHES.includes(r.finish)) throw new Error(`paint "${id}": unknown finish "${r.finish}". It is one of ${FINISHES.join(', ')}.`); if (r.color && !/^#[0-9a-f]{3,6}$/i.test(r.color)) throw new Error(`paint "${id}": a colour looks like "#c4122f".`); return r; };
+      if (scene.models.some((m) => m.id === id)) { if (typeof what === 'string') what = { '*': what }; return emit('paint', id, { parts: Object.fromEntries(Object.entries(what).map(([k, v]) => [k, one(v)])) }); }
+      const list = things.has(id) ? [things.get(id)] : api.ids(id).map((n) => things.get(n)), w = one(what); if (!list.length) throw new Error(`paint: nothing is called "${id}".`);
+      for (const t of list) { if (t.skin && t.skin !== 'plain' || t.kind === 'walker' || t.model) throw new Error(`paint "${t.id}": only things without a skin or with a "finish" can be painted.`); if ('finish' in w) { t.finish = w.finish; t.color = null; /* its own colour, unless one is given */ } if ('color' in w) t.color = w.color; } state.painted = (state.painted ?? 0) + 1; emit('paint', id);
+    },
     /** tapped('dash'): true only on the frame a key of scene.keys goes down */
     tapped: () => false,
     /** Adds a thing while playing: spawn({ sphere: 0.3, at: [0, 2, 0], mass: 8, velocity: [20, 2, 0] }) -> id */
@@ -109,7 +122,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
     /** input: { x: -1..1 (right +), z: -1..1 (back +), jump: boolean, action: boolean } */
     step(input = {}) {
       if (state.status !== 'playing') return;
-      state.frame++; const names = Object.keys(scene.keys), old = was; was = {}; for (const k of names) was[k] = !!input[k]; api.tapped = (k) => !!was[k] && !old[k]; if (logic?.before) input = logic.before(api, input) ?? input;
+      state.frame++; const names = Object.keys(scene.keys), old = was; was = {}; for (const k of names) was[k] = !!input[k]; api.tapped = (k) => !!was[k] && !old[k]; if (input.mood) api.mood(input.mood); if (logic?.before) input = logic.before(api, input) ?? input;
       if (input.look) { const to = Array.isArray(input.look) ? input.look : input.look === 'ahead' ? null : (() => { const t = things.get(input.look); return t ? A(t.body.translation()) : null; })(); if (to) input = { ...input, aim: to.map((v, i) => v - api.eye[i]) }; const [ax, , az] = input.aim ?? api.aim, l = Math.hypot(ax, az) || 1, fx = ax / l, fz = az / l, x = input.x ?? 0, f = -(input.z ?? 0); input = { ...input, x: fx * f - fz * x, z: fz * f + fx * x }; }
       if (input.aim) { const l = Math.hypot(...input.aim) || 1; state.aim = input.aim.map((n) => n / l); }
       let ride = [0, 0, 0];
@@ -181,9 +194,9 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
 export function parseInputs(text, keys = {}) {
   const frames = [], KEYS = { right: ['x', 1], left: ['x', -1], back: ['z', 1], forward: ['z', -1], jump: ['jump', true], action: ['action', true], wait: null }; for (const k in keys) KEYS[k.toLowerCase()] = [k, true]; let look = null;
   for (const raw of text.split(/[;\n]/).map((s) => s.trim()).filter(Boolean)) {
-    const l = /^look\s+(\S+)$/i.exec(raw); if (l) { const p = l[1].split(',').map(Number); look = p.length === 3 && p.every(Number.isFinite) ? p : l[1]; frames.push({ look }); continue; }
+    const l = /^look\s+(\S+)$/i.exec(raw); const md = /^mood(?:\s+(\S+))?$/i.exec(raw); if (md) { frames.push({ mood: md[1]?.split('+') ?? [], ...(look ? { look: 'ahead' } : {}) }); continue; } if (l) { const p = l[1].split(',').map(Number); look = p.length === 3 && p.every(Number.isFinite) ? p : l[1]; frames.push({ look }); continue; }
     const m = /^([a-z+]+)(?:\s+(\d+))?$/i.exec(raw);
-    if (!m) throw new Error(`input "${raw}": write "<keys> <frames>", e.g. "right+jump 20", or "look <id>".`);
+    if (!m) throw new Error(`input "${raw}": write "<keys> <frames>", e.g. "right+jump 20", "look <id>" or "mood <name>".`);
     const one = {};
     for (const k of m[1].toLowerCase().split('+')) { if (!(k in KEYS)) throw new Error(`input "${raw}": unknown key "${k}". Keys: ${Object.keys(KEYS).join(', ')}.`); if (KEYS[k]) one[KEYS[k][0]] = KEYS[k][1]; }
     for (let i = 0; i < Number(m[2] ?? 1); i++) frames.push(look ? { ...one, look: 'ahead' } : one);

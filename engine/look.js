@@ -21,65 +21,80 @@ const SKIES = {
   storm: { sun: [-6, 16, 8], horizon: '#8794a0', zenith: '#3c4753', light: '#d5e0f0', power: 0.9, fill: ['#b9c8d8', '#545c60', 1], env: 0.6, exposure: 1, clouds: ['#98a5b2', '#39434e', 1], air: 0.01 },
   snow: { sun: [-11, 9, 7], horizon: '#c9d9ea', zenith: '#6f97c4', light: '#ffeacc', power: 2.5, fill: ['#cfe0f5', '#8fa3bd', 0.7], env: 0.6, exposure: 1, clouds: ['#fff6ea', '#a9b9cd', 0.45], air: 0.007 },
 };
+/** Everything about sky, light and weather as plain numbers, colours and directions, so that one state can turn into another while the game runs (moods). */
+function weigh(scene, m, shot) {
+  const flat = !shot && !SKIES[m.sky], base = shot ? shot.mean < 0.09 ? SKIES.night : SKIES.day : SKIES[m.sky] ?? SKIES.day, p = shot ? { ...base, sun: shot.sun, horizon: shot.horizon, power: shot.power, env: 1, fill: [shot.horizon, base.fill[1], 0.12], stars: 0, clouds: [0, 0, 0] } : base, { look } = scene, W = m.weather, C = (c) => new THREE.Color(c), sea = ['islands', 'sea'].includes(scene.backdrop), night = p.night ? 1 : 0, plain = sea || flat;
+  const cover = flat ? look.clouds ?? 0 : shot ? 0 : Math.max(look.clouds ?? (sea || scene.backdrop === 'clouds' ? 0 /* these have real ones */ : p.clouds[2]), look.clouds == null && W.rain ? 0.8 : 0);
+  return { sun: new THREE.Vector3(...(m.sun ?? look.sun ?? p.sun)).normalize(), horizon: C(flat ? m.sky : p.horizon), zenith: flat ? C(m.sky).lerp(C('#1f6fc4'), 0.35) : C(p.zenith), light: C(p.light), power: p.power, up: C(p.fill[0]), down: sea || night ? C(p.fill[1]) : C(p.fill[1]).lerp(C('#857867'), 0.7), fill: p.fill[2] * look.ambient, env: p.env * look.ambient, exposure: p.exposure * look.exposure * (m.exposure ?? 1), night, stars: p.stars ?? 0, moon: night && p.moon !== 0 ? 1 : 0, disc: cover > 0.7 ? 0 : 5,
+    cover, cloudLit: C(p.clouds[0]), cloudShade: C(p.clouds[1]), floor: night ? C('#0c1220') : sea ? C('#6fae9a') : C(p.horizon).lerp(C('#7d7264'), 0.65), air: p.air, flat: plain ? 1 : 0, airGain: night ? 0.5 : 1.15, airSide: plain ? 0 : night ? 0.15 : 0.6, haze: Math.min(1, (W.fog ?? 0) * 0.75), contrast: look.contrast * (plain ? 0.35 : night ? 0.6 : 1),
+    ...Object.fromEntries(['rain', 'snow', 'fog', 'petals', 'leaves', 'fireflies', 'dust', 'lightning', 'wet'].map((k) => [k, W[k] ?? 0])), wind: W.wind ?? 0.15, white: W.snow && W.cover !== 0 ? W.cover ?? Math.min(1, W.snow) : 0 };
+}
 const TONE = { neutral: THREE.NeutralToneMapping, film: THREE.ACESFilmicToneMapping, soft: THREE.AgXToneMapping, plain: THREE.LinearToneMapping };
 export async function createLook(scene, container, files) {
-  const shot = /\.\w+$/.test(scene.sky) ? await (await import('./pictures.js')).panorama(scene.sky, files[scene.sky]) : null, base = shot && (shot.mean < 0.09 ? SKIES.night : SKIES.day);
+  const shot = /\.\w+$/.test(scene.sky) ? await (await import('./pictures.js')).panorama(scene.sky, files[scene.sky]) : null;
   const phone = matchMedia('(pointer: coarse)').matches; if (phone) scene.look = { ...scene.look, gi: 0, reflect: 0, motion: 0, blur: 0 };
-  const look = scene.look, preset = shot ? { ...base, sun: shot.sun, horizon: shot.horizon, power: shot.power, env: 1, fill: [shot.horizon, base.fill[1], 0.12], stars: 0, clouds: [0, 0, 0] } : SKIES[scene.sky] ?? SKIES.day, plain = !shot && !SKIES[scene.sky], sea = ['islands', 'sea'].includes(scene.backdrop);
+  const look = scene.look, preset = shot ? shot.mean < 0.09 ? SKIES.night : SKIES.day : SKIES[scene.sky] ?? SKIES.day;
+  // now: the state at this moment; u: the same as shader inputs. every: all states the scene can get into decide which parts the shaders need.
+  const rest = { sky: scene.sky, weather: scene.weather, style: scene.style }, now = weigh(scene, rest, shot), every = [weigh(scene, rest, shot), ...Object.values(scene.moods).map((m) => weigh(scene, { ...rest, ...m }, shot))], any = (k) => every.some((s) => s[k] > 0), most = (k) => Math.max(...every.map((s) => s[k])), styles = [...new Set([scene.style, ...Object.values(scene.moods).map((m) => m.style ?? null)])], drawn = styles.some(Boolean);
+  const u = Object.fromEntries(Object.entries(now).map(([k, v]) => [k, uniform(v)])); if (!drawn && styles.length > 1) styles.length = 1;
   const renderer = new THREE.WebGPURenderer({ antialias: true, powerPreference: 'high-performance' });
   await renderer.init();
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = TONE[look.tone]; renderer.toneMappingExposure = preset.exposure * look.exposure;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = TONE[look.tone]; renderer.toneMappingExposure = now.exposure;
   container.appendChild(renderer.domElement);
   const costly = look.gi || look.reflect || look.rays || look.blur || look.motion || look.flare || look.fringe || look.grain || look.warm || look.vivid !== 1;
-  const stage = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.1, 600), sunDir = new THREE.Vector3(...(look.sun ?? preset.sun)).normalize();
+  const stage = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.1, 600), sunDir = now.sun;
 
-  const bottom = color(plain ? scene.sky : preset.horizon), top = plain ? mix(bottom, color('#1f6fc4'), 0.35) : color(preset.zenith);
-  const flash = uniform(0), extras = preset.night || preset.stars || scene.weather.fog || scene.weather.lightning, haze = Math.min(1, (scene.weather.fog ?? 0) * 0.75);
-  const cover = plain ? look.clouds ?? 0 : shot ? 0 : Math.max(look.clouds ?? (sea || scene.backdrop === 'clouds' ? 0 /* these have real ones */ : preset.clouds[2]), look.clouds == null && scene.weather.rain ? 0.8 : 0);
-  const sunlit = Fn(([dir]) => { const h = dir.y.max(0), glow = dot(dir, uniform(sunDir)).max(0); return mix(bottom, top, float(1).sub(exp(h.mul(-4.2)))).add(vec3(1, 0.85, 0.6).mul(pow(glow, 40).mul(0.25).add(pow(glow, 6).mul(0.1)))).add(vec3(1, 0.9, 0.7).mul(pow(glow, 900).mul(cover > 0.7 ? 0 : 5))); });
+  const bottom = u.horizon, top = u.zenith, flash = uniform(0);
+  const sunlit = Fn(([dir]) => { const h = dir.y.max(0), glow = dot(dir, u.sun).max(0); return mix(bottom, top, float(1).sub(exp(h.mul(-4.2)))).add(vec3(1, 0.85, 0.6).mul(pow(glow, 40).mul(0.25).add(pow(glow, 6).mul(0.1)))).add(vec3(1, 0.9, 0.7).mul(pow(glow, 900).mul(u.disc))); });
   // Night: moon and stars instead of the sun's glow. Fog hides the sky near the horizon; lightning lights up all of it.
-  const nightly = Fn(([dir]) => { const h = dir.y.max(0), m = dot(dir, uniform(sunDir)).max(0), base = mix(bottom, top, float(1).sub(exp(h.mul(-4.2)))).toVar(); if (preset.moon !== 0) base.addAssign(vec3(0.6, 0.75, 1).mul(pow(m, 24).mul(0.16)).add(vec3(1, 0.97, 0.88).mul(smoothstep(0.99925, 0.99945, m)).mul(mx_noise_float(dir.mul(60)).mul(0.25).add(1.5)))); return base; });
-  const starry = Fn(([dir]) => { const q = dir.mul(110), c = floor(q), k = hash(c.x.mul(157).add(c.y.mul(2713)).add(c.z.mul(41)).add(99999)), d = q.sub(c).sub(0.5).length(); return vec3(0.85, 0.92, 1).mul(smoothstep(0.988, 1, k)).mul(smoothstep(0.32, 0.05, d)).mul(time.mul(k.mul(9).add(1)).add(k.mul(900)).sin().mul(0.3).add(0.8)).mul(smoothstep(0.02, 0.35, dir.y)).mul(2.2 * (preset.stars ?? 0)); });
-  const skyIn = extras ? (dir, still) => { let c = preset.night ? nightly(dir) : sunlit(dir); if (preset.stars && !still) c = c.add(starry(dir)); if (haze) c = mix(c, bottom, exp(dir.y.max(0).mul(-3.2)).mul(haze)); return scene.weather.lightning && !still ? c.add(vec3(0.5, 0.56, 0.75).mul(flash)) : c; } : sunlit;
-  const [lit, shade] = preset.clouds, cloudy = cover ? clouds(renderer, { cover, sunDir, light: lit, shade, night: preset.night }) : (d, c) => c;
-  const dome = new THREE.Scene(), shell = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 24), new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide })), ground = new THREE.Mesh(new THREE.SphereGeometry(9, 24, 12, 0, 6.3, Math.PI * 0.53, 1.5), new THREE.MeshBasicMaterial({ color: preset.night ? '#0c1220' : sea ? '#6fae9a' : new THREE.Color(preset.horizon).lerp(new THREE.Color('#7d7264'), 0.65), side: THREE.BackSide }));
-  shell.material.colorNode = skyIn(normalize(positionLocal), true); dome.add(shell, ground);
-  stage.environment = new THREE.PMREMGenerator(renderer)[shot ? 'fromEquirectangular' : 'fromScene'](...(shot ? [shot.map] : [dome, 0.02])).texture; stage.environmentIntensity = preset.env * look.ambient;
+  const nightly = Fn(([dir]) => { const h = dir.y.max(0), m = dot(dir, u.sun).max(0), base = mix(bottom, top, float(1).sub(exp(h.mul(-4.2)))).toVar(); if (any('moon')) base.addAssign(vec3(0.6, 0.75, 1).mul(pow(m, 24).mul(0.16)).add(vec3(1, 0.97, 0.88).mul(smoothstep(0.99925, 0.99945, m)).mul(mx_noise_float(dir.mul(60)).mul(0.25).add(1.5))).mul(u.moon)); return base; });
+  const starry = Fn(([dir]) => { const q = dir.mul(110), c = floor(q), k = hash(c.x.mul(157).add(c.y.mul(2713)).add(c.z.mul(41)).add(99999)), d = q.sub(c).sub(0.5).length(); return vec3(0.85, 0.92, 1).mul(smoothstep(0.988, 1, k)).mul(smoothstep(0.32, 0.05, d)).mul(time.mul(k.mul(9).add(1)).add(k.mul(900)).sin().mul(0.3).add(0.8)).mul(smoothstep(0.02, 0.35, dir.y)).mul(u.stars.mul(2.2)); });
+  const skyIn = (dir, still) => { let c = !any('night') ? sunlit(dir) : every.every((s) => s.night) ? nightly(dir) : mix(sunlit(dir), nightly(dir), u.night); if (any('stars') && !still) c = c.add(starry(dir)); if (any('haze')) c = mix(c, bottom, exp(dir.y.max(0).mul(-3.2)).mul(u.haze)); return any('lightning') && !still ? c.add(vec3(0.5, 0.56, 0.75).mul(flash)) : c; };
+  const cloudy = any('cover') ? clouds(renderer, { cover: u.cover, sun: u.sun, light: u.cloudLit, shade: u.cloudShade, night: u.night }) : (d, c) => c;
+  const dome = new THREE.Scene(), shell = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 24), new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide })), ground = new THREE.Mesh(new THREE.SphereGeometry(9, 24, 12, 0, 6.3, Math.PI * 0.53, 1.5), new THREE.MeshBasicMaterial({ side: THREE.BackSide }));
+  shell.material.colorNode = skyIn(normalize(positionLocal), true); ground.material.color = now.floor; dome.add(shell, ground);
+  const lens0 = new THREE.PMREMGenerator(renderer), around = lens0[shot ? 'fromEquirectangular' : 'fromScene'](...(shot ? [shot.map] : [dome, 0.02])); stage.environment = around.texture; stage.environmentIntensity = now.env;
   stage.backgroundNode = shot ? texture(shot.map, equirectUV(positionWorldDirection)) : cloudy(positionWorldDirection, skyIn(positionWorldDirection));
   // Air: far things fade, and towards the sun the air itself shines.
-  const ray = positionWorld.sub(cameraPosition), air = sea || plain ? bottom : mix(bottom, color(preset.light).mul(preset.night ? 0.5 : 1.15), pow(dot(ray.normalize(), uniform(sunDir)).max(0), 5).mul(preset.night ? 0.15 : 0.6)), thin = sea || plain ? rangeFogFactor(45, 190) : float(1).sub(exp(ray.length().sub(6).max(0).mul(-0.62 * preset.air))).mul(0.92).max(rangeFogFactor(60, 260)); stage.fogNode = fog(air, thin);
-  const hemi = new THREE.HemisphereLight(preset.fill[0], sea || preset.night ? preset.fill[1] : new THREE.Color(preset.fill[1]).lerp(new THREE.Color('#857867'), 0.7), preset.fill[2] * look.ambient); stage.add(hemi);
+  const ray = positionWorld.sub(cameraPosition), air = any('airSide') ? mix(bottom, u.light.mul(u.airGain), pow(dot(ray.normalize(), u.sun).max(0), 5).mul(u.airSide)) : bottom, clear = () => rangeFogFactor(45, 190), deep = () => float(1).sub(exp(ray.length().sub(6).max(0).mul(u.air).mul(-0.62))).mul(0.92).max(rangeFogFactor(60, 260)), thin = !any('flat') ? deep() : every.every((s) => s.flat) ? clear() : mix(deep(), clear(), u.flat); stage.fogNode = fog(air, thin);
+  const hemi = new THREE.HemisphereLight('#fff', '#fff', now.fill); hemi.color = now.up; hemi.groundColor = now.down; stage.add(hemi);
 
-  const sun = new SunLight(preset.light, preset.power); sun.position.copy(sunDir); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.far = 70; sun.shadow.normalBias = 0.05; sun.shadow.bias = -0.0002; sun.shadow.radius = 2; stage.add(sun);
+  const sun = new SunLight('#fff', now.power); sun.color = now.light; sun.position.copy(sunDir); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.far = 70; sun.shadow.normalBias = 0.05; sun.shadow.bias = -0.0002; sun.shadow.radius = 2; stage.add(sun);
 
-  const pipeline = new THREE.RenderPipeline(renderer), main = pass(stage, camera); let out = main;
-  const film = costly ? await import('./lens.js') : null; let pre = null, optics = null; if (look.ao || scene.style || costly) {
-    pre = pass(stage, camera, { samples: 0 }); pre.transparent = false; pre.setResolutionScale(scene.style || costly ? 1 : 0.5); pre.setMRT(film ? film.notes(look) : mrt({ output: normalView }));
+  const main = pass(stage, camera); let out = main;
+  const film = costly ? await import('./lens.js') : null; let pre = null, optics = null; const corners = uniform(1); if (look.ao || drawn || costly) {
+    pre = pass(stage, camera, { samples: 0 }); pre.transparent = false; pre.setResolutionScale(drawn || costly ? 1 : 0.5); pre.setMRT(film ? film.notes(look) : mrt({ output: normalView }));
     if (look.ao) {
     const n = pre.getTextureNode(), d = pre.getTextureNode('depth'), occ = ao(d, n, camera); occ.radius.value = 0.6; occ.samples.value = 10; const soft = bilateralBlur(occ.getTextureNode(), null, 3, 0.25);
-    main.contextNode = builtinAOContext(soft.getTextureNode().sample(screenUV).r); }
+    main.contextNode = builtinAOContext(mix(float(1), soft.getTextureNode().sample(screenUV).r, corners)); const others = drawn || costly; for (const n of [occ, soft, ...(others ? [] : [pre])]) { const own = n.updateBefore.bind(n); n.updateBefore = (f) => corners.value ? own(f) : undefined; } }
   }
-  if (film) { optics = film.lens({ main, pre, look, camera, sunDir, tint: new THREE.Color(preset.light) }); out = optics.light(out); }
+  if (film) { optics = film.lens({ main, pre, look, camera, sunDir, tint: u.light }); out = optics.light(out); }
   if (look.bloom) out = out.add(softGlow(main.getTextureNode()).mul(0.18 * look.bloom));
   if (optics) out = optics.camera(out);
-  if (look.contrast && !scene.style) out = graded(out, look.contrast * (sea || plain ? 0.35 : preset.night ? 0.6 : 1));
-  if (optics) out = optics.last(out);
-  if (scene.style) { pipeline.outputColorTransform = false; out = (await import('./style.js')).restyle(scene.style, out, pre, renderer); }
-  pipeline.outputNode = out;
+  // One finished picture per art style the scene can have; only the one in use is drawn.
+  const shows = new Map(); for (const style of styles) { const p = new THREE.RenderPipeline(renderer); let o = look.contrast && !style ? graded(out, u.contrast) : out; if (optics) o = optics.last(o); if (style) { p.outputColorTransform = false; o = (await import('./style.js')).restyle(style, o, pre, renderer); } p.outputNode = o; shows.set(style, p); }
+  const pipeline = shows.get(scene.style);
 
-  let quality = 1, slow = 0, seen = 0;
+  let quality = 1, seen = 0, work = 0, since = 0, thrift = 0;
   let lens = 50; const resize = () => { renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.25 : 1.5) * look.resolution * quality); renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? Math.min(90, lens + 16) : lens; /* upright phone: show more to the sides */ camera.updateProjectionMatrix(); };
   addEventListener('resize', resize); resize();
   /** Looks around once from a point; everything shiny then mirrors the real place instead of only the sky. */
-  const surroundings = (at, open = 1) => { view.open = open; const old = stage.environment, rain = []; stage.traverse((o) => { if (o.visible && (o.isPoints || o.isSprite || o.userData.fx && o.isInstancedMesh)) { rain.push(o); o.visible = false; } }); const made = new THREE.PMREMGenerator(renderer).fromScene(stage, 0, 0.25, 150, { size: 512, position: new THREE.Vector3(...at) }); for (const o of rain) o.visible = true; stage.environment = made.texture; stage.environmentIntensity = 0.7 + 0.3 * look.ambient; hemi.intensity = preset.fill[2] * look.ambient * open; /* under a roof the sky gives no light */ old?.dispose?.(); };
-  const view = { open: 1, surroundings, renderer, stage, camera, sun, pipeline, preset, sunDir, hemi, flash, ambient: look.ambient, horizon: plain ? scene.sky : preset.horizon, fogColor: air, thin, focus: new THREE.Vector3(), optics, fov(degrees) { lens = degrees; resize(); }, render: () => pipeline.render(),
-    /** Weak PC: after two seconds below 50 fps, lower the resolution one step (at most twice). */
-    pace(dt) { seen++; if (dt > 0.02) slow++; if (seen === 120) { if (slow > 80 && quality > (phone ? 0.45 : 0.6) && document.hasFocus()) { quality -= 0.2; resize(); } seen = slow = 0; } }, backend: renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2',
-    finish: () => renderer.backend.isWebGPUBackend ? renderer.backend.device.queue.onSubmittedWorkDone() : Promise.resolve(renderer.backend.gl.finish()) }; return view;
+  const mirrorEye = new THREE.PMREMGenerator(renderer); let taken = null; const surroundings = (at, open = 1) => { view.open = open; view.mirror = at; const rain = []; stage.traverse((o) => { if (o.visible && (o.isPoints || o.isSprite || o.userData.fx && o.isInstancedMesh)) { rain.push(o); o.visible = false; } }); stage.environment = around.texture; stage.environmentIntensity = now.env; const made = mirrorEye.fromScene(stage, 0, 0.25, 150, { size: 512, position: new THREE.Vector3(...at), renderTarget: taken }); taken = made; for (const o of rain) o.visible = true; stage.environment = made.texture; stage.environmentIntensity = 0.7 + 0.3 * look.ambient; hemi.intensity = now.fill * open; /* under a roof the sky gives no light */ };
+  /** The numbers of `now` take effect. */
+  const settle = () => { for (const k in now) if (typeof now[k] === 'number') u[k].value = now[k]; sun.position.copy(now.sun); sun.intensity = now.power; hemi.intensity = now.fill * view.open; if (!taken) stage.environmentIntensity = now.env; renderer.toneMappingExposure = now.exposure; };
+  /** What shiny things mirror and the light of the sky follow. */
+  const reflectNow = () => { if (taken) surroundings(view.mirror, view.open); else if (!shot) lens0.fromScene(dome, 0.02, 0.1, 100, { renderTarget: around }); };
+  let turns = 0; const view = { open: 1, surroundings, renderer, stage, camera, sun, pipeline, preset, now, u, any, most, sunDir, hemi, flash, ambient: look.ambient, fogColor: air, thin, focus: new THREE.Vector3(), optics, fov(degrees) { lens = degrees; resize(); }, render: () => { if (thrift) sun.shadow.needsUpdate = ++turns % 2 === 0; pipeline.render(); }, tick() {}, turn() {}, rehearse() {},
+    /** Weak PC: after 1.5 seconds below 50 fps, save on what is slow. Processor (busy: milliseconds our own code took): shadows every other frame, then no contact shadows. Graphics card: lower the resolution one step, at most twice. */
+    pace(dt, busy = 0) { seen++; work += busy; since += dt; if (since < 1.5 || seen < 10) return; const rate = seen / since, own = work / seen > 9; /* our own code is what takes so long */ if (rate < (own ? 56 : 50) && document.hasFocus()) { if (own && thrift < 2) view.save(thrift + 1); else if (rate < 50 && quality > (phone ? 0.45 : 0.6)) { quality -= 0.2; resize(); } } seen = work = since = 0; },
+    /** 0: everything. 1: shadows every other frame. 2: also no contact shadows, which leaves out a whole pass over the scene. */
+    save(n) { thrift = n; sun.shadow.autoUpdate = !n; corners.value = n > 1 ? 0 : 1; }, get saving() { return thrift; }, backend: renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2',
+    finish: () => renderer.backend.isWebGPUBackend ? renderer.backend.device.queue.onSubmittedWorkDone() : Promise.resolve(renderer.backend.gl.finish()) };
+  if (Object.keys(scene.moods).length) Object.assign(view, (await import('./mood.js')).createMoods({ scene, rest, renderer, shows, now, settle, reflectNow, weigh: (m) => weigh(scene, m, shot), mirrored: () => !!taken })); return view;
 }
 
 /** The last touch of a photograph: deeper shadows, clear lights, a little darker towards the corners. */
-function graded(c, k) { const v = max(vec4(c).rgb, vec3(0)), l = luminance(v).max(0.0001), curved = l.div(0.2).pow(1 + 0.22 * k).mul(0.2), q = screenUV.sub(0.5); return vec4(v.mul(curved.div(l)).mul(float(1).sub(dot(q, q).mul(0.62 * k))), 1); }
+function graded(c, k) { const v = max(vec4(c).rgb, vec3(0)), l = luminance(v).max(0.0001), curved = l.div(0.2).pow(k.mul(0.22).add(1)).mul(0.2), q = screenUV.sub(0.5); return vec4(v.mul(curved.div(l)).mul(float(1).sub(dot(q, q).mul(k.mul(0.62)))), 1); }
 
 /** Same look as the Three.js bloom (threshold 1, radius 0.4) with one small pass instead of eleven: the bright parts go to a quarter-size picture, its mip levels are the blur. */
 function softGlow(src) {
