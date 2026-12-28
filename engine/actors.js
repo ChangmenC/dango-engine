@@ -30,20 +30,21 @@ export async function character(stage, { file, bytes, height, turn = 0 }) {
   };
 }
 
+const SHADOW = 6 /* metres a shadow may reach into the picture */, SMALL = 0.11 /* part of the height of the picture */;
 /** All walkers. pose(t, k): where a thing is between two steps. figures: the ones made of parts, from scene.figures. */
-export async function createActors({ stage, files, pose, at, puffs, figures: looks = {}, apart = false, more = 0 /* seats kept ready for those who come while playing */ }) {
-  const FIG = await import('./figure.js'), kinds = new Map(); let seen = -1, run = null, list = [], figures = new Map(), waiting = 0;
-  /** Everybody with the same look: one rig poses them in turn, one instanced mesh per part draws them. Each has a seat for as long as he is there. */
-  const kind = (name) => { if (!kinds.has(name)) kinds.set(name, { name, rig: null, rigs: new Map(), parts: [], crew: new Map(), spare: [], top: 0, room: 0, body: null, fine: 0, blank: null }); return kinds.get(name); };
-  const model = (K, f) => { if (K.fine === f || (K.name && K.fine)) return false; K.fine = f; if (!K.rigs.has(f)) { const rig = K.name ? FIG.figure(new THREE.Group(), K.name, looks[K.name], null) : art.hero(new THREE.Group(), '#ffffff', f), parts = []; rig.root.rotation.order = 'YXZ'; rig.root.traverse((o) => { if (o.isMesh) parts.push(o); }); K.rigs.set(f, { rig, parts, blank: rig.swap({ ph: 0, sq: 0, sv: 0, yaw: 0, lean: 0 }), body: null, room: 0 }); } K.body?.show(false); Object.assign(K, K.now = K.rigs.get(f)); /* the other fineness keeps its meshes for next time */ K.body?.show(true); for (let i = 0; i < K.room; i++) K.body.hide(i); return true; };
-  const dye = (K, c) => K.body.dye(c.i, c.t.color);
+export async function createActors({ stage, files, pose, at, puffs, figures: looks = {}, apart = false, more = 0 /* seats kept ready for those who come while playing */, everywhere = false /* a mirror shows also who is not in the picture */ }) {
+  const FIG = await import('./figure.js'), kinds = new Map(), now = { dt: 0, clock: 0, k: 1 }, view = new THREE.Frustum(), all = new THREE.Matrix4(), ball = new THREE.Sphere(); let seen = -1, run = null, list = [], figures = new Map(), waiting = 0;
+  /** Everybody with the same look: one rig poses them in turn, one instanced mesh per part draws them, two for those who are far away: small in the picture, a tenth of the triangles does. */
+  const kind = (name) => { if (!kinds.has(name)) kinds.set(name, { name, rigs: new Map(), crew: new Map(), spare: [], top: 0, now: null, fine: 0 }); return kinds.get(name); };
+  const wear = new Map(), make = (name, f) => { const rig = name ? FIG.figure(new THREE.Group(), name, looks[name], null, f) : art.hero(new THREE.Group(), '#ffffff', f), parts = []; rig.root.rotation.order = 'YXZ'; rig.root.traverse((o) => { if (o.isMesh) parts.push(o); }); const m = wear.get(name); if (m) parts.forEach((p, j) => { p.material = m[j]; }); else wear.set(name, parts.map((p) => p.material)); /* one material for every fineness: no new shader when somebody walks away */ return { rig, parts }; };
+  const model = (K, f) => { if (K.fine === f || (K.name && K.fine)) return; K.fine = f; for (const b of K.now?.bodies ?? []) b.show(false); if (!K.rigs.has(f)) { const { rig, parts } = make(K.name, f), far = apart ? null : make(K.name, K.name ? 0.4 : f / 2).parts; rig.root.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(rig.root), mid = box.getCenter(new THREE.Vector3()).y;
+    K.rigs.set(f, { rig, parts, far, mid, reach: box.getSize(new THREE.Vector3()).length() / 2, blank: rig.swap({ ph: 0, sq: 0, sv: 0, yaw: 0, lean: 0 }), bodies: [], worn: [[], []], room: 0 }); } K.now = K.rigs.get(f); /* the other fineness keeps its meshes for next time */ for (const b of K.now.bodies) b.show(true); };
   const rebuild = (list) => {
-    const here = new Map(list.map((t) => [t.id, t])); for (const K of kinds.values()) for (const [id, c] of K.crew) { const t = here.get(id); if (t && !t.file && (t.figure ?? '') === K.name) { if (c.t !== t) { c.t = t; dye(K, c); } continue; } K.crew.delete(id); K.spare.push(c.i); K.body.hide(c.i); K.body.done(); }
-    const fresh = new Map(); for (const t of list) if (!t.file) { const K = kind(t.figure ?? ''); if (K.crew.has(t.id)) continue; const i = K.spare.length ? K.spare.splice(K.spare.indexOf(Math.min(...K.spare)), 1)[0] : K.top++, c = { t, i }; K.crew.set(t.id, c); fresh.has(K) ? fresh.get(K).push(c) : fresh.set(K, [c]); }
-    for (const K of kinds.values()) { const n = K.crew.size; if (!n) continue; const other = model(K, n > (K.fine === 0.5 ? 16 : 24) ? 0.5 : 1);
-      for (const c of fresh.get(K) ?? []) c.motion = { ...K.blank, yaw: Math.atan2(c.t.walk.face[0], c.t.walk.face[1]), ph: c.i * 1.7 };
-      const grown = K.top > K.room; if (grown) { K.body?.free(); K.room = K.room ? Math.max(16, K.top, K.room * (more ? 4 : 2)) : Math.max(K.top, more); /* each new size is a new shader and a hitch: few and large steps */ K.body = troop(stage, K.parts, K.room, apart, K.crew.size > (fresh.get(K)?.length ?? 0)); for (let i = 0; i < K.room; i++) K.body.hide(i); Object.assign(K.now, { body: K.body, room: K.room }); } if (other || grown) for (const c of K.crew.values()) dye(K, c); else for (const c of fresh.get(K) ?? []) dye(K, c);
-      K.body.count(K.top); }
+    const here = new Map(list.map((t) => [t.id, t])); for (const K of kinds.values()) for (const [id, c] of K.crew) { const t = here.get(id); if (t && !t.file && (t.figure ?? '') === K.name) { c.t = t; continue; } K.crew.delete(id); K.spare.push(c.i); }
+    const fresh = new Map(); for (const t of list) if (!t.file) { const K = kind(t.figure ?? ''); if (K.crew.has(t.id)) continue; const i = K.spare.length ? K.spare.splice(K.spare.indexOf(Math.min(...K.spare)), 1)[0] : K.top++, c = { t, i, late: 0 }; K.crew.set(t.id, c); fresh.has(K) ? fresh.get(K).push(c) : fresh.set(K, [c]); }
+    for (const K of kinds.values()) { const n = K.crew.size, add = fresh.get(K) ?? []; if (!n) { for (const b of K.now?.bodies ?? []) b.count(0); continue; } model(K, n > (K.fine === 0.5 ? 16 : 24) ? 0.5 : 1); const R = K.now;
+      for (const c of add) c.motion = { ...R.blank, yaw: Math.atan2(c.t.walk.face[0], c.t.walk.face[1]), ph: c.i * 1.7 };
+      if (K.top > R.room) { for (const b of R.bodies) b.free(); R.room = R.room ? Math.max(16, K.top, R.room * (more ? 4 : 2)) : Math.max(K.top, more); /* each new size is a new shader and a hitch: few and large steps */ R.bodies = [R.parts, R.far].filter(Boolean).map((p) => troop(stage, p, R.room, apart, n > add.length)); R.worn = [[], []]; } }
     for (const [id, f] of figures) if (!list.some((t) => t.id === id)) { f.free(); figures.delete(id); }
     for (const t of list) if (t.file && !figures.has(t.id)) { const slot = { root: new THREE.Group(), update() {}, kick() {}, act() {}, free() {} }; figures.set(t.id, slot); if (!files[t.file]) throw new Error(`walker "${t.id}": list "${t.file}" in scene.assets so that it is loaded.`); waiting++; character(stage, { file: t.file, bytes: files[t.file], height: t.capsule[1], turn: t.turn }).then((f) => { waiting--; if (figures.get(t.id) === slot) figures.set(t.id, f); else f.free(); }); }
   };
@@ -52,16 +53,25 @@ export async function createActors({ stage, files, pose, at, puffs, figures: loo
   return {
     get ready() { return !waiting; },
     /** Everybody who may turn up later is drawn once, unseen, while the game loads: no hitch when the first one arrives. */
-    warm() { const temp = []; for (const name of ['', ...Object.keys(looks)]) { const K = kind(name); model(K, 1); const b = troop(stage, K.parts, more || 1, apart); for (let i = 0; i < (more || 1); i++) b.hide(i); temp.push(b); } return () => temp.forEach((b) => b.free()); },
+    warm() { const temp = []; for (const name of ['', ...Object.keys(looks)]) { const K = kind(name); model(K, 1); const b = troop(stage, K.now.parts, more || 1, apart); for (let i = 0; i < (more || 1); i++) b.hide(i); temp.push(b); } return () => temp.forEach((b) => b.free()); },
     /** Where the built-in figures are drawn, for tests. */
-    get drawnAt() { const m = new THREE.Matrix4(); return [...kinds.values()].flatMap((K) => [...K.crew.values()].map((c) => { K.body.at(c.i, m); return [m.elements[12], m.elements[14]]; })); },
+    get drawnAt() { return [...kinds.values()].flatMap((K) => [...K.crew.values()].map((c) => [c.at[0], c.at[2]])); },
     tick(sim, dt, clock, k, events) {
       if (run !== sim || seen !== sim.changes) { list = [...sim.things.values()].filter((t) => t.kind === 'walker'); run = sim; seen = sim.changes; rebuild(list); } // a restart makes a new simulation with new things
       for (const e of events) if (e.type === 'act') { figures.get(e.id)?.act(e.clip); if (looks[sim.things.get(e.id)?.figure]) for (const K of kinds.values()) { const c = K.crew.get(e.id); if (c) { c.motion.clip = FIG.actOf(e.clip); c.motion.since = 0; } } }
+      now.dt += dt; now.clock = clock; now.k = k;
+    },
+    /** After the camera has found its place. Who is not in the picture, and whose shadow is not either, is neither posed nor drawn. */
+    draw(camera) {
+      const { dt, clock, k } = now; now.dt = 0; if (!list.length) return; view.setFromProjectionMatrix(all.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem); const e = camera.matrixWorld.elements, tall = 2 / camera.projectionMatrix.elements[5];
+      const seen = (p, y, r) => { if (everywhere || apart) return true; ball.center.set(p[0], p[1] + y, p[2]); ball.radius = r + SHADOW; return view.intersectsSphere(ball); };
       const state = (t) => { const w = t.walk; pose(t, k); return { speed: Math.hypot(w.vel[0], w.vel[2]), face: Math.atan2(w.face[0], w.face[1]), grounded: w.grounded, vy: w.vel[1], won: false }; };
-      for (const { rig, parts, crew, body, blank } of kinds.values()) { if (!crew.size) continue; crew.forEach((c) => { const { i } = c, f = fall(c, c.t, clock); if (f === null) { body.hide(i); return; } const s = state(c.t), p = at(c.t); if (f) s.speed = 0; rig.swap(c.motion); rig.root.position.set(p[0], p[1] - 0.02, p[2]); rig.root.scale.setScalar(c.t.capsule[1] / 1.5); rig.update(Math.min(dt, 0.05), clock + i * 0.7, s); rig.root.rotation.x = -f; rig.root.updateMatrixWorld(true); parts.forEach((o, j) => body.put(i, j, o.matrixWorld)); c.motion = rig.swap(blank); });
-      body.done(); }
-      for (const t of list) if (t.file) { const f = figures.get(t.id), down = fall(f, t, clock); f.root.visible = down !== null; if (down === null) continue; const s = state(t), p = at(t); if (down) { s.speed = 0; f.dead ??= f.act('death') || f.act('die') || 'none'; } else f.dead = undefined; f.root.rotation.order = 'YXZ'; f.root.rotation.x = f.dead === 'none' || !f.dead ? -down : 0; f.root.position.set(p[0], p[1] - 0.02, p[2]); f.update(Math.min(dt, 0.05), clock, s); }
+      for (const K of kinds.values()) { if (!K.crew.size) continue; const { rig, parts, bodies, worn, blank, mid, reach } = K.now, n = [0, 0]; if (apart) { n[0] = K.top; for (let i = 0; i < K.top; i++) bodies[0].hide(i); }
+        for (const c of K.crew.values()) { const f = fall(c, c.t, clock), p = c.at = at(c.t), size = c.t.capsule[1] / 1.5; if (f === null) continue; if (!seen(p, mid * size, reach * size)) { c.late += dt; continue; }
+          const s = state(c.t); if (f) s.speed = 0; rig.swap(c.motion); rig.root.position.set(p[0], p[1] - 0.02, p[2]); rig.root.scale.setScalar(size); rig.update(Math.min(dt + c.late, c.late ? 0.5 : 0.05), clock + c.i * 0.7, s); c.late = 0; rig.root.rotation.x = -f; rig.root.updateMatrixWorld(true);
+          const l = !apart && reach * 2 * size < SMALL * tall * Math.hypot(p[0] - e[12], p[1] + mid * size - e[13], p[2] - e[14]) ? 1 : 0, i = apart ? c.i : n[l]++, b = bodies[l]; if (worn[l][i] !== c.t.color) { worn[l][i] = c.t.color; b.dye(i, c.t.color); } for (let j = 0; j < parts.length; j++) b.put(i, j, parts[j].matrixWorld); c.motion = rig.swap(blank); }
+        bodies.forEach((b, l) => { b.count(n[l]); if (n[l]) b.done(); }); }
+      for (const t of list) if (t.file) { const f = figures.get(t.id), down = fall(f, t, clock), p = at(t); f.late ??= 0; f.root.visible = down !== null && seen(p, t.capsule[1] / 2, t.capsule[1]); if (down === null) continue; if (!f.root.visible) { f.late += dt; continue; } const s = state(t); if (down) { s.speed = 0; f.dead ??= f.act('death') || f.act('die') || 'none'; } else f.dead = undefined; f.root.rotation.order = 'YXZ'; f.root.rotation.x = f.dead === 'none' || !f.dead ? -down : 0; f.root.position.set(p[0], p[1] - 0.02, p[2]); f.update(Math.min(dt + f.late, f.late ? 0.5 : 0.05), clock, s); f.late = 0; }
     },
   };
 }

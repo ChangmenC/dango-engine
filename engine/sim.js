@@ -17,7 +17,10 @@ const real = (v, what) => { if (!Array.isArray(v) || v.length !== 3 || !v.every(
 const wave = (t) => { const p = t - Math.floor(t), u = p < 0.5 ? p * 2 : 2 - p * 2; return u * u * (3 - 2 * u); }; // 0..1..0, eased, no Math.sin
 
 /** RAPIER: an initialised rapier3d module. scene: from normalize(). files: { "assets/x.glb": Uint8Array }. logic: optional module. save: what earlier runs and levels kept. */
+/** Names other engines use for the same thing: they would be ignored without a word. */
+const HOOKS = { start: ['init', 'setup', 'begin', 'create', 'onStart', 'ready', 'awake'], tick: ['update', 'step', 'loop', 'frame', 'onTick', 'onUpdate', 'fixedUpdate', 'process'] };
 export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
+  let luck = (scene.seed ?? 1) | 0; for (const [name, others] of Object.entries(HOOKS)) { const o = !logic?.[name] && others.find((k) => typeof logic?.[k] === 'function'); if (o) throw new Error(`${scene.logic} exports ${o}(), which nobody calls. The engine calls start(sim) once at the beginning and tick(sim, input) 60 times per second: rename it to ${name}.`); }
   const world = new RAPIER.World({ x: 0, y: scene.gravity, z: 0 }), recount = world.mapNewSoftBodies;
   // After every step Rapier's JavaScript looks at each body and collider again, in case a soft body was torn in two. Thousands of trees and no soft body: nothing to look for.
   if (recount) world.mapNewSoftBodies = function () { if (this.softBodies.len()) recount.call(this); };
@@ -30,7 +33,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
   let api = null; const walkers = createWalkers({ world, RAPIER, things, scene, mover: (handle) => (handle === null ? [0, 0, 0] : things.get(byCollider.get(handle))?.step ?? [0, 0, 0]), sim: () => api });
   const cars = createCars({ world, RAPIER, things, scene, sim: () => api, changes: () => changes });
   const emit = (type, id, extra) => events.push({ frame: state.frame, type, ...(id ? { id } : {}), ...extra });
-  const register = (t, body, collider) => { changes++; things.set(t.id, { ...t, body, collider, alive: true, inside: false }); byCollider.set(collider.handle, t.id); if (t.kind === 'walker') walkers.init(things.get(t.id)); else if (t.kind === 'car') cars.init(things.get(t.id)); else if (!t.mass && !t.move && !still) walkers.changed(); };
+  const register = (t, body, collider) => { changes++; walkers?.wild(); things.set(t.id, { ...t, body, collider, alive: true, inside: false }); byCollider.set(collider.handle, t.id); if (t.kind === 'hazard') walkers.ground.danger(); if (t.kind === 'walker') walkers.init(things.get(t.id)); else if (t.kind === 'car') cars.init(things.get(t.id)); else if (!t.mass && !t.move && !still) walkers.changed(); };
 
   function add(t, descs) {
     const touch = TOUCH.has(t.kind);
@@ -68,7 +71,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
   for (const t of scene.things) add(t);
 
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(P.at[0], P.at[1] + P.height / 2, P.at[2]));
-  const capsule = world.createCollider(RAPIER.ColliderDesc.capsule(half, P.radius).setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.ALL), body);
+  const capsule = world.createCollider(RAPIER.ColliderDesc.capsule(half, P.radius).setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.ALL).setCollisionGroups(0x0010ffff) /* a group of its own: walkers leave it out */, body);
   const ctl = world.createCharacterController(0.02);
   ctl.setUp({ x: 0, y: 1, z: 0 }); ctl.enableAutostep(0.3, 0.15, false); ctl.enableSnapToGround(0.25);
   ctl.setMaxSlopeClimbAngle(50 * Math.PI / 180); ctl.setApplyImpulsesToDynamicBodies(true); ctl.setCharacterMass(60);
@@ -88,13 +91,17 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
   const die = (cause) => { state.deaths++; emit('died', cause, { at: feet().map((n) => +n.toFixed(2)) }); if (driving) recover(driving, track || state.spawnYaw === undefined ? null : state.spawn); else teleport(state.spawn); };
   const track = scene.track ? createTrack({ scene, sim: () => api, runners: () => [['player', feet(), vel, 4], ...cars.all().filter((t) => t.id !== driving && t.follow === scene.track.path).map((t) => { const p = t.body.translation(), v = t.body.linvel(); return [t.id, [p.x, p.y, p.z], [v.x, v.y, v.z], 4]; })] }) : null;
   const recover = (id, at) => { const t = things.get(id), me = id === driving ? 'player' : id, [p, yaw] = at ? [at, state.spawnYaw ?? t.yaw] : track?.of[me] ? track.back(me) : t.follow ? (() => { const c = curveOf(scene, t.follow), n = c.near(A(t.body.translation())), q = c.at(n.s, t.side ?? 0); return [q.at, q.yaw]; })() : [[t.at[0], t.at[1] - t.box[1] / 2, t.at[2]], t.yaw]; cars.put(t, add3(p, 0.15), yaw); if (id === driving) sit(); };
-  const remove = (id) => { const t = things.get(id); if (t?.alive) { t.alive = false; t.collider.setEnabled(false); if (!t.mass && !t.move && t.kind !== 'walker' && !TOUCH.has(t.kind)) walkers.changed(); } };
+  const doomed = []; /* spawned, then removed: forgotten once they have fallen over, or a long game gets slower and slower */
+  const remove = (id) => { const t = things.get(id); if (t?.alive) { t.alive = false; if (t.spawned) doomed.push([state.frame + 120, t]); t.collider.setEnabled(false); if (!t.mass && !t.move && t.kind !== 'walker' && !TOUCH.has(t.kind)) walkers.changed(); if (t.kind === 'hazard') walkers.ground.danger(true); } };
 
   api = {
     scene, state, events, things, modelStats, world, RAPIER, capsule,
     /** A plain object that outlives restarts, levels and closing the page: best score, unlocked levels... */
     save,
     player: { get feet() { return feet(); }, get velocity() { return [...vel]; }, get grounded() { return grounded; }, get ground() { return groundId; }, set velocity(v) { vel = [...real(v, 'player.velocity')]; }, teleport(at) { teleport(real(at, 'player.teleport')); }, die },
+    /** Chance: a number from .. to (0 .. 1); pick(list): one of them. Tests get the same numbers every time, players other ones in every game ("seed" in the scene: always the same). */
+    rnd(from = 0, to = 1) { luck = luck + 0x6d2b79f5 | 0; let h = Math.imul(luck ^ (luck >>> 15), 1 | luck); h = h + Math.imul(h ^ (h >>> 7), 61 | h) ^ h; return from + (to - from) * ((h ^ (h >>> 14)) >>> 0) / 4294967296; },
+    pick(list) { return list[Math.floor(api.rnd() * list.length)]; },
     emit, remove, pressed: false,
     /** Send a walker to 'player', another id or [x, y, z]; it finds the way. null: stand still. { speed, stop: distance to keep }. Event "arrived" when there. */
     walk(id, goal, o) { walkers.set(id, goal, o); },
@@ -153,9 +160,9 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
       if (velocity) real(velocity, 'spawn: velocity');
       const { scene: one, errors } = normalize({ things: [{ id: `spawn${++spawned}`, ...raw }], figures: scene.figures }, scene.strips.map((s) => s.id)), t = one?.things[0]; if (!errors.length && !t) throw new Error(`spawn: "${raw.kind}" is only for the scene file; while playing, spawn takes boxes, balls, capsules, coins, springs, hazards, checkpoints, triggers and walkers.`);
       if (errors.length || things.has(t.id)) throw new Error(`spawn: ${errors[0] ?? `id "${t.id}" is already used`}`);
-      add(t); if (velocity) things.get(t.id).body.setLinvel(V(velocity), true); return t.id;
+      add(t); things.get(t.id).spawned = true; if (velocity) things.get(t.id).body.setLinvel(V(velocity), true); return t.id;
     },
-    despawn(id) { const t = things.get(id); if (t) { changes++; if (!still) walkers.changed(); byCollider.delete(t.collider.handle); world.removeRigidBody(t.body); things.delete(id); } },
+    despawn(id) { const t = things.get(id); if (t) { changes++; walkers.wild(); if (t.kind === 'walker') walkers.left(); else if (!still && !t.mass && !t.move && !TOUCH.has(t.kind)) walkers.changed(); if (t.kind === 'hazard') walkers.ground.danger(true); byCollider.delete(t.collider.handle); world.removeRigidBody(t.body); things.delete(id); } },
     /** First thing hit, walkers included; `walls` true: look through walkers; 2: and past the ground of an endless land. */
     ray(from, dir, max = 100, walls = false) {
       const l = Math.hypot(...dir) || 1;
@@ -169,7 +176,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
     step(input = {}) {
       if (state.status !== 'playing') return;
       const names = Object.keys(scene.keys); input = { x: 0, z: 0, jump: false, action: false, ...Object.fromEntries(names.map((k) => [k, false])), ...input };
-      state.frame++; const old = was; was = {}; for (const k of names) was[k] = !!input[k]; api.tapped = (k) => !!was[k] && !old[k]; if (input.mood) api.mood(input.mood); if (logic?.before) { input = logic.before(api, input) ?? input; if (Number.isNaN(input.x) || Number.isNaN(input.z)) throw new Error(`frame ${state.frame}: before() of ${scene.logic} gave input x ${input.x}, z ${input.z}.`); }
+      state.frame++; while (doomed[0]?.[0] <= state.frame) { const [, t] = doomed.shift(); if (things.get(t.id) === t) api.despawn(t.id); } const old = was; was = {}; for (const k of names) was[k] = !!input[k]; api.tapped = (k) => !!was[k] && !old[k]; if (input.mood) api.mood(input.mood); if (logic?.before) { input = logic.before(api, input) ?? input; if (Number.isNaN(input.x) || Number.isNaN(input.z)) throw new Error(`frame ${state.frame}: before() of ${scene.logic} gave input x ${input.x}, z ${input.z}.`); }
       if (input.look) { const to = Array.isArray(input.look) ? input.look : input.look === 'ahead' ? null : (() => { const t = things.get(input.look); return t ? A(t.body.translation()) : null; })(); if (to) input = { ...input, aim: to.map((v, i) => v - api.eye[i]) }; const [ax, , az] = input.aim ?? api.aim, l = Math.hypot(ax, az) || 1, fx = ax / l, fz = az / l, x = input.x ?? 0, f = -(input.z ?? 0); input = { ...input, x: fx * f - fz * x, z: fz * f + fx * x }; }
       if (input.aim) { const l = Math.hypot(...input.aim) || 1; state.aim = input.aim.map((n) => n / l); }
       let ride = [0, 0, 0];

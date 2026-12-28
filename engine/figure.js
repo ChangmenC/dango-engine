@@ -15,20 +15,20 @@ const BODY = ({ skin = '#e3b18f', hair = '#2c2320', cloth = 'own', legs = '#2f35
   { on: 'legL', capsule: [0.088, 0.52], at: [0.1, 0.7, 0], color: legs, mirror: true }, { on: 'footL', capsule: [0.066, 0.46], at: [0.1, 0.29, 0], color: legs, mirror: true }, { on: 'footL', cylinder: [0.078, 0.07, 0.2], at: [0.1, 0.18, 0], color: boots, mirror: true }, { on: 'footL', box: [0.115, 0.09, 0.27], at: [0.1, 0.045, 0.045], color: boots, round: 0.04, mirror: true },
 ];
 const other = (on) => on.replace(/[LR]$/, (c) => (c === 'L' ? 'R' : 'L')), D = Math.PI / 180;
-function shape(p) {
-  if (p.box) return new RoundedBoxGeometry(...p.box, 2, Math.min(p.round ?? 0.02, Math.min(...p.box) * 0.49));
-  if (p.sphere) return new THREE.SphereGeometry(p.sphere, 20, 14); if (p.capsule) return new THREE.CapsuleGeometry(p.capsule[0], Math.max(0.001, p.capsule[1] - p.capsule[0] * 2), 6, 16);
-  if (p.cylinder) return new THREE.CylinderGeometry(p.cylinder[0], p.cylinder[1], p.cylinder[2], 20); if (p.cone) return new THREE.ConeGeometry(p.cone[0], p.cone[1], 24); return new THREE.TorusGeometry(p.torus[0], p.torus[1], 10, 28).rotateX(Math.PI / 2);
+function shape(p, fine) { const s = (n) => Math.max(5, Math.round(n * fine));
+  if (p.box) return new RoundedBoxGeometry(...p.box, fine < 1 ? 1 : 2, Math.min(p.round ?? 0.02, Math.min(...p.box) * 0.49));
+  if (p.sphere) return new THREE.SphereGeometry(p.sphere, s(20), s(14)); if (p.capsule) return new THREE.CapsuleGeometry(p.capsule[0], Math.max(0.001, p.capsule[1] - p.capsule[0] * 2), fine < 1 ? 2 : 6, s(16));
+  if (p.cylinder) return new THREE.CylinderGeometry(p.cylinder[0], p.cylinder[1], p.cylinder[2], s(20)); if (p.cone) return new THREE.ConeGeometry(p.cone[0], p.cone[1], s(24)); return new THREE.TorusGeometry(p.torus[0], p.torus[1], s(10), s(28)).rotateX(Math.PI / 2);
 }
 /** One geometry per joint, relative to the joint. Colour, roughness, metal and glow travel with the corners, so one material draws everybody. */
 const built = new Map();
-function build(name, spec) {
-  if (built.has(name)) return built.get(name); const sets = {}, c = new THREE.Color(), o = new THREE.Object3D();
-  const add = (p, flip) => { const on = flip ? other(p.on) : p.on, g = shape(p), [x, y, z] = p.at ?? [0, 0, 0], r = p.rot ?? [0, 0, 0], J = JOINT[on], n = g.attributes.position.count, own = p.color === 'own' || p.color === undefined ? 1 : 0; g.deleteAttribute('uv'); o.position.set(flip ? -x : x, y, z); o.rotation.set(r[0] * D, (flip ? -r[1] : r[1]) * D, (flip ? -r[2] : r[2]) * D); o.scale.set(...(p.scale === undefined ? [1, 1, 1] : [p.scale].flat().length === 1 ? Array(3).fill([p.scale].flat()[0]) : p.scale)); o.updateMatrix(); g.applyMatrix4(o.matrix).translate(-J[1], -J[2], -J[3]);
+function build(name, spec, fine = 1) {
+  const known = `${fine} ${name}`; if (built.has(known)) return built.get(known); const sets = {}, c = new THREE.Color(), o = new THREE.Object3D();
+  const add = (p, flip) => { const on = flip ? other(p.on) : p.on, g = shape(p, fine), [x, y, z] = p.at ?? [0, 0, 0], r = p.rot ?? [0, 0, 0], J = JOINT[on], n = g.attributes.position.count, own = p.color === 'own' || p.color === undefined ? 1 : 0; g.deleteAttribute('uv'); o.position.set(flip ? -x : x, y, z); o.rotation.set(r[0] * D, (flip ? -r[1] : r[1]) * D, (flip ? -r[2] : r[2]) * D); o.scale.set(...(p.scale === undefined ? [1, 1, 1] : [p.scale].flat().length === 1 ? Array(3).fill([p.scale].flat()[0]) : p.scale)); o.updateMatrix(); g.applyMatrix4(o.matrix).translate(-J[1], -J[2], -J[3]);
     if (p.hair) { const a = g.attributes.position; for (let i = 0; i < n; i++) if (a.getZ(i) > 0.05 && a.getY(i) < 0.19) a.setZ(i, 0.05); g.computeVertexNormals(); } // leaves the face free
     c.set(own ? '#ffffff' : p.color); const paint = new Float32Array(n * 4), surf = new Float32Array(n * 3); for (let i = 0; i < n; i++) { paint.set([c.r, c.g, c.b, own], i * 4); surf.set([p.rough ?? (p.metal ? 0.35 : 0.78), p.metal ? (p.metal === true ? 0.9 : p.metal) : 0, p.glow ?? 0], i * 3); } g.setAttribute('paint', new THREE.BufferAttribute(paint, 4)); g.setAttribute('surf', new THREE.BufferAttribute(surf, 3)); if (!g.index) g.setIndex([...Array(n).keys()]); g.clearGroups(); (sets[on] ??= []).push(g); };
   for (const p of [...(spec.body === false ? [] : BODY(spec)), ...(spec.parts ?? [])]) { add(p, false); if (p.mirror) add(p, true); }
-  const out = Object.fromEntries(Object.entries(sets).map(([k, l]) => [k, mergeGeometries(l)])); built.set(name, out); return out;
+  const out = Object.fromEntries(Object.entries(sets).map(([k, l]) => [k, mergeGeometries(l)])); built.set(known, out); return out;
 }
 function material(tint) { const m = new THREE.MeshStandardNodeMaterial(), a = attribute('paint', 'vec4'), s = attribute('surf', 'vec3'), c = mix(a.rgb, a.rgb.mul(tint), a.a).mul(mx_noise_float(positionLocal.mul(38)).mul(0.05).add(1)); m.colorNode = c.mul(normalLocal.y.mul(0.06).add(0.97)); m.roughnessNode = s.x; m.metalnessNode = s.y; m.emissiveNode = c.mul(s.z); return m; }
 let crowd = null; /** For many: every one has its own colour in the attribute "tint". */
@@ -47,8 +47,8 @@ const ACTS = {
 export const actOf = (clip) => (/shoot|fire|aim/i.test(clip) ? 'shoot' : /cast|spell|magic|cheer|win/i.test(clip) ? 'cast' : /hit|hurt|flinch/i.test(clip) ? 'hit' : /wave|hello|greet/i.test(clip) ? 'wave' : /jump/i.test(clip) ? 'jump' : 'attack');
 
 /** A person with the same functions as art.hero(). color null: the crowd colours it by instance. */
-export function figure(stage, name, spec, color) {
-  const root = new THREE.Group(), body = new THREE.Group(), J = {}, geos = build(name, spec), mat = color === null ? crowdMaterial() : material(uniform(new THREE.Color(color))), ready = spec.stance === 'ready', aim = spec.stance === 'aim'; root.add(body); body.scale.setScalar(1.5 / 1.75);
+export function figure(stage, name, spec, color, fine = 1) {
+  const root = new THREE.Group(), body = new THREE.Group(), J = {}, geos = build(name, spec, fine), mat = color === null ? crowdMaterial() : material(uniform(new THREE.Color(color))), ready = spec.stance === 'ready', aim = spec.stance === 'aim'; root.add(body); body.scale.setScalar(1.5 / 1.75);
   for (const k of JOINTS) { const [parent, x, y, z] = JOINT[k], j = J[k] = new THREE.Group(), q = parent ? JOINT[parent] : [0, 0, 0, 0]; j.position.set(x - q[1], y - q[2], z - q[3]); (parent ? J[parent] : body).add(j); if (geos[k]) { const m = new THREE.Mesh(geos[k], mat); m.castShadow = m.receiveShadow = true; m.userData.own = true; j.add(m); } }
   stage.add(root); let ph = 0, yaw = 0, lean = 0, sv = 0, air = 0, clip = null, since = 0; const set = (j, x, y = 0, z = 0) => J[j].rotation.set(x * D, y * D, z * D);
   return {

@@ -48,7 +48,7 @@ export function start(sim) {
   hinge.configureMotorVelocity(2, 5);
 }
 ```
-A car: `sim.world.createVehicleController(body)`, call `updateVehicle(1 / 60)` in `tick`. No `Math.random`, no `Date`: use a seed in `sim.state.vars`, or runs stop being repeatable.
+A car: `sim.world.createVehicleController(body)`, call `updateVehicle(1 / 60)` in `tick`. Chance is `sim.rnd(from, to)`; `Math.random` and `Date` make runs unrepeatable.
 
 ## Your own player
 ```js

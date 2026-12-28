@@ -45,7 +45,7 @@ Weather, wet ground, lamps, spotlights, neon signs, posters and own textures, 24
 ## logic.js (only for rules the kinds do not cover; set `"logic": "logic.js"`)
 ```js
 export function start(sim) { sim.state.vars.hits = 0; } // keep all state in sim.state.vars, restart resets it
-export function tick(sim, input) { // 60 times per second; no Math.random, no Date (Math.sin etc. are fine: the same digits everywhere; Math.pow instead of `**`). May import other files
+export function tick(sim, input) { // 60 times per second; chance: sim.rnd(from, to), sim.pick(list), never Math.random or Date (Math.sin etc. are fine; Math.pow instead of `**`). May import other files
   // sim.pressed: true only on the frame the action key goes down. sim.state.frame, sim.state.facing [x, z] (unit length)
   // const id = sim.spawn({ sphere: 0.3, at: [0,2,0], mass: 8, color: '#345', velocity: [20,2,0] }); sim.despawn(id)
   // sim.ids('wall') -> ['wall.0', ...] made by repeat; sim.position(id) -> [x,y,z], null if gone

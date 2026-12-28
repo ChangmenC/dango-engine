@@ -1,5 +1,5 @@
 // Node side: read a scene file with its models and logic, ready for createSim().
-import { readFile } from 'node:fs/promises'; import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises'; import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import RAPIER from '@dimforge/rapier3d-deterministic-compat';
@@ -25,6 +25,7 @@ export async function start(file) {
   quiet();
   const logic = loaded.scene.logic ? await import(pathToFileURL(resolve(loaded.dir, loaded.scene.logic)).href) : null;
   if (logic && !['start', 'tick', 'before', 'hash', 'area'].some((k) => typeof logic[k] === 'function')) throw new SceneError(`${loaded.scene.logic}: nothing in it runs. Write \`export function tick(sim, input) { }\` (60 times a second) and/or \`export function start(sim) { }\`.`);
+  if (logic) for (const [i, l] of readFileSync(resolve(loaded.dir, loaded.scene.logic), 'utf8').split('\n').entries()) if (/\b(Math\.random|Date\.now|new Date|performance\.now)\b/.test(l.replace(/\/\/.*$/, ''))) { console.error(`WARN ${loaded.scene.logic}:${i + 1} uses ${RegExp.$1}: no run could be repeated. Chance: sim.rnd(from, to), sim.pick(list); time: sim.state.frame / 60.`); break; }
   if (!logic && existsSync(resolve(loaded.dir, 'logic.js'))) console.error('WARN logic.js lies next to the scene but is not used: add "logic": "logic.js" to the scene.');
   try { return createSim(RAPIER, loaded.scene, loaded.files, logic); } catch (e) { throw Object.assign(new SceneError(e.message), { stack: e.stack }); /* the line of logic.js is in there */ }
 }
