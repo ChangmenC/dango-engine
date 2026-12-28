@@ -57,7 +57,7 @@ export function tick(sim, input) { // 60 times per second; chance: sim.rnd(from,
 ```
 
 ## Models from Blender, Maya, 3ds Max, C4D...
-`"models": [{ "id": "isl", "file": "island.glb", "at": [0,0,0], "yaw": 0, "scale": 1 }]`. The file must be in the game folder. Convert with `node dango.js import model.blend out.glb` (also fbx obj stl ply usd gltf). A compressed .glb from the web (Draco, meshopt, KTX2): `dango import small.glb plain.glb` unpacks it. What each object is comes from, in order:
+`"models": [{ "id": "isl", "file": "island.glb", "at": [0,0,0], "yaw": 0, "scale": 1 }]`. The file must be in the game folder. Convert with `node dango.js import model.blend out.glb` (also fbx bvh obj stl ply usd gltf). A compressed .glb from the web (Draco, meshopt, KTX2): `dango import small.glb plain.glb` unpacks it. What each object is comes from, in order:
 1. custom properties: `collider` mesh|hull|box|none, `kind`, `mass`, `power`, `hidden`; 2. Blender rigid body settings (.blend only);
 3. the object name, which works in every program: `-col -hull -box -nocol -water -rigid -colonly -convcolonly `-coin -goal -hazard -spring -checkpoint`, or in front of it `COL_ UCX_ UBX_` (invisible collision shapes); 4. otherwise the exact mesh.
 Part ids are `model/objectName`.

@@ -3,12 +3,26 @@ Never saves the source file. Usage: blender -b --factory-startup --disable-autoe
 import bpy, json, math, os, sys
 src, out, *more = sys.argv[sys.argv.index("--") + 1:][:3]; opt = json.loads(more[0]) if more else {}
 ext = os.path.splitext(src)[1].lower()
+def bvh_size(f):
+    """Motion capture comes in metres, centimetres or inches, with y or z up: brought to the size of a person that stands."""
+    lo = hi = None; up = []; name = ""; head = foot = None
+    for line in open(f, encoding="utf-8", errors="replace"):
+        w = line.split()
+        if not w: continue
+        if w[0] == "MOTION": break
+        if w[0] == "OFFSET": up[-1] = [a + float(b) for a, b in zip(up[-2] if len(up) > 1 else (0, 0, 0), w[1:4])]; lo = [min(a, b) for a, b in zip(lo or up[-1], up[-1])]; hi = [max(a, b) for a, b in zip(hi or up[-1], up[-1])]; head = up[-1] if "head" in name else head; foot = up[-1] if "foot" in name or "ankle" in name else foot
+        elif w[0] in ("ROOT", "JOINT"): name = " ".join(w[1:]).lower()
+        elif w[0] == "{": up.append([0, 0, 0])
+        elif w[0] == "}": up.pop()
+    z = bool(head and foot) and abs(head[2] - foot[2]) > abs(head[1] - foot[1])
+    return {"global_scale": 1.7 / max(0.001, max(b - a for a, b in zip(lo, hi))), "axis_up": "Z" if z else "Y", "axis_forward": "Y" if z else "-Z"}
 if ext == ".blend":
     bpy.ops.wm.open_mainfile(filepath=src, use_scripts=False)
 else:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     ops = {".fbx": lambda: bpy.ops.wm.fbx_import(filepath=src) if hasattr(bpy.ops.wm, "fbx_import") else bpy.ops.import_scene.fbx(filepath=src),
            ".obj": lambda: bpy.ops.wm.obj_import(filepath=src), ".stl": lambda: bpy.ops.wm.stl_import(filepath=src),
+           ".bvh": lambda: bpy.ops.import_anim.bvh(filepath=src, **bvh_size(src), use_fps_scale=False, update_scene_fps=True, update_scene_duration=True),
            ".ply": lambda: bpy.ops.wm.ply_import(filepath=src), ".glb": lambda: bpy.ops.import_scene.gltf(filepath=src), ".gltf": lambda: bpy.ops.import_scene.gltf(filepath=src),
            ".usd": lambda: bpy.ops.wm.usd_import(filepath=src), ".usda": lambda: bpy.ops.wm.usd_import(filepath=src), ".usdc": lambda: bpy.ops.wm.usd_import(filepath=src), ".usdz": lambda: bpy.ops.wm.usd_import(filepath=src)}
     if ext not in ops:
@@ -135,7 +149,9 @@ for o in S.objects:
             if o["collider"] == "mesh":
                 o["collider"] = "hull"  # moving triangle meshes are not solid
     report.append({"name": o.name, "size": [round(v, 3) for v in o.dimensions], **{k: o[k] for k in ("collider", "kind", "mass", "power") if k in o}})
-if not report:
+moves = [o for o in S.objects if o.type == "ARMATURE" and o.animation_data and o.animation_data.action]
+if moves and not report: notes.append(f"no meshes, only movement: for \"clips\" of a person ({len(moves[0].data.bones)} bones)")
+elif not report:
     raise SystemExit("DANGO_ERROR the file has no mesh objects")
 anim = {"export_animation_mode": "SCENE", "export_anim_scene_split_object": False, "export_force_sampling": True, "export_morph_normal": True} if opt.get("sim") else {}
 if opt.get("sim"): S.name = "sim"

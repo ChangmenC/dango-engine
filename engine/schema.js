@@ -27,11 +27,11 @@ const THING = ['id', 'kind', 'box', 'sphere', 'capsule', 'at', 'yaw', 'color', '
 export const BODY = { tree: [0.22, 2], pine: [0.22, 2.4], oak: [0.3, 3], lamp: [0.12, 3.3], rock: [0.42, 0.55], bush: [0.4, 0.6], plant: [0.25, 0.8], sign: [0.12, 1.2], crate: [1, 1, 1], bench: [1.7, 0.5, 0.5] };
 const STRIP = ['id', 'kind', 'path', 'loop', 'along', 'width', 'thick', 'side', 'lift', 'from', 'to', 'every', 'dash', 'color', 'skin', 'finish', 'picture', 'water', 'solid', 'hidden', 'friction', 'bounce'], ROW = ['along', 'every', 'side', 'lift', 'from', 'to', 'spread', 'scatter', 'in', 'away'], LAND = ['id', 'kind', 'size', 'at', 'hills', 'wave', 'seed', 'edge', 'flat', 'blend', 'cell', 'skin', 'color', 'friction'];
 const LIGHT = ['id', 'kind', 'at', 'color', 'power', 'reach', 'flicker', 'halo', 'repeat'], EXTRA = { light: [...LIGHT, 'to', 'angle', 'shadow', 'panel', 'beam'], picture: ['id', 'kind', 'at', 'repeat', 'file', 'size', 'yaw', 'pitch', 'glow'], neon: [...LIGHT, 'text', 'size', 'yaw', 'down', 'board'], effect: [...LIGHT, 'effect', 'size', 'yaw', 'box'] };
-const MODEL = ['id', 'file', 'from', 'at', 'yaw', 'scale', 'collider', 'play', 'finish'], WALKER = ['id', 'kind', 'at', 'yaw', 'color', 'repeat', 'model', 'turn', 'height', 'radius', 'speed', 'harm', 'path', 'figure'];
+const MODEL = ['id', 'file', 'from', 'at', 'yaw', 'scale', 'collider', 'play', 'finish'], WALKER = ['id', 'kind', 'at', 'yaw', 'color', 'repeat', 'model', 'clips', 'turn', 'height', 'radius', 'speed', 'harm', 'path', 'figure'];
 const CAR = ['id', 'kind', 'at', 'yaw', 'color', 'finish', 'body', 'model', 'turn', 'size', 'mass', 'speed', 'power', 'grip', 'follow', 'side', 'repeat'];
 export const CARS = { sport: [1.84, 1.22, 4.3], hatch: [1.72, 1.5, 3.7], suv: [1.92, 1.78, 4.6], pickup: [1.94, 1.75, 5.1], van: [1.95, 2.1, 4.9] };
 const FIGURE = ['skin', 'hair', 'cloth', 'legs', 'boots', 'body', 'stance', 'parts'], SHAPE = { box: 3, sphere: 1, capsule: 2, cylinder: 3, cone: 2, torus: 2 }, PART = [...Object.keys(SHAPE), 'on', 'at', 'rot', 'scale', 'color', 'round', 'rough', 'metal', 'glow', 'mirror'], JOINTS = ['hips', 'torso', 'head', 'armL', 'armR', 'handL', 'handR', 'legL', 'legR', 'footL', 'footR'];
-const PLAYER = { at: [0, 1, 0], speed: 6, jump: 9, radius: 0.35, height: 1.5, coyote: 0.1, buffer: 0.12, model: null, figure: null, hold: null, turn: 0, color: '#ff7d3b', walk: true, hidden: false, drive: null };
+const PLAYER = { at: [0, 1, 0], speed: 6, jump: 9, radius: 0.35, height: 1.5, coyote: 0.1, buffer: 0.12, model: null, clips: null, figure: null, hold: null, turn: 0, color: '#ff7d3b', walk: true, hidden: false, drive: null };
 
 const dist = (a, b) => {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
@@ -102,7 +102,8 @@ export function normalize(raw, given = [], within = null) {
     for (const [i, p] of (f.parts ?? []).entries()) checkPart(p, `figures.${name}.parts[${i}]`, true);
   }
   const known = (f, where) => { if (f && !scene.figures[f]) err(where, `unknown figure "${f}".${near(String(f), Object.keys(scene.figures))}`); }; known(scene.player.figure, 'scene.player.figure');
-  if (scene.player.model) need(scene.player.model, 'scene.player.model'); for (const f of raw.assets ?? []) if (typeof f === 'string' && inside(f) && !/\.(glb|m?js|html)$/i.test(f)) { if (!scene.files.includes(f)) scene.files.push(f); } else need(f, 'scene.assets');
+  const clipped = (x, where) => { if (!x.clips) return; if (!x.model) err(where, '"clips" (movements from other files) needs a "model".'); for (const f of [x.clips].flat()) need(f, `${where} "clips"`); };
+  if (scene.player.model) need(scene.player.model, 'scene.player.model'); clipped(scene.player, 'scene.player'); for (const f of raw.assets ?? []) if (typeof f === 'string' && inside(f) && !/\.(glb|m?js|html)$/i.test(f)) { if (!scene.files.includes(f)) scene.files.push(f); } else need(f, 'scene.assets');
   if (scene.player.height <= scene.player.radius * 2) err('scene.player.height', `must be larger than 2 x radius (${scene.player.radius * 2}).`);
 
   const ids = new Set(['player']);
@@ -186,7 +187,7 @@ export function normalize(raw, given = [], within = null) {
     if (EXTRA[t.kind]) { extra(t, where); continue; }
     if (t.kind === 'walker') { // `at` is where the feet are, as for the player; inside, every thing is kept by its center
       const x = { yaw: 0, color: '#4f8df5', height: 1.5, radius: 0.35, speed: 3, turn: 0, harm: false, ...t }; keys(t, WALKER, where); claim(t.id, where); if (!vec(t.at)) { err(where, 'needs "at": [x, y, z] of the FEET.'); continue; }
-      for (const k of ['height', 'radius', 'speed']) if (!(x[k] > 0)) err(where, `"${k}" must be a number above 0.`); if (x.height < x.radius * 2) err(where, `"height" must be at least 2 x radius (${x.radius * 2}).`); if (x.model) need(x.model, `${where} "model"`); known(x.figure, `${where} "figure"`);
+      for (const k of ['height', 'radius', 'speed']) if (!(x[k] > 0)) err(where, `"${k}" must be a number above 0.`); if (x.height < x.radius * 2) err(where, `"height" must be at least 2 x radius (${x.radius * 2}).`); if (x.model) need(x.model, `${where} "model"`); clipped(x, where); known(x.figure, `${where} "figure"`);
       if (x.path && !(Array.isArray(x.path) && x.path.every(vec))) err(where, '"path" must be a list of places [[x, y, z], ...] to walk to in turn, for ever.');
       scene.things.push({ ...x, file: x.model ?? null, model: undefined, mass: 0, friction: 0, bounce: 0, hidden: false, capsule: [x.radius, x.height], at: [x.at[0], x.at[1] + x.height / 2, x.at[2]] }); continue;
     }

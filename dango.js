@@ -32,7 +32,7 @@ dango <command> <scene.json>
   pack     scene game.html           the finished game as one file: double click to play, phones too
 With Blender (free; BLENDER_EXE overrides the path):
   glsl     fx.frag fx.js             old shader code (GLSL, ShaderToy) -> TSL that can be imported
-  import   model.blend|fbx|obj|stl|ply|usd|gltf|glb out.glb [--faces 20000] [--materials] [--sim 1-90]   convert; fewer triangles; node materials -> pictures; cloth and rigid bodies -> animation
+  import   model.blend|fbx|bvh|obj|stl|ply|usd|gltf|glb out.glb [--faces 20000] [--materials] [--sim 1-90]   convert; fewer triangles; node materials -> pictures; cloth and rigid bodies -> animation
   bake     scene [model id] [--size 2048]   soft shadows and bounced light of all lamps, worked out once, free while playing
   render   scene|model.blend|glb out.png|.mp4|sky.hdr [--from x,y,z --to x,y,z] [--size 1920x1080] [--sky] [--clear]   path traced picture, film or sky
 

@@ -60,7 +60,7 @@ The agent wrote 85% less code. The courtyard saves the least because much of its
 
 </details>
 
-The two sides look about equally good. This is the courtyard, plain Three.js on the left and dango-engine on the right. The left one has a little more small detail.
+The first three games look about equally good on both sides. **The courtyard made with dango-engine clearly looks weaker**: its floors and walls have less depth and the yard has fewer things in it, so its 17% is not a saving at equal quality. We are working on this and will remake it and take the picture again. Plain Three.js on the left, dango-engine on the right.
 
 ![The same brief, made both ways](docs/media/arena.jpg)
 

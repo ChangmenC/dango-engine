@@ -1,12 +1,12 @@
 # dango more: people, own characters, first person, keys, sound, levels, own drawing
 
 ## People and enemies: `"kind": "walker"`
-`{ "id": "foe", "kind": "walker", "at": [9,0,-4], "color": "#d64545", "speed": 3 }`. `at` = FEET. Also `height` 1.5, `radius` 0.35, `yaw`, `repeat`, `model` "wolf.glb" (its clips Idle, Walk, Run, Jump are found by name; `turn` degrees if it walks sideways), `harm` true (touching it = back to the checkpoint), `path` [[x,y,z],...] (walks there in turn for ever, no logic needed).
+`{ "id": "foe", "kind": "walker", "at": [9,0,-4], "color": "#d64545", "speed": 3 }`. `at` = FEET. Also `height` 1.5, `radius` 0.35, `yaw`, `repeat`, `model` "wolf.glb" (its clips Idle, Walk, Run, Jump are found by name; `turn` degrees if it walks sideways; a person with bones walks, runs, jumps, strikes and falls by itself for whatever it has no clip, any program's bone names; `"clips": ["walk.glb","dance.glb"]` = movements from other files, also of another skeleton, fitted to it, a file with one clip is called like the file: `sim.act(id, 'dance')`), `harm` true (touching it = back to the checkpoint), `path` [[x,y,z],...] (walks there in turn for ever, no logic needed).
 `figure` "person" or an own one (below; default is a toy robot). Drawn, animated, instanced (200 at once cost about 3 ms; far ones are drawn simply, those out of sight not at all), find the way around walls and hazards, climb 0.35 m steps, fall. They pass through each other and the player softly: distance is your rule. In logic.js:
 - `sim.walk(id, 'player' | id | [x,y,z] | null, { speed, stop })` once is enough, it keeps following; stop = distance to keep. Event `arrived`. Several with the same goal stand around it; a crowd with one goal works out the way once. `stuck` is emitted when somebody finds no way after four tries.
 - `sim.near('player', 3, 'walker')` ids, nearest first; measured from feet to feet (things: their center). `sim.path(from, to)` corners or null. `sim.push(id or 'player', [vx,vy,vz])` knock back, dash.
 - `sim.act(id, 'Attack')` plays a clip once. `sim.bar(id, 0.6)` health bar, null removes. `sim.say('text', id)` bubble, without id in the middle of the screen. `sim.state.bars = { HP: [80, 100] }` bars of the player.
-- `sim.remove(id, { push: [x,y,z], stay: 1.9 })`: people of "figures" go limp and are thrown by `push` (m/s, both optional), gone after `stay` seconds; robots and models fall stiff, gone after 0.9 s (a clip called Death is used if the model has one); one that was spawned is forgotten 2 s later and its id is free again. `sim.spawn({ kind: 'walker', at, ... })`, `sim.despawn(id)` at once. A model used only by spawn must be in `"assets": ["wolf.glb"]`.
+- `sim.remove(id, { push: [x,y,z], stay: 1.9 })`: people of "figures" and models of people go limp and are thrown by `push` (m/s, both optional), gone after `stay` seconds; robots and other models fall stiff, gone after 0.9 s (a clip called Death is used if the model has one); one that was spawned is forgotten 2 s later and its id is free again. `sim.spawn({ kind: 'walker', at, ... })`, `sim.despawn(id)` at once. A model used only by spawn must be in `"assets": ["wolf.glb"]`.
 
 ## Own people without a modelling program: `"figures"`
 `"figure": "person"` on a walker or on `player` draws a real human shape in clothes (`color`) instead of the toy robot. Own ones at the top of scene.json:
@@ -20,7 +20,7 @@
 First person: `"player": { "hold": [ { "box": [0.06,0.1,0.5], "at": [0.22,-0.2,-0.6], "metal": true }, ... ] }` is what the hands hold, measured from the eye (x right, -z forward; same shapes, build a sleeve and a hand too). Sways, sinks, `sim.act('player', 'shoot')` recoils, `'attack'` swings. In view.js `hand.at(x, y, z)` = that place in the world (muzzle).
 
 ## Player
-`"player": { "model": "hero.glb", "turn": 0 }` or `"color": "#4f8df5"` for the built-in one. `height` 1.5 (eyes at 88 %; first person looks better with 1.9).
+`"player": { "model": "hero.glb", "turn": 0, "clips": [] }` or `"color": "#4f8df5"` for the built-in one. `height` 1.5 (eyes at 88 %; first person looks better with 1.9).
 `"camera"`: `"orbit": true` right mouse button, Q/E or swipe turns the view; `"fov": 50`; `"first": true, "look": [x,y,z]` first person with mouse look and a dot, starts looking at that place. `sim.aim` direction, `sim.eye` place, `sim.look(50)` -> { id, distance } of what is aimed at. In `play`/`shot`: `"look foe.0; action 1; forward 30"` (look also takes x,y,z; forward then means towards it).
 
 `"walk": false`: no built-in walking, gravity or walls; the player goes only where logic.js puts it (`sim.player.velocity = [..]` each frame, or teleport): ships, planes, board games (cars: `dango cars`). `"hidden": true`: not drawn.
