@@ -12,6 +12,8 @@ import { landOf, mesh } from './land.js';
 import { relief, RELIEF } from './surfaces.js';
 
 export const DRESSED = (t) => ['coin', 'spring', 'checkpoint', 'goal'].includes(t.kind) && !t.model || (t.skin ?? (t.move && t.box ? 'planks' : 'plain')) !== 'plain' && t.box && !t.model;
+/** Walls of these get dirty at the foot and streaked from the top. */
+const AGES = new Set(['plaster', 'brick', 'stone', 'concrete', 'wood', 'metal']);
 const cast = (m) => { m.castShadow = m.receiveShadow = true; return m; };
 const surface = {};
 /** Position on a wall or floor in metres, whichever way the face looks. */
@@ -35,8 +37,8 @@ function same(g, key, make) { g.userData.shape = key; for (const p of art.once(k
 const welded = (make) => (g) => { const own = new THREE.Group(); make(own); art.weld(g, own); };
 function slab(t, kind, night, renderer) {
   if (RELIEF.includes(kind)) {
-    const tint = t.color === '#8fa3b8' ? undefined : t.color, free = !!(t.move || t.mass || (t.yaw ?? 0) % 90), key = `${kind}${tint ?? ''}${free}`, [w, h, d] = t.box, low = Math.min(w, h, d), g = new THREE.Group();
-    surface[key] ??= relief(renderer, new THREE.MeshStandardMaterial(), kind, tint, free); g.add(cast(new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, Math.min({ stone: 0.05, tiles: 0.03, concrete: 0.03 }[kind] ?? 0.015, low * 0.2)), surface[key])));
+    const tint = t.color === '#8fa3b8' ? undefined : t.color, free = !!(t.move || t.mass || (t.yaw ?? 0) % 90), [w, h, d] = t.box, aged = h > 0.4 && Math.min(w, d) < 3 * h /* no floors */ && !t.move && !t.mass && AGES.has(kind), key = `${kind}${tint ?? ''}${free}${aged}`, low = Math.min(w, h, d), g = new THREE.Group();
+    surface[key] ??= relief(renderer, new THREE.MeshStandardMaterial(), kind, tint, free, aged); const shape = new RoundedBoxGeometry(w, h, d, 2, Math.min({ stone: 0.05, tiles: 0.03, concrete: 0.03 }[kind] ?? 0.015, low * 0.2)); if (aged) { const y = shape.attributes.position; shape.setAttribute('age', new THREE.BufferAttribute(Float32Array.from({ length: y.count * 2 }, (_, i) => (i % 2 ? h / 2 - y.getY(i >> 1) : y.getY(i >> 1) + h / 2)), 2)); } g.add(cast(new THREE.Mesh(shape, surface[key])));
     if (kind === 'tiles' && h <= 1.5) { const rim = surface.rim ??= new THREE.MeshStandardMaterial({ color: '#2f9e8f', roughness: 0.6 }); for (const s of [-1, 1]) { const a = cast(new THREE.Mesh(new RoundedBoxGeometry(w + 0.5, h, 0.4, 2, 0.08), rim)), b = cast(new THREE.Mesh(new RoundedBoxGeometry(0.4, h, d + 0.02, 2, 0.08), rim)); a.position.set(0, -0.02, s * (d / 2 + 0.05)); b.position.set(s * (w / 2 + 0.05), -0.02, 0); g.add(a, b); } } return g;
   }
   if (SKIN[kind]) {
