@@ -17,7 +17,9 @@
 - With a land a place may be two numbers `[x, z]`: it then stands on the ground (things, player, models, points of a path).
 - **strip**: a bar along a smooth curve through all points of `path`, its top at the path. `along`: runs beside another strip, `side` metres to the right (a list = several), `lift` metres higher, `from`/`to` metres along it. `dash` [on, off]; `color` as a list with `every`. Also `thick`, `skin`, `finish`, `picture`, `solid`, `hidden` (only a path, for example for a camera). Rails, pipes, walls, bridges and guard rails are strips too: thin, high, with `lift`.
 - Any thing with `along` + `every` is a row of copies `id.0`, `id.1`... that face along the path (left of it the other way), `spread` metres of disorder.
-- Any thing with `scatter` (how many, up to 5000) is spread over the land or `in` [x from, z from, x to, z to], `away` metres from every strip, not on cliffs. Scattered decor costs almost nothing to draw.
+- Any thing with `scatter` (how many, up to 5000) is spread over the land or `in` [x from, z from, x to, z to], `away` metres from every strip, not on cliffs. Scattered decor costs almost nothing to draw: only what is within sight is drawn, far trees in a simpler shape.
 - Decor lets everybody walk through it; `"solid": true` gives trees, rocks, lamps, benches... a body (the trunk, not the leaves).
+
+- `"look": { "view": 800 }`: how many metres one can see before everything fades into the air (260). More for flying, racing and views from mountains, less for fog and weak devices. Haze, drawing distance and far shapes follow by themselves.
 
 In logic.js: `sim.ground(x, z)` height or null; `sim.strip('road')`: `.length`, `.at(s, side, up)` -> { at, dir, yaw, slope }, `.near(place, lastS)` -> { s, side, up, distance }. s = metres from the start. Laps, wrong way, off the road, trains and camera rides need nothing else; pass the last `s` when a road comes near itself.

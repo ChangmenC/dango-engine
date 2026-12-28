@@ -72,6 +72,7 @@ export function tick(sim) {
 | `new WebGLRenderer`, `OrbitControls` | leave out: `"camera": { "orbit": true }` |
 | `cannon`, `ammo`, own raycasts for walking | `things` in scene.json, `sim.ray(from, dir, max)` |
 | own `requestAnimationFrame` | `tick({ dt, clock })` |
+| `setUsage(DynamicDrawUsage)` | leave out, set `needsUpdate = true` when something changed: otherwise the whole buffer is sent again in every pass of every frame |
 
 ## Who made the mistake
 Errors name it: `(view.js line 12)` your file, `(view.js line 12, inside a call to a library)` you gave Three.js or Rapier something wrong, `(in the engine: ...)` a bug of ours: `dango check` first, then work around it here and report it.

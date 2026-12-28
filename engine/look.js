@@ -43,7 +43,7 @@ export async function createLook(scene, container, files) {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = TONE[look.tone]; renderer.toneMappingExposure = now.exposure;
   container.appendChild(renderer.domElement);
   const costly = look.gi || look.reflect || look.rays || look.blur || look.motion || look.flare || look.fringe || look.grain || look.warm || look.vivid !== 1;
-  const stage = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.1, 600), sunDir = now.sun;
+  const stage = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, scene.camera.first ? 0.1 : Math.min(0.4, 0.1 * Math.max(1, scene.look.view / 260)) /* far sight needs a farther near end, or roads flicker through the ground */, Math.max(600, scene.look.view * 2.4)), sunDir = now.sun;
 
   const bottom = u.horizon, top = u.zenith, flash = common(0);
   const sunlit = Fn(([dir]) => { const h = dir.y.max(0), glow = dot(dir, u.sun).max(0); return mix(bottom, top, float(1).sub(exp(h.mul(-4.2)))).add(vec3(1, 0.85, 0.6).mul(pow(glow, 40).mul(0.25).add(pow(glow, 6).mul(0.1)))).add(vec3(1, 0.9, 0.7).mul(pow(glow, 900).mul(u.disc))); });
@@ -57,7 +57,7 @@ export async function createLook(scene, container, files) {
   const lens0 = new THREE.PMREMGenerator(renderer), around = lens0[shot ? 'fromEquirectangular' : 'fromScene'](...(shot ? [shot.map] : [dome, 0.02])); stage.environment = around.texture; stage.environmentIntensity = now.env;
   stage.backgroundNode = shot ? texture(shot.map, equirectUV(positionWorldDirection)) : cloudy(positionWorldDirection, skyIn(positionWorldDirection));
   // Air: far things fade, and towards the sun the air itself shines.
-  const ray = positionWorld.sub(cameraPosition), air = any('airSide') ? mix(bottom, u.light.mul(u.airGain), pow(dot(ray.normalize(), u.sun).max(0), 5).mul(u.airSide)) : bottom, clear = () => rangeFogFactor(45, 190), deep = () => float(1).sub(exp(ray.length().sub(6).max(0).mul(u.air).mul(-0.62))).mul(0.92).max(rangeFogFactor(60, 260)), thin = !any('flat') ? deep() : every.every((s) => s.flat) ? clear() : mix(deep(), clear(), u.flat); stage.fogNode = fog(air, thin);
+  const ray = positionWorld.sub(cameraPosition), air = any('airSide') ? mix(bottom, u.light.mul(u.airGain), pow(dot(ray.normalize(), u.sun).max(0), 5).mul(u.airSide)) : bottom, sight = look.view / 260, /* 1: as far as one sees by default */ clear = () => rangeFogFactor(45 * sight, 190 * sight), deep = () => float(1).sub(exp(ray.length().sub(6).max(0).mul(u.air).mul(-0.62 / sight))).mul(0.92).max(rangeFogFactor(60 * sight, 260 * sight)), thin = !any('flat') ? deep() : every.every((s) => s.flat) ? clear() : mix(deep(), clear(), u.flat); stage.fogNode = fog(air, thin);
   const hemi = new THREE.HemisphereLight('#fff', '#fff', now.fill); hemi.color = now.up; hemi.groundColor = now.down; stage.add(hemi);
 
   const sun = new SunLight('#fff', now.power); sun.color = now.light; sun.position.copy(sunDir); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.far = 70; sun.shadow.normalBias = 0.05; sun.shadow.bias = -0.0002; sun.shadow.radius = 2; stage.add(sun);

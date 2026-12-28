@@ -24,9 +24,9 @@ export function pile(shapes, material) {
   for (const g of new Set(shapes)) shapes.forEach((s, i) => { if (s === g) slot[i] = p.add(g); }); return p;
 }
 
-/** One draw call for copies of one shape, each with its own colour. */
+/** One draw call for copies of one shape, each with its own colour. (No DynamicDrawUsage anywhere in here: Three.js then sends the whole buffer again in every pass of every frame.) */
 export function row(geometry, material, room = 1) {
-  const spare = [], make = (n) => { const m = new THREE.InstancedMesh(geometry, material, n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, WHITE); m.frustumCulled = false; return m; }; let top = 0;
+  const spare = [], make = (n) => { const m = new THREE.InstancedMesh(geometry, material, n); m.setColorAt(0, WHITE); m.frustumCulled = false; return m; }; let top = 0;
   const r = { mesh: make(room),
     add() { if (spare.length) return spare.pop(); const old = r.mesh; if (top === old.instanceMatrix.count) { const m = r.mesh = make(Math.max(16, top * 2)); m.instanceMatrix.array.set(old.instanceMatrix.array); m.instanceColor.array.set(old.instanceColor.array); m.castShadow = old.castShadow; m.receiveShadow = old.receiveShadow; m.renderOrder = old.renderOrder; old.parent?.add(m); old.removeFromParent(); old.dispose(); } r.mesh.count = ++top; return top - 1; },
     drop(i) { r.put(i, NONE); r.done(); spare.push(i); }, put(i, m) { r.mesh.setMatrixAt(i, m); }, show(i, on) { if (!on) r.put(i, NONE); }, tint(i, c) { r.mesh.setColorAt(i, c); r.mesh.instanceColor.needsUpdate = true; }, done() { r.mesh.instanceMatrix.needsUpdate = true; }, free() { r.mesh.removeFromParent(); r.mesh.dispose(); } };

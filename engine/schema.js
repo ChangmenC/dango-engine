@@ -13,7 +13,7 @@ export const WEATHER = ['rain', 'snow', 'fog', 'petals', 'leaves', 'fireflies', 
 export const STYLES = ['toon', 'ink', 'oil', 'pixel', 'comic', 'sketch', 'crt', 'film', 'noir', 'dream'];
 const MOOD = ['sky', 'style', 'weather', 'sun', 'exposure', 'seconds', 'how'];
 export const EFFECTS = ['fire', 'smoke', 'steam', 'sparks', 'mist', 'portal', 'shaft'];
-const LOOK = { exposure: 1, ao: true, bloom: 1, resolution: 1, sun: null, ambient: 1, clouds: null, contrast: 1, mirror: null, light: false, cinema: false, gi: 0, reflect: 0, rays: 0, blur: 0, focus: null, motion: 0, flare: 0, fringe: 0, grain: 0, warm: 0, vivid: 1, tone: 'neutral' };
+const LOOK = { view: 260, exposure: 1, ao: true, bloom: 1, resolution: 1, sun: null, ambient: 1, clouds: null, contrast: 1, mirror: null, light: false, cinema: false, gi: 0, reflect: 0, rays: 0, blur: 0, focus: null, motion: 0, flare: 0, fringe: 0, grain: 0, warm: 0, vivid: 1, tone: 'neutral' };
 /** "cinema": a tested set of the costly effects at once. "light": for weak machines. Single values next to them win. */
 const LEAN = { ao: false, bloom: 0 }, SETS = ['light', 'cinema'], CINEMA = { gi: 0.8, reflect: 1, rays: 1, blur: 0.35, motion: 0.5, flare: 0.5, grain: 0.35 };
 export const FINISHES = ['carpaint', 'chrome', 'gold', 'silver', 'copper', 'steel', 'plastic', 'rubber', 'porcelain', 'glass', 'frosted', 'crystal', 'ice', 'pearl', 'velvet', 'silk', 'leather', 'marble', 'jade', 'skin', 'carbon', 'lava', 'hologram', 'shield'], TONES = ['neutral', 'film', 'soft', 'plain'];
@@ -80,7 +80,7 @@ export function normalize(raw, given = []) {
   if (photo.test(scene.sky)) { if (inside(scene.sky)) scene.files.push(scene.sky); else err('scene.sky', 'the picture must be in the game folder.'); }
   else sky(scene.sky, 'scene.sky');
   if (raw.look !== undefined && !SETS.includes(raw.look) && (typeof raw.look !== 'object' || !raw.look)) err('scene.look', 'must be "light", "cinema" or an object.');
-  keys(scene.look, Object.keys(LOOK), 'scene.look');
+  keys(scene.look, Object.keys(LOOK), 'scene.look'); if (!(scene.look.view >= 30 && scene.look.view <= 4000)) err('scene.look.view', 'must be how many metres one can see, 30 to 4000 (260 without it).');
   if (scene.look.sun && !vec(scene.look.sun)) err('scene.look.sun', 'must be [x, y, z], the direction the light comes FROM.');
   if (scene.look.mirror && scene.look.mirror !== true && !vec(scene.look.mirror)) err('scene.look.mirror', 'must be [x, y, z], the place from which the surroundings are photographed for reflections, or true (above the start).'); if (scene.look.mirror === true) scene.look.mirror = [scene.player.at[0], scene.player.at[1] + 1.6, scene.player.at[2]];
   for (const k of ['gi', 'reflect', 'rays', 'blur', 'motion', 'flare', 'fringe', 'grain', 'vivid']) if (!(scene.look[k] >= 0 && scene.look[k] <= 3)) err(`scene.look.${k}`, 'must be an amount: 0 off, 1 normal, up to 3.'); if (!(Math.abs(scene.look.warm) <= 1)) err('scene.look.warm', 'must be from -1 (cold) to 1 (warm).'); if (!TONES.includes(scene.look.tone)) err('scene.look.tone', `use ${TONES.join(', ')}.`);

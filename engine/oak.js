@@ -1,6 +1,6 @@
 // Broad-leaved trees made of leaf cards: branches, some hundred bunches of leaves with holes, light shining through. One shape, drawn as many times as needed.
 import * as THREE from 'three/webgpu';
-import { Fn, uv, vec2, vec3, float, mix, smoothstep, instance, attribute, positionLocal, positionWorld, normalLocal, sin, time, color, hash, instanceIndex, floor, fract, length, transformNormalToView, normalize, texture, varying } from 'three/tsl';
+import { Fn, uv, vec2, vec3, float, mix, smoothstep, instance, attribute, positionLocal, positionWorld, normalLocal, sin, time, color, hash, instanceIndex, floor, fract, length, log2, fwidth, transformNormalToView, normalize, texture, varying } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rnd } from './art.js';
 import { relief } from './surfaces.js';
@@ -24,11 +24,12 @@ export function oaks(stage, list, renderer, sun) {
     const n = v.clone().sub(middle).normalize().lerp(out, 0.45).normalize(), nn = g.attributes.normal, tone = new Float32Array(4).fill(Math.min(1, 0.42 + 0.5 * Math.min(1, v.distanceTo(middle) / 1.5) + 0.16 * out.y) * rnd(0.82, 1.12)); for (let k = 0; k < 4; k++) nn.setXYZ(k, n.x, n.y, n.z); g.setAttribute('tone', new THREE.BufferAttribute(tone, 1)); leaves.push(g);
   }
   const m = kept.leaf ?? new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.8, alphaTest: 0.45 }), map = texture(kept.bunch ??= bunch(), uv()), tone = attribute('tone', 'float');
+  /* far away: every third bunch, drawn larger */ const few = leaves.filter((_, i) => i % 3 === 0).map((g) => { const f = g.clone(), p = f.attributes.position, c = new THREE.Vector3(); for (let k = 0; k < 4; k++) c.add(v.fromBufferAttribute(p, k)); c.multiplyScalar(0.25); for (let k = 0; k < 4; k++) { v.fromBufferAttribute(p, k).sub(c).multiplyScalar(1.6).add(c); p.setXYZ(k, v.x, v.y, v.z); } return f; });
   const mesh = new THREE.InstancedMesh(mergeGeometries(leaves), m, list.length), stem = mergeGeometries(wood), { mesh: trunk } = pile(list.map(() => stem), kept.bark ??= relief(renderer, new THREE.MeshStandardMaterial(), 'wood', '#6b5140', true)), o = new THREE.Object3D(), c = new THREE.Color();
   list.forEach(([x, y, z, s, tint], i) => { o.position.set(x, y, z); o.rotation.y = i * 2.4; o.scale.set(s * rnd(0.92, 1.08), s * rnd(0.92, 1.1), s * rnd(0.92, 1.08)); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); trunk.setMatrixAt(i, o.matrix); mesh.setColorAt(i, c.set(tint ?? '#5f9440')); });
   if (!kept.leaf) { const warm = mix(vec3(0.86, 0.95, 0.9), vec3(1.16, 1.04, 0.8), hash(floor(positionLocal.x.mul(9)).add(floor(positionLocal.z.mul(9)).mul(37)).add(900)));
-  m.colorNode = vec3(map.r.mul(0.9).add(0.25)).mul(tone).mul(warm); m.opacityNode = map.a; m.emissiveNode = null;
+  const green = map.r.div(map.a.max(0.2)).min(1); /* small versions of the picture have the black of the holes mixed in */ m.colorNode = vec3(green.mul(0.9).add(0.25)).mul(tone).mul(warm); m.opacityNode = map.a.mul(log2(fwidth(uv()).length().mul(256).max(1)).mul(0.2).add(1)); /* from afar the holes between the leaves would eat the tree */ m.emissiveNode = null;
   m.normalNode = transformNormalToView(normalLocal).normalize(); // both sides are lit like the outside of the crown
   const sway = sin(time.mul(1.3).add(positionLocal.x.mul(2.1)).add(positionLocal.z.mul(1.7))).mul(0.018).add(sin(time.mul(3.1).add(positionLocal.y.mul(5))).mul(0.007)); m.positionNode = positionLocal.add(vec3(sway, 0, sway.mul(0.6)).mul(smoothstep(1.4, 3, positionLocal.y))); kept.leaf = m; }
-  for (const x of [mesh, trunk]) { x.castShadow = x.receiveShadow = true; x.computeBoundingSphere(); x.userData.loose = true; stage.add(x); } return mesh;
+  for (const x of [mesh, trunk]) { x.castShadow = x.receiveShadow = true; x.computeBoundingSphere(); x.userData.loose = true; stage.add(x); } if (list.length > 60) mesh.userData.far = mergeGeometries(few); return mesh;
 }

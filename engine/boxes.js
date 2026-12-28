@@ -19,7 +19,7 @@ const SHAPE = { boxAt: 3, boxTurn: 4, boxHalf: 4, boxColor: 4 }, c = new THREE.C
 /** Room for boxes, more is made when needed. add(thing) gives a place, drop(place) frees it. bounds: a Sphere around boxes that stay where they are, so that they cost nothing out of view. */
 export function boxRow(material, room = 1, bounds = null) {
   const spare = [], full = [], base = shape(); let top = 0, D = {};
-  const make = (n, old) => { const g = new THREE.InstancedBufferGeometry(); g.index = base.index; g.attributes.position = base.attributes.position; g.attributes.normal = base.attributes.normal; for (const [k, size] of Object.entries(SHAPE)) { const a = new Float32Array(n * size); if (old) a.set(old[k]); D[k] = a; g.setAttribute(k, new THREE.InstancedBufferAttribute(a, size).setUsage(bounds ? THREE.StaticDrawUsage : THREE.DynamicDrawUsage)); }
+  const make = (n, old) => { const g = new THREE.InstancedBufferGeometry(); g.index = base.index; g.attributes.position = base.attributes.position; g.attributes.normal = base.attributes.normal; for (const [k, size] of Object.entries(SHAPE)) { const a = new Float32Array(n * size); if (old) a.set(old[k]); D[k] = a; g.setAttribute(k, new THREE.InstancedBufferAttribute(a, size)); }
     g.boundingSphere = bounds ?? new THREE.Sphere(); const m = new THREE.Mesh(g, material); m.castShadow = m.receiveShadow = true; m.frustumCulled = !!bounds; return m; };
   const loose = (g) => { g.attributes = {}; g.index = null; g.dispose(); }, touch = (...names) => { for (const k of names) r.mesh.geometry.attributes[k].needsUpdate = true; };
   const r = { mesh: make(room),

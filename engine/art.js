@@ -30,7 +30,7 @@ export function weld(stage, pile) {
     if (list.length === 1 && list[0].parent === pile) { stage.add(list[0]); continue; }
     const { material, castShadow, receiveShadow } = list[0], keep = ['position', 'normal', ...(material.vertexColors ? ['color'] : []), ...(material.map ? ['uv'] : [])];
     const parts = list.map((o) => { const g = o.geometry.clone().applyMatrix4(o.matrixWorld); for (const k of Object.keys(g.attributes)) if (!keep.includes(k)) g.deleteAttribute(k); if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]); g.clearGroups(); return g; });
-    const mesh = new THREE.Mesh(mergeGeometries(parts), material); Object.assign(mesh, { castShadow, receiveShadow }); stage.add(mesh); for (const g of parts) g.dispose();
+    const mesh = new THREE.Mesh(mergeGeometries(parts), material); Object.assign(mesh, { castShadow, receiveShadow }); mesh.userData.still = true; stage.add(mesh); for (const g of parts) g.dispose();
   }
 }
 function paint(geo, fn) { // per-vertex colour from position + normal
@@ -91,18 +91,19 @@ export function island(scene, { x0, x1, top, z = 3, straight = 1.2, deep = 6, cz
   const rm = shadow(new THREE.Mesh(rock, rockMat)); rm.position.set(cx, top - .3 - H / 2, cz); scene.add(rm);
 }
 
-export function scatter(scene, geo, mat, list, cast = true) {
+/** far: a simpler shape for the distance. */
+export function scatter(scene, geo, mat, list, cast = true, far = null) {
   const m = shadow(new THREE.InstancedMesh(geo, mat, list.length), cast), o = new THREE.Object3D();
   list.forEach((l, i) => { o.position.set(l[0], l[1], l[2]); o.scale.setScalar(l[3] ?? 1); o.rotation.set(0, l[4] ?? rnd(0, 6.3), 0); o.updateMatrix(); m.setMatrixAt(i, o.matrix); if (l[5]) m.setColorAt(i, new THREE.Color(l[5])); });
-  m.computeBoundingSphere(); scene.add(m); return m;
+  m.computeBoundingSphere(); m.userData.loose = true; if (far && list.length > 60) m.userData.far = far; else far?.dispose(); scene.add(m); return m;
 }
 const leafy = (color, o) => tone(color, { ...o, name: 'loose' }); // plants fade in front of the player, so they never share a material with walls
 export function dressing(scene, spots, trees, pines = [], extra = {}) { // spots: [x0, x1, top, zCentre, halfDepth]
-  const leaf = [[0, 1.75, 0, .78], [.42, 1.4, .2, .5], [-.45, 1.45, -.1, .52], [.05, 2.3, -.05, .5]].map(([x, y, z, r]) => new THREE.IcosahedronGeometry(r, 2).translate(x, y, z));
+  const crownOf = (fine) => { const leaf = [[0, 1.75, 0, .78], [.42, 1.4, .2, .5], [-.45, 1.45, -.1, .52], [.05, 2.3, -.05, .5]].map(([x, y, z, r]) => new THREE.IcosahedronGeometry(r, fine).translate(x, y, z));
   const crown = paint(mergeGeometries(leaf), (c, x, y, z) => c.set('#2f8f4a').lerp(new THREE.Color('#9be05a'), Math.min(1, Math.max(0, (y - 1.05) / 1.7)) * .85 + noise(x * 4, y * 4, z * 4) * .15));
-  const cp = crown.attributes.position; for (let i = 0; i < cp.count; i++) { const n = 1 + (noise(cp.getX(i) * 5, cp.getY(i) * 5, cp.getZ(i) * 5) - .5) * .12; cp.setXYZ(i, cp.getX(i) * n, cp.getY(i), cp.getZ(i) * n); } crown.computeVertexNormals();
-  if (trees.length) scatter(scene, crown, leafy('#ffffff', { vertexColors: true, roughness: .85 }), trees.map((t, i) => [...t, i]));
-  if (trees.length) scatter(scene, new THREE.CylinderGeometry(.1, .17, 1.3, 9).translate(0, .62, 0), leafy('#7b5236'), trees.map((t, i) => [...t, i]));
+  const cp = crown.attributes.position; for (let i = 0; i < cp.count; i++) { const n = 1 + (noise(cp.getX(i) * 5, cp.getY(i) * 5, cp.getZ(i) * 5) - .5) * .12; cp.setXYZ(i, cp.getX(i) * n, cp.getY(i), cp.getZ(i) * n); } crown.computeVertexNormals(); return crown; };
+  if (trees.length) scatter(scene, crownOf(2), leafy('#ffffff', { vertexColors: true, roughness: .85 }), trees.map((t, i) => [...t, i]), true, crownOf(1));
+  if (trees.length) scatter(scene, new THREE.CylinderGeometry(.1, .17, 1.3, 9).translate(0, .62, 0), leafy('#7b5236'), trees.map((t, i) => [...t, i]), true, new THREE.CylinderGeometry(.1, .17, 1.3, 4, 1, true).translate(0, .62, 0));
   const blade = mergeGeometries([[0, 0, 0], [.08, .5, .05], [-.07, -.5, .03], [.01, .3, -.08]].map(([x, r, z]) => new THREE.ConeGeometry(.028, .26, 4).translate(0, .12, 0).rotateZ(r * .7).rotateX(z * 4).translate(x, 0, z)));
   const tufts = [], flowers = [...(extra.flowers ?? [])], stones = [...(extra.rocks ?? [])], bushes = [...(extra.bushes ?? [])];
   for (const [a, b, y, zc, hd] of spots) {
@@ -113,18 +114,18 @@ export function dressing(scene, spots, trees, pines = [], extra = {}) { // spots
     for (let i = 0; i < n * .3; i++) bushes.push([rnd(a + .5, b - .5), y + .12, edge(false, .84, .9), rnd(.3, .48), undefined, rnd() < .5 ? '#4aa846' : '#6cc04a']);
   }
   if (pines.length) {
-    const cone = paint(mergeGeometries([[1.05, 1.5, 1.15], [.82, 1.3, 1.95], [.55, 1.1, 2.7]].map(([r, h, y]) => new THREE.ConeGeometry(r, h, 11).translate(0, y, 0))), (c, x, y) => c.set('#1f7a4c').lerp(new THREE.Color('#6cc46a'), Math.min(1, Math.max(0, (y - .6) / 2.6))));
-    scatter(scene, cone, leafy('#ffffff', { vertexColors: true, roughness: .85, flatShading: true }), pines); scatter(scene, new THREE.CylinderGeometry(.1, .16, .9, 8).translate(0, .4, 0), leafy('#7b5236'), pines);
+    const coneOf = (sides) => paint(mergeGeometries([[1.05, 1.5, 1.15], [.82, 1.3, 1.95], [.55, 1.1, 2.7]].map(([r, h, y]) => new THREE.ConeGeometry(r, h, sides, 1, sides < 9).translate(0, y, 0))), (c, x, y) => c.set('#1f7a4c').lerp(new THREE.Color('#6cc46a'), Math.min(1, Math.max(0, (y - .6) / 2.6))));
+    scatter(scene, coneOf(11), leafy('#ffffff', { vertexColors: true, roughness: .85, flatShading: true }), pines, true, coneOf(6)); scatter(scene, new THREE.CylinderGeometry(.1, .16, .9, 8).translate(0, .4, 0), leafy('#7b5236'), pines, true, new THREE.CylinderGeometry(.1, .16, .9, 4, 1, true).translate(0, .4, 0));
   }
   if (tufts.length) scatter(scene, blade, leafy('#ffffff', { roughness: .9 }), tufts, false);
   const petal = mergeGeometries([0, 1, 2, 3, 4].map(i => new THREE.SphereGeometry(.05, 8, 6).scale(1, .5, 1).translate(Math.cos(i * 1.257) * .065, .27, Math.sin(i * 1.257) * .065)));
   if (flowers.length) { scatter(scene, petal, leafy('#ffffff'), flowers); scatter(scene, new THREE.SphereGeometry(.04, 8, 6).translate(0, .29, 0), leafy('#ffb81f'), flowers.map(f => f.slice(0, 4)), false);
   scatter(scene, new THREE.CylinderGeometry(.012, .012, .26, 5).translate(0, .13, 0), leafy('#4d9a3b'), flowers.map(f => f.slice(0, 4)), false); }
   if (stones.length) scatter(scene, new THREE.DodecahedronGeometry(1, 0).scale(1.2, .75, 1), leafy('#b5ab9d', { flatShading: true, roughness: .95 }), stones);
-  if (bushes.length) scatter(scene, new THREE.IcosahedronGeometry(1, 2).scale(1.2, .85, 1), leafy('#ffffff', { roughness: .9 }), bushes);
+  if (bushes.length) scatter(scene, new THREE.IcosahedronGeometry(1, 2).scale(1.2, .85, 1), leafy('#ffffff', { roughness: .9 }), bushes, true, new THREE.IcosahedronGeometry(1, 1).scale(1.2, .85, 1));
 }
 export function pathTiles(scene, list) {
-  scatter(scene, new RoundedBoxGeometry(.82, .1, 1.25, 3, .045), std('#ffffff', { roughness: .85 }), list.map(([x, y, z = 0]) => [x, y - .035, z + rnd(-.08, .08), rnd(.92, 1.05), rnd(-.09, .09), ['#efe3c8', '#e3d4b4', '#f5ecd6'][rnd() * 3 | 0]]), false);
+  scatter(scene, new RoundedBoxGeometry(.82, .1, 1.25, 3, .045), std('#ffffff', { roughness: .85 }), list.map(([x, y, z = 0]) => [x, y - .035, z + rnd(-.08, .08), rnd(.92, 1.05), rnd(-.09, .09), ['#efe3c8', '#e3d4b4', '#f5ecd6'][rnd() * 3 | 0]]), false).userData.loose = false;
 }
 
 export function starGeo(r, depth, bevel = .04) {
@@ -219,7 +220,7 @@ export function hero(scene, color = '#ff7d3b', fine = 1 /* 0.5: a quarter of the
 }
 export function particles(scene, N = 220) {
   const m = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), std('#fff', { roughness: .8, emissive: '#fff', emissiveIntensity: .12 }), N), P = [], o = new THREE.Object3D(), c = new THREE.Color(); m.frustumCulled = false; let k = 0;
-  let lights = null; const beam = () => { const n = 128, c2 = document.createElement('canvas'); c2.width = c2.height = n; const g = c2.getContext('2d'); g.translate(n / 2, n / 2); const r = g.createRadialGradient(0, 0, 0, 0, 0, n / 2); r.addColorStop(0, '#fff'); r.addColorStop(.18, 'rgba(255,255,255,.75)'); r.addColorStop(.5, 'rgba(255,255,255,.12)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; for (let i = 0; i < 7; i++) { g.rotate(.9); g.beginPath(); g.moveTo(0, -9); g.lineTo(n * (i % 2 ? .49 : .3), 0); g.lineTo(0, 9); g.fill(); } g.beginPath(); g.arc(0, 0, n * .2, 0, 7); g.fill(); const map = new THREE.CanvasTexture(c2); return [0, 1, 2, 3].map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); s.visible = false; s.life = 0; s.renderOrder = 9; scene.add(s); return s; }); }; let turnOf = 0, dusty = null; const cloud = () => { const n = 128, c2 = document.createElement('canvas'); c2.width = c2.height = n; const g = c2.getContext('2d'); for (let i = 0; i < 26; i++) { const a = i * 2.4, q = Math.sqrt(i / 26) * n * .27, x = n / 2 + Math.cos(a) * q, y = n / 2 + Math.sin(a) * q, R = n * (.1 + (i * 7 % 5) * .022), r = g.createRadialGradient(x, y, 0, x, y, R); r.addColorStop(0, `rgba(255,255,255,${.2 + (i * 3 % 4) * .06})`); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, n, n); } const map = new THREE.CanvasTexture(c2); const list = Array.from({ length: 48 }, () => ({ position: new THREE.Vector3(), visible: false, life: 0 })), geo = new THREE.PlaneGeometry(1, 1), fade = new THREE.InstancedBufferAttribute(new Float32Array(48), 1), mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }), sheet = new THREE.InstancedMesh(geo, mat, 48); geo.setAttribute('fade', fade); fade.setUsage(THREE.DynamicDrawUsage); mat.opacityNode = picture(map).a.mul(each('fade')); mat.colorNode = picture(map).rgb; sheet.setColorAt(0, c.set('#fff')); sheet.renderOrder = 8; sheet.frustumCulled = false; sheet.visible = false; sheet.userData.fx = true; scene.add(sheet); return Object.assign(list, { sheet, fade }); };
+  let lights = null; const beam = () => { const n = 128, c2 = document.createElement('canvas'); c2.width = c2.height = n; const g = c2.getContext('2d'); g.translate(n / 2, n / 2); const r = g.createRadialGradient(0, 0, 0, 0, 0, n / 2); r.addColorStop(0, '#fff'); r.addColorStop(.18, 'rgba(255,255,255,.75)'); r.addColorStop(.5, 'rgba(255,255,255,.12)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; for (let i = 0; i < 7; i++) { g.rotate(.9); g.beginPath(); g.moveTo(0, -9); g.lineTo(n * (i % 2 ? .49 : .3), 0); g.lineTo(0, 9); g.fill(); } g.beginPath(); g.arc(0, 0, n * .2, 0, 7); g.fill(); const map = new THREE.CanvasTexture(c2); return [0, 1, 2, 3].map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); s.visible = false; s.life = 0; s.renderOrder = 9; scene.add(s); return s; }); }; let turnOf = 0, dusty = null; const cloud = () => { const n = 128, c2 = document.createElement('canvas'); c2.width = c2.height = n; const g = c2.getContext('2d'); for (let i = 0; i < 26; i++) { const a = i * 2.4, q = Math.sqrt(i / 26) * n * .27, x = n / 2 + Math.cos(a) * q, y = n / 2 + Math.sin(a) * q, R = n * (.1 + (i * 7 % 5) * .022), r = g.createRadialGradient(x, y, 0, x, y, R); r.addColorStop(0, `rgba(255,255,255,${.2 + (i * 3 % 4) * .06})`); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, n, n); } const map = new THREE.CanvasTexture(c2); const list = Array.from({ length: 48 }, () => ({ position: new THREE.Vector3(), visible: false, life: 0 })), geo = new THREE.PlaneGeometry(1, 1), fade = new THREE.InstancedBufferAttribute(new Float32Array(48), 1), mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false }), sheet = new THREE.InstancedMesh(geo, mat, 48); geo.setAttribute('fade', fade); mat.opacityNode = picture(map).a.mul(each('fade')); mat.colorNode = picture(map).rgb; sheet.setColorAt(0, c.set('#fff')); sheet.renderOrder = 8; sheet.frustumCulled = false; sheet.visible = false; sheet.userData.fx = true; scene.add(sheet); return Object.assign(list, { sheet, fade }); };
   const spin = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1), face = new THREE.Matrix4(), big = new THREE.Vector3();
   o.scale.setScalar(0); o.updateMatrix(); for (let i = 0; i < N; i++) { P.push({ l: 0 }); m.setMatrixAt(i, o.matrix); m.setColorAt(i, c); } scene.add(m);
   return {

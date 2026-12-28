@@ -10,6 +10,7 @@ import { dress, strips, DRESSED } from './kit.js';
 import * as art from './art.js';
 import { rehearse } from './warm.js';
 import { createStock } from './stock.js';
+import { createFar } from './far.js';
 import { createTags } from './tags.js';
 import { createCrowd } from './crowd.js';
 import { deinterleaveGeometry } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -57,7 +58,7 @@ async function main() {
   };
   /** Cars, the small map: only for scenes that have them. */
   let garage = null, map = null; const park = async () => { garage?.free(); garage = null; if (scene.logic || scene.things.some((t) => t.kind === 'car')) { garage = (await import('./carbody.js')).createCarBodies({ stage, sim, puffs, cover: (m) => air?.cover(m), pose: (t) => { pose(t, blend); return [pb, qb]; }, model: async (f) => (await readModel({ file: f })).root }); await garage.start(); if (garage.cars.size) puffs.ready(); } map?.free(); map = scene.map ? (await import('./map.js')).createMap(scene, sim) : null; $('speed').className = map ? 'pill up' : 'pill'; };
-  let props = createCrowd(stage); const shows = new Map(), roots = new Map(); let follow = [], content = [], moving = []; const build = async () => {
+  let props = createCrowd(stage); const shows = new Map(), roots = new Map(); let follow = [], content = [], moving = [], far = null; const wide = scene.things.length > 150; const build = async () => {
     const kept = new Set(stage.children); art.reseed(); roots.clear(); kit = dress(stage, sim, scene, { ...look.preset, dark: look.u.night }, renderer);
     if (scene.strips.length || scene.land) strips(stage, scene, { night: look.u.night, renderer, paint: () => paint, pics: () => pics });
     extras = scene.effects.length || scene.lights.length ? (await import('./effects.js')).createEffects({ scene, look, pics }) : null;
@@ -78,7 +79,7 @@ async function main() {
     for (const [id, o] of linked) { const pivot = new THREE.Group(); pivot.position.fromArray(sim.things.get(id).at); stage.add(pivot); pivot.updateMatrixWorld(); pivot.attach(o); follow.push([id, pivot]); all.push(pivot); if (crowded) herd.push([id, { group: pivot, still: false }]); }
   }
 
-  withoutLamps(stage); content = stage.children.filter((o) => !kept.has(o)); if (air) { air.cover(stock.solid); air.cover(stock.slab); for (const c of content) c.traverse((o) => { if (o.isMesh && !o.userData.fx) air.lay(o); if (o.isMesh && !o.userData.fx) for (const m of [o.material].flat()) air.cover(m); }); }
+  withoutLamps(stage); far = createFar(stage, stage.children.filter((o) => !kept.has(o)), scene.look.view); content = stage.children.filter((o) => !kept.has(o)); if (air) { air.cover(stock.solid); air.cover(stock.slab); for (const c of content) c.traverse((o) => { if (o.isMesh && !o.userData.fx) air.lay(o); if (o.isMesh && !o.userData.fx) for (const m of [o.material].flat()) air.cover(m); }); }
   for (const loose of [true, false]) for (const c of content) if (!c.userData.fx && !!c.userData.loose === loose) c.traverse((o) => { if (o.isMesh && !o.userData.fx) for (const m of [o.material].flat()) seeThrough(m, loose); });
   for (const [id, n] of herd) props.add(id, n); props.settle();
   kit.settle((o) => { for (const m of [o.material].flat()) { air?.cover(m); seeThrough(m); } });
@@ -125,7 +126,7 @@ async function main() {
     garage?.tick(sim, snap ? 0 : dt, clock);
     stock.tick(sim, (t) => { pose(t, k); return [pb, qb]; });
     follow.forEach(([id, g], i) => { const t = sim.things.get(id); pose(t, k); g.visible = t.alive; g.position.copy(pb); g.quaternion.copy(qb); if (t.kind === 'coin') { g.position.y += Math.sin(clock * 2.5 + i) * 0.07; g.rotation.y = clock * 2.2 + i * 0.4; } }); props.tick((id) => roots.has(id) || !!sim.things.get(id)?.alive);
-    if (firstPerson) { if (manual) face(); camera.position.set(at.x, at.y + P.height * 0.88, at.z); aim.fromArray(gaze()).add(camera.position); } else if (behind) chase(dt, snap, Math.hypot(v[0], v[2])); else { aim.lerp(pa.set(at.x, at.y + 1, at.z), snap ? 1 : 1 - Math.exp(-7 * dt)); camera.position.copy(aim).add(swing()); } camera.lookAt(aim); hand?.update(snap ? 0 : dt, clock, Math.hypot(v[0], v[2]), sim.player.grounded); look.focus.copy(aim); extras?.tick(clock, snap ? 0 : dt); air?.tick(clock); camera.updateMatrixWorld(); tags.tick(sim, clock, frameEvents); mine?.tick?.({ dt: snap ? 0 : dt, clock, k, events: frameEvents }); noise?.(frameEvents, sim);
+    if (firstPerson) { if (manual) face(); camera.position.set(at.x, at.y + P.height * 0.88, at.z); aim.fromArray(gaze()).add(camera.position); } else if (behind) chase(dt, snap, Math.hypot(v[0], v[2])); else { aim.lerp(pa.set(at.x, at.y + 1, at.z), snap ? 1 : 1 - Math.exp(-7 * dt)); camera.position.copy(aim).add(swing()); } camera.lookAt(aim); hand?.update(snap ? 0 : dt, clock, Math.hypot(v[0], v[2]), sim.player.grounded); look.focus.copy(aim); extras?.tick(clock, snap ? 0 : dt); air?.tick(clock); camera.updateMatrixWorld(); tags.tick(sim, clock, frameEvents); mine?.tick?.({ dt: snap ? 0 : dt, clock, k, events: frameEvents }); far?.tick(camera.position); if (wide) stock.near(camera.position, scene.look.view); noise?.(frameEvents, sim);
     player.screen.value.set(0.5, 0.5); pa.set(at.x, at.y + P.height * 0.5, at.z); camera.updateMatrixWorld(); player.depth.value = pa.distanceTo(camera.position); player.feet.value = at.y; look.optics?.tick(firstPerson ? sim.look(60)?.distance ?? 12 : player.depth.value);
     if (!firstPerson) { const c = camera.position, hid = !behind && [0.35, 0.95].some((h) => { const to = [at.x - c.x, at.y + P.height * h - c.y, at.z - c.z], hit = sim.ray([c.x, c.y, c.z], to, 60, true); return hit && hit.distance < Math.hypot(...to) - 1.1; }); player.open.value += ((hid ? 1 : 0) - player.open.value) * (snap ? 1 : 1 - Math.exp(-10 * dt)); }
     pa.project(camera); player.screen.value.set((pa.x + 1) / 2, (1 - pa.y) / 2);

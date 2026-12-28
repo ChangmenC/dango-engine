@@ -17,7 +17,9 @@ const wave = (t) => { const p = t - Math.floor(t), u = p < 0.5 ? p * 2 : 2 - p *
 
 /** RAPIER: an initialised rapier3d module. scene: from normalize(). files: { "assets/x.glb": Uint8Array }. logic: optional module. save: what earlier runs and levels kept. */
 export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
-  const world = new RAPIER.World({ x: 0, y: scene.gravity, z: 0 });
+  const world = new RAPIER.World({ x: 0, y: scene.gravity, z: 0 }), recount = world.mapNewSoftBodies;
+  // After every step Rapier's JavaScript looks at each body and collider again, in case a soft body was torn in two. Thousands of trees and no soft body: nothing to look for.
+  if (recount) world.mapNewSoftBodies = function () { if (this.softBodies.len()) recount.call(this); };
   world.timestep = DT;
   const things = new Map(), byCollider = new Map(), events = [], modelStats = {};
   const P = scene.player, half = P.height / 2 - P.radius;

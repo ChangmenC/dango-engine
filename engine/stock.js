@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { boxMaterial, boxRow } from './boxes.js';
 import { pile, row, shelfLife } from './crowd.js';
 
-const CELL = 24, MANY = 150;
+const CELLS = [24, 48, 96], MANY = 150;
 /** env: { stage, paint(): finish.js, once a scene needs it, pics(): file -> texture, cover(material): weather on it, shown(thing) } */
 export function createStock({ stage, paint, pics, cover, shown }) {
   const solid = new THREE.MeshStandardMaterial({ roughness: 0.62 }), slab = boxMaterial(), geos = new Map(), shelves = new Map(), all = new Map(), o = new THREE.Object3D(), col = new THREE.Color(); let lit = null, was = null, seen = -1, framed = new Map(), hung = null;
@@ -22,7 +22,7 @@ export function createStock({ stage, paint, pics, cover, shown }) {
   };
   const plan = new Map();
   /** Still boxes of the first scene, by area: a shelf out of view costs nothing. */
-  const survey = (list) => { plan.clear(); const still = list.filter((t) => t.box && !live(t) && !t.finish && !t.picture), cells = new Map(); if (still.length <= MANY && still.length) { for (const t of still) cells.set(t, 'all'); } else for (const t of still) cells.set(t, Math.max(...t.box) < CELL * 2 ? `${Math.round(t.at[0] / CELL)},${Math.round(t.at[2] / CELL)}` : 'big');
+  const survey = (list) => { plan.clear(); const still = list.filter((t) => t.box && !live(t) && !t.finish && !t.picture), cells = new Map(); if (still.length <= MANY && still.length) { for (const t of still) cells.set(t, 'all'); } else { const at = (t, c) => `${Math.round(t.at[0] / c)},${Math.round(t.at[2] / c)}`, cell = CELLS.find((c) => still.length / new Set(still.map((t) => at(t, c))).size > 24) ?? CELLS.at(-1); /* thinly spread: larger areas */ for (const t of still) cells.set(t, Math.max(...t.box) < cell * 2 ? at(t, cell) : 'big'); }
     const lots = new Map(); for (const [t, k] of cells) { const key = `${k}|${!!t.glow}`; cells.set(t, key); lots.has(key) ? lots.get(key).push(t) : lots.set(key, [t]); }
     for (const [key, l] of lots) { const b = new THREE.Box3(), p = new THREE.Vector3(); for (const t of l) { const r = Math.hypot(...t.box) / 2; b.expandByPoint(p.set(t.at[0] - r, t.at[1] - r, t.at[2] - r)).expandByPoint(p.set(t.at[0] + r, t.at[1] + r, t.at[2] + r)); } plan.set(key, { room: l.length, bounds: b.getBoundingSphere(new THREE.Sphere()) }); } return cells; };
   /** Sizes and shelves that nobody uses any more are cleared away, the oldest first. */
@@ -41,6 +41,8 @@ export function createStock({ stage, paint, pics, cover, shown }) {
       if (sim !== was || sim.changes !== seen) { refresh(sim); was = sim; seen = sim.changes; } const touched = new Set();
       for (const e of all.values()) { const { t, s, i } = e; if (!e.fresh && e.alive === t.alive && !live(t)) continue; const [p, q] = place(t); e.fresh = false; e.alive = t.alive; if (e.box) s.put(i, p, q, t.alive); else { o.position.copy(p); o.quaternion.copy(q); o.scale.setScalar(!t.alive ? 0 : round(t) ? t.sphere : 1); o.updateMatrix(); s.put(i, o.matrix); } touched.add(s); }
       for (const s of touched) s.done(); },
+    /** Areas that lie wholly in the haze are left out. */
+    near(eye, reach) { for (const [key, s] of shelves) { const b = key.startsWith('box|') && s.mesh.geometry.boundingSphere; if (b && b.radius > 0) s.mesh.visible = b.center.distanceTo(eye) - b.radius < reach; } },
     clear() { for (const s of shelves.values()) s.free(); shelves.clear(); all.clear(); used.clear(); sizes.clear(); was = null; },
   };
 }
