@@ -15,7 +15,7 @@ test('P stops the time and starts it again', async () => {
 });
 test('- and = change the volume, M mutes, both are remembered; a hidden page is silent', async () => {
   await p.keyboard.press('Minus'); assert.equal(await p.evaluate(() => localStorage.dangoVolume), '0.9'); await wait(60); assert.equal(await text('toast'), '音量 90%'); await p.keyboard.press('KeyM'); assert.equal(await p.evaluate(() => localStorage.dangoMute), '1'); await p.keyboard.press('KeyM'); assert.equal(await p.evaluate(() => localStorage.dangoMute), '');
-  const hide = (on) => p.evaluate(async (h) => { Object.defineProperty(document, 'hidden', { value: h, configurable: true }); document.dispatchEvent(new Event('visibilitychange', { bubbles: true })); await new Promise((r) => setTimeout(r, 250)); return window.__audio.state; }, on); assert.equal(await hide(true), 'suspended'); assert.equal(await hide(false), 'running');
+  const hide = (on) => p.evaluate(async (h) => { Object.defineProperty(document, 'hidden', { value: h, configurable: true }); document.dispatchEvent(new Event('visibilitychange', { bubbles: true })); const want = h ? 'suspended' : 'running'; for (let i = 0; i < 40 && window.__audio.state !== want; i++) await new Promise((r) => setTimeout(r, 50)); return window.__audio.state; }, on); assert.equal(await hide(true), 'suspended'); assert.equal(await hide(false), 'running');
 });
 test('a sound of a thing on the right comes from the right', async () => { await p.keyboard.press('ShiftLeft', { delay: 60 }); await wait(150); const pan = await p.evaluate(() => window.__pans.at(-1)?.pan.value); assert.ok(pan > 0.3, `pan ${pan}`); });
 test('a controller walks, jumps, uses the own keys and pauses', async () => {

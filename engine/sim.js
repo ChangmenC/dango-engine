@@ -3,12 +3,13 @@ import './same.js'; // first: the same Math everywhere
 import { readGlb, bounds, compose, yawQuat } from './glb.js';
 import { createCars } from './car.js';
 import { createTrack } from './track.js';
-import { normalize, BODY, FINISHES, WAYS } from './schema.js';
+import { normalize, BODY, FINISHES, WAYS, MARKS } from './schema.js';
 import { createWalkers } from './walk.js';
 import { curveOf, sweep } from './curve.js';
 import { landOf } from './land.js';
 import { createAreas } from './areas.js';
 import { createAsk } from './ask.js';
+import { createJoints } from './joints.js';
 export const DT = 1 / 60;
 const TOUCH = new Set(['coin', 'goal', 'hazard', 'checkpoint', 'spring', 'trigger']);
 const V = (a) => ({ x: a[0], y: a[1], z: a[2] });
@@ -35,6 +36,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
   let api = null; const walkers = createWalkers({ world, RAPIER, things, scene, mover: (handle) => (handle === null ? [0, 0, 0] : things.get(byCollider.get(handle))?.step ?? [0, 0, 0]), sim: () => api });
   const cars = createCars({ world, RAPIER, things, scene, sim: () => api, changes: () => changes });
   const emit = (type, id, extra) => events.push({ frame: state.frame, type, ...(id ? { id } : {}), ...extra });
+  const joints = createJoints({ world, RAPIER, things });
   const asking = createAsk(state, emit, () => { vel = [0, vel[1], 0]; }, files);
   const register = (t, body, collider) => { changes++; walkers?.wild(); things.set(t.id, { ...t, body, collider, alive: true, inside: false }); byCollider.set(collider.handle, t.id); if (t.kind === 'hazard') walkers.ground.danger(); if (t.kind === 'walker') walkers.init(things.get(t.id)); else if (t.kind === 'car') cars.init(things.get(t.id)); else if (!t.mass && !t.move && !still) walkers.changed(); };
 
@@ -95,7 +97,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
   const track = scene.track ? createTrack({ scene, sim: () => api, runners: () => [['player', feet(), vel, 4], ...cars.all().filter((t) => t.id !== driving && t.follow === scene.track.path).map((t) => { const p = t.body.translation(), v = t.body.linvel(); return [t.id, [p.x, p.y, p.z], [v.x, v.y, v.z], 4]; })] }) : null;
   const recover = (id, at) => { const t = things.get(id), me = id === driving ? 'player' : id, [p, yaw] = at ? [at, state.spawnYaw ?? t.yaw] : track?.of[me] ? track.back(me) : t.follow ? (() => { const c = curveOf(scene, t.follow), n = c.near(A(t.body.translation())), q = c.at(n.s, t.side ?? 0); return [q.at, q.yaw]; })() : [[t.at[0], t.at[1] - t.box[1] / 2, t.at[2]], t.yaw]; cars.put(t, add3(p, 0.15), yaw); if (id === driving) sit(); };
   const doomed = []; /* spawned, then removed: forgotten once they have fallen over, or a long game gets slower and slower */
-  const remove = (id) => { const t = things.get(id); if (t?.alive) { t.alive = false; if (t.spawned) doomed.push([state.frame + 120, t]); t.collider.setEnabled(false); if (!t.mass && !t.move && t.kind !== 'walker' && !TOUCH.has(t.kind)) walkers.changed(); if (t.kind === 'hazard') walkers.ground.danger(true); } };
+  const remove = (id, how) => { const t = things.get(id); if (t?.alive) { t.alive = false; if (t.walk) { if (how) { for (const k of Object.keys(how)) if (!['push', 'stay'].includes(k)) throw new Error(`remove: unknown field "${k}". It knows push [x, y, z] and stay (seconds).`); if (how.push) real(how.push, 'remove: push'); if (how.stay !== undefined) within(how.stay, 0, Infinity, 'remove: stay'); } t.fell = { push: how?.push ?? [0, 0, 0], stay: how?.stay ?? 1.9 }; } if (t.spawned) { const at = state.frame + Math.max(120, Math.ceil((t.fell?.stay ?? 0) * 60)); if (at < Infinity) { doomed.push([at, t]); doomed.sort((a, b) => a[0] - b[0]); } } t.collider.setEnabled(false); if (!t.mass && !t.move && t.kind !== 'walker' && !TOUCH.has(t.kind)) walkers.changed(); if (t.kind === 'hazard') walkers.ground.danger(true); } };
 
   api = {
     scene, state, events, things, modelStats, world, RAPIER, capsule,
@@ -139,6 +141,14 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
     look(max = 100) { return api.ray(api.eye, api.aim, max); },
     /** A line of text: without an id in the middle of the screen, with one in a bubble over that head. */
     say(text, id) { emit('say', id, { text }); },
+    /** Tie things together while playing: join('crate', { how: 'rope', to: [0, 8, 0], length: 3 }); the same fields as "join" in the scene. unjoin(id) lets go. joint(id) -> { how, to, length, angle }. */
+    join(id, o) { joints.join(id, o); }, unjoin(id, to) { return joints.unjoin(id, to); }, joint(id, to) { return joints.joint(id, to); }, joints,
+    /** Leave a mark on a surface: mark('hole', sim.look(50)), mark('foot', 'player', { turn: sim.state.facing }), mark('logo.png', [x, y, z]). The place is what ray() or look() found, an id (the ground under it) or a place on the ground. */
+    mark(what, hit, o = {}) {
+      if (!(what in MARKS) && !(/\.(png|jpe?g|webp|avif)$/i.test(what ?? '') && files[what])) throw new Error(`mark: "${what}" is unknown. There is ${Object.keys(MARKS).join(', ')}, or a picture named in "assets".`); for (const k of Object.keys(o)) if (!['size', 'color', 'turn', 'life', 'flip', 'strength'].includes(k)) throw new Error(`mark: unknown field "${k}". It knows size, color, turn, life, flip, strength.`); if (!hit) return; const { size = MARKS[what] ?? 1 } = o; within(size, 0.01, 60, 'mark: size'); if (o.life !== undefined) within(o.life, 0, Infinity, 'mark: life');
+      if (typeof hit === 'string' || Array.isArray(hit)) { const p = typeof hit === 'string' ? api.position(hit) : real(hit, 'mark: place'); if (!p) return; hit = api.ray([p[0], p[1] + 0.3, p[2]], [0, -1, 0], 2); if (!hit) return; }
+      emit('mark', null, { what, at: hit.at.map((v) => +v.toFixed(4)), normal: hit.normal, on: hit.id, ...o, size, turn: o.turn ?? (what === 'hole' || what === 'scorch' || what === 'splat' || what === 'crack' ? events.length * 137 % 360 : 0) });
+    },
     /** How a hit feels. Only what players see and feel changes, never the steps: tests and hashes stay the same.
      *  shake(0..1, from): the picture shakes; weaker the farther away `from` (id or place) is. */
     shake(k = 0.5, from) { within(k, 0, 1, 'shake: strength'); const p = from === undefined ? null : Array.isArray(from) ? from : api.position(from), f = feet(); if (p) k /= 1 + (Math.hypot(p[0] - f[0], p[1] - f[1], p[2] - f[2]) / 10) ** 2; if (k > 0.02) emit('feel', null, { shake: +k.toFixed(3) }); },
@@ -174,14 +184,15 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
       if (velocity) real(velocity, 'spawn: velocity');
       const { scene: one, errors } = normalize({ things: [{ id: `spawn${++spawned}`, ...raw }], figures: scene.figures }, scene.strips.map((s) => s.id)), t = one?.things[0]; if (!errors.length && !t) throw new Error(`spawn: "${raw.kind}" is only for the scene file; while playing, spawn takes boxes, balls, capsules, coins, springs, hazards, checkpoints, triggers and walkers.`);
       if (errors.length || things.has(t.id)) throw new Error(`spawn: ${errors[0] ?? `id "${t.id}" is already used`}`);
-      add(t); things.get(t.id).spawned = true; if (velocity) things.get(t.id).body.setLinvel(V(velocity), true); return t.id;
+      add(t); things.get(t.id).spawned = true; if (velocity) things.get(t.id).body.setLinvel(V(velocity), true); for (const j of t.join ?? []) joints.join(t.id, j); return t.id;
     },
     despawn(id) { const t = things.get(id); if (t) { changes++; walkers.wild(); if (t.kind === 'walker') walkers.left(); else if (!still && !t.mass && !t.move && !TOUCH.has(t.kind)) walkers.changed(); if (t.kind === 'hazard') walkers.ground.danger(true); byCollider.delete(t.collider.handle); world.removeRigidBody(t.body); things.delete(id); } },
     /** First thing hit, walkers included; `walls` true: look through walkers; 2: and past the ground of an endless land. */
     ray(from, dir, max = 100, walls = false) {
       const l = Math.hypot(...dir) || 1;
-      const hit = world.castRay(new RAPIER.Ray(V(from), V(dir.map((d) => d / l))), max, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, walls ? (walls === 2 ? 0xfffffff5 : 0xfffffffd) : undefined, hull());
-      return hit ? { id: byCollider.get(hit.collider.handle), distance: hit.timeOfImpact } : null;
+      if (walls) { const hit = world.castRay(new RAPIER.Ray(V(from), V(dir.map((d) => d / l))), max, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, walls === 2 ? 0xfffffff5 : 0xfffffffd, hull()); return hit ? { id: byCollider.get(hit.collider.handle), distance: hit.timeOfImpact } : null; }
+      const hit = world.castRayAndGetNormal(new RAPIER.Ray(V(from), V(dir.map((d) => d / l))), max, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, hull()), d = hit?.timeOfImpact;
+      return hit ? { id: byCollider.get(hit.collider.handle), distance: d, at: from.map((v, i) => v + dir[i] / l * d), normal: A(hit.normal) } : null;
     },
     /** ids("wall") -> every living "wall.0", "wall.1"... made by repeat */
     ids(prefix) { return [...things.values()].filter((t) => t.alive && t.id.startsWith(`${prefix}.`)).map((t) => t.id); },
@@ -200,7 +211,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
         t.step = step; if (t.id === groundId) ride = step;
         t.body.setLinvel(V(step.map((n) => n / DT)), true);
       }
-      areas?.step(feet()); cars.step(input, driving); world.step(); cars.after(); // platforms and crates move first, then the player reacts to where they are now
+      areas?.step(feet()); cars.step(input, driving); if (joints.list.length) joints.tidy(); world.step(); cars.after(); // platforms and crates move first, then the player reacts to where they are now
       for (const t of things.values()) if (t.move) t.body.setLinvel({ x: 0, y: 0, z: 0 }, false); // or the controller would carry the rider a second time
       if (ride.some((n) => n)) { const p = body.translation(); body.setTranslation({ x: p.x + ride[0], y: p.y + ride[1], z: p.z + ride[2] }, true); world.propagateModifiedBodyPositionsToColliders(); }
       const walk = P.walk && !driving; let ix = input.x ?? 0, iz = input.z ?? 0; const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; } if (len > 0.1 && !driving) { const l = Math.hypot(ix, iz); state.facing = [ix / l, iz / l]; }
@@ -270,6 +281,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
     if (logic?.area && scene.win.includes('all-coins')) throw new Error(`${scene.logic}: with area() there is always another coin, so scene.win cannot be "${scene.win}". Use "win": "none" or "goal", or call sim.win() in tick().`);
     areas = createAreas({ scene, logic, field: scene.land?.endless ? field : null, ground: field, sim: () => api, files, world, RAPIER, byCollider, quat: yawQuat, add, despawn: (id) => api.despawn(id), part: (box) => walkers.part(box), quiet: (f) => { still = true; try { f(); } finally { still = false; } } }); areas.begin(feet()); state.totalCoins = 0;
   }
+  for (const t of scene.things) if (t.join) for (const j of t.join) joints.join(t.id, j);
   world.step(); // builds the query structures so frame 1 can already collide
   logic?.start?.(api);
   if (P.drive) drive(P.drive); track?.step(0);

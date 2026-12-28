@@ -2,6 +2,8 @@
 import { curveOf } from './curve.js';
 import { hills, landOf } from './land.js';
 import { WORDS } from './words.js';
+import { wrongJoin } from './joints.js';
+export const MARKS = { hole: 0.16, scorch: 2, splat: 1, foot: 0.3, crack: 1, arrow: 1, circle: 1 }; // what sim.mark knows, and how large it is
 export const KINDS = ['solid', 'coin', 'goal', 'hazard', 'checkpoint', 'spring', 'trigger', 'decor', 'light', 'neon', 'effect', 'picture', 'walker', 'car', 'strip', 'land'];
 export const SKINS = ['plain', 'grass', 'planks', 'crate', 'stone', 'tiles', 'asphalt', 'brick', 'wood', 'plaster', 'tatami', 'snow', 'glass', 'building', 'cobble', 'concrete', 'metal', 'roof', 'dirt', 'sand'];
 export const DECOR = ['tree', 'pine', 'bush', 'rock', 'flower', 'sign', 'crate', 'island', 'lamp', 'lantern', 'bench', 'plant', 'cabin', 'oak'];
@@ -20,7 +22,7 @@ export const FINISHES = ['carpaint', 'chrome', 'gold', 'silver', 'copper', 'stee
 /** How a new art style comes in. */
 export const WAYS = ['fade', 'wipe', 'circle', 'brush'];
 const PICTURE = /\.(png|jpe?g|webp|avif)$/i, inside = (f) => typeof f === 'string' && !/(^|[\\/])\.\.([\\/]|$)|^[\\/]|^\w:/.test(f);
-const THING = ['id', 'kind', 'box', 'sphere', 'capsule', 'at', 'yaw', 'color', 'mass', 'move', 'power', 'friction', 'bounce', 'hidden', 'skin', 'dress', 'repeat', 'model', 'scale', 'glow', 'finish', 'picture', 'solid'];
+const THING = ['id', 'kind', 'box', 'sphere', 'capsule', 'at', 'yaw', 'color', 'mass', 'move', 'power', 'friction', 'bounce', 'hidden', 'skin', 'dress', 'repeat', 'model', 'scale', 'glow', 'finish', 'picture', 'join', 'solid'];
 /** What stops you when decor is "solid": radius and height of the trunk, or the box. */
 export const BODY = { tree: [0.22, 2], pine: [0.22, 2.4], oak: [0.3, 3], lamp: [0.12, 3.3], rock: [0.42, 0.55], bush: [0.4, 0.6], plant: [0.25, 0.8], sign: [0.12, 1.2], crate: [1, 1, 1], bench: [1.7, 0.5, 0.5] };
 const STRIP = ['id', 'kind', 'path', 'loop', 'along', 'width', 'thick', 'side', 'lift', 'from', 'to', 'every', 'dash', 'color', 'skin', 'finish', 'picture', 'water', 'solid', 'hidden', 'friction', 'bounce'], ROW = ['along', 'every', 'side', 'lift', 'from', 'to', 'spread', 'scatter', 'in', 'away'], LAND = ['id', 'kind', 'size', 'at', 'hills', 'wave', 'seed', 'edge', 'flat', 'blend', 'cell', 'skin', 'color', 'friction'];
@@ -164,8 +166,8 @@ export function normalize(raw, given = [], within = null) {
     }
     if (!r) { list.push([where, Array.isArray(t.color) ? { ...t, color: t.color[0] } : t]); continue; }
     if (!vec(r.count) || !vec(r.step) || !vec(t.at) || r.count.some((n) => n < 1 || n > 200) || r.count[0] * r.count[1] * r.count[2] > 2000) { err(where, '"repeat" needs "count": [nx, ny, nz] and "step": [dx, dy, dz] (at most 2000 copies); "at" is the first copy.'); continue; }
-    const { repeat, ...one } = t; let n = 0;
-    for (let y = 0; y < r.count[1]; y++) for (let x = 0; x < r.count[0]; x++) for (let z = 0; z < r.count[2]; z++) { const k = [x, y, z]; list.push([where, { ...one, id: `${t.id}.${n}`, at: t.at.map((v, a) => +(v + k[a] * r.step[a]).toFixed(4)), color: Array.isArray(t.color) ? t.color[(x + y + z) % t.color.length] : t.color }]); if (t.color === undefined) delete list.at(-1)[1].color; n++; }
+    const { repeat, ...one } = t; let n = 0; const row = r.count[0] * r.count[1] * r.count[2], link = (i, at) => { const all = [t.join].flat().filter(Boolean).flatMap((j) => { if (j.to !== 'before') return [j]; const { ends = [], ...o } = j, ya = -(t.yaw ?? 0) * Math.PI / 180, S = [r.step[0] * Math.cos(ya) + r.step[2] * Math.sin(ya), r.step[1], r.step[2] * Math.cos(ya) - r.step[0] * Math.sin(ya)], half = S.map((v) => v / 2), flat = [-S[2], 0, S[0]], first = { ...o, axis: o.axis ?? (Math.hypot(...flat) ? flat : [0, 0, 1]), at: o.at ?? half.map((v) => -v) }; return [...(i ? [{ ...first, to: `${t.id}.${i - 1}` }] : ends[0] ? [{ ...first, to: ends[0] }] : []), ...(i === row - 1 && ends[1] ? [{ ...first, at: first.at.map((v) => -v), to: ends[1] }] : [])]; }); return all.length ? { join: all } : { join: undefined }; };
+    for (let y = 0; y < r.count[1]; y++) for (let x = 0; x < r.count[0]; x++) for (let z = 0; z < r.count[2]; z++) { const k = [x, y, z]; list.push([where, { ...one, id: `${t.id}.${n}`, at: t.at.map((v, a) => +(v + k[a] * r.step[a]).toFixed(4)), color: Array.isArray(t.color) ? t.color[(x + y + z) % t.color.length] : t.color }]); if (t.color === undefined) delete list.at(-1)[1].color; if (t.join) { const o = list.at(-1)[1]; Object.assign(o, link(n)); if (!o.join) delete o.join; } n++; }
   }
   // Lamps, neon and effects are only seen, never touched, so physics does not get them.
   const extra = (t, where) => {
@@ -211,6 +213,7 @@ export function normalize(raw, given = [], within = null) {
     if (kind === 'decor' && !DECOR.includes(t.model)) err(where, `decor needs "model": ${DECOR.join(', ')}.${t.model ? ` "${t.model}" is none of them.${near(String(t.model), DECOR)}` : ''}`);
     if (!thing.box && !thing.sphere && !thing.capsule) err(where, 'needs a shape: "box": [w, h, d], "sphere": radius or "capsule": [radius, height].');
     if (thing.box && !(vec(thing.box) && thing.box.every((n) => n > 0))) err(where, '"box" must be [width, height, depth], all above 0 (full sizes, not halves).');
+    if (thing.join !== undefined) { thing.join = [thing.join].flat(); if (!thing.mass) err(where, '"join" is for things with "mass".'); for (const j of thing.join) { const w = wrongJoin(j) ?? (j.to === 'before' ? '"to": "before" is for things made by "repeat".' : null); if (w) err(`${where}.join`, w); } }
     if (!vec(thing.at)) err(where, 'needs "at": [x, y, z] (the CENTER of the shape; for decor the spot on the ground).');
     if (thing.move) {
       keys(thing.move, ['to', 'seconds', 'phase'], `${where}.move`);

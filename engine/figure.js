@@ -52,7 +52,7 @@ export function figure(stage, name, spec, color, fine = 1) {
   for (const k of JOINTS) { const [parent, x, y, z] = JOINT[k], j = J[k] = new THREE.Group(), q = parent ? JOINT[parent] : [0, 0, 0, 0]; j.position.set(x - q[1], y - q[2], z - q[3]); (parent ? J[parent] : body).add(j); if (geos[k]) { const m = new THREE.Mesh(geos[k], mat); m.castShadow = m.receiveShadow = true; m.userData.own = true; j.add(m); } }
   stage.add(root); let ph = 0, yaw = 0, lean = 0, sv = 0, air = 0, clip = null, since = 0; const set = (j, x, y = 0, z = 0) => J[j].rotation.set(x * D, y * D, z * D);
   return {
-    root, kick(v) { sv = v; }, act(c) { clip = actOf(c); since = 0; return true; },
+    root, J, rest: JOINT, kick(v) { sv = v; }, act(c) { clip = actOf(c); since = 0; return true; },
     swap(m) { const now = { ph, yaw, lean, sv, air, clip, since }; ({ ph = 0, yaw = 0, lean = 0, sv = 0, air = 0, clip = null, since = 0 } = m); return now; },
     update(dt, t, { speed, face, grounded, vy, won }) {
       const d = ((face - yaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; yaw += d * Math.min(1, dt * 12); root.rotation.y = yaw; const s = speed / (root.scale.x * 1.5 / 1.75), go = Math.min(1, s / 1.4), run = Math.min(1, Math.max(0, (s - 2.2) / 3)); air += ((grounded ? 0 : 1) - air) * Math.min(1, dt * 14 || 1);

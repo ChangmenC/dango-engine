@@ -51,7 +51,7 @@ export function tick(sim, input) { // 60 times per second; chance: sim.rnd(from,
   // const id = sim.spawn({ sphere: 0.3, at: [0,2,0], mass: 8, color: '#345', velocity: [20,2,0] }); sim.despawn(id)
   // sim.ids('wall') -> ['wall.0', ...] made by repeat; sim.position(id) -> [x,y,z], null if gone
   // sim.player.feet/velocity/ground, sim.player.teleport([x,y,z]), sim.player.die('reason') (counts and respawns)
-  // sim.state.hud = 'progress text next to the coins'; sim.win(); sim.emit(type, id); sim.events; sim.ray(from, dir, max)
+  // sim.state.hud = 'progress text next to the coins'; sim.win(); sim.emit(type, id); sim.events; sim.ray(from, dir, max) -> { id, distance, at, normal } or null; sim.mark('hole', hit): marks on surfaces
   // sim.ask('Buy?', ['Yes', 'No'], (i) => ...): talk, choice, shop, bag; sim.shake/freeze/slow/rumble: hits that feel (dango how ask, dango how shake)
 }
 ```
