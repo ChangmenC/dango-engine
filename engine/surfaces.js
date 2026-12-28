@@ -1,7 +1,8 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // Real-looking surfaces: computed once on the graphics card into pictures (colour, relief, gaps, roughness) and then only looked up.
 // Sharper than noise per pixel, no flicker in the distance, and cheaper to draw. One set per kind serves every colour.
 import * as THREE from 'three/webgpu';
-import { Fn, If, uv, vec2, vec3, vec4, float, floor, fract, hash, mix, smoothstep, mod, abs, sin, sqrt, max, min, texture, positionWorld, positionGeometry, normalWorldGeometry, normalGeometry, cameraViewMatrix, color, mx_noise_float, uniform, length, clamp, exp, attribute } from 'three/tsl';
+import { Fn, If, uv, vec2, vec3, vec4, float, floor, fract, hash, mix, smoothstep, mod, abs, sin, sqrt, max, min, texture, positionWorld, positionGeometry, normalWorldGeometry, normalGeometry, cameraViewMatrix, color, mx_noise_float, uniform, length, clamp, exp, attribute, varying, cross, dot } from 'three/tsl';
 
 import { turned } from './crowd.js';
 
@@ -55,11 +56,42 @@ function bake(renderer, kind) {
   run(m1, raw[0]); run(m2, raw[1]); run(passes.pack, out.map); run(passes.detail, out.detail); renderer.setRenderTarget(keep); renderer.toneMapping = mapping; renderer.setMRT(mrt); m1.dispose(); m2.dispose(); baked.set(kind, out); return out;
 }
 
+// A piece of wood is one board of the picture, grain along its longest side; only wide flat pieces get joints. The shape is taken apart for this: also when many boards, turned any way, were merged into one.
+const WIDE = 0.4, LANE = 1 / 20, dice = (n) => { let s = (Math.imul(n, 747796405) + 2891336453) >>> 0; s = Math.imul((s >>> ((s >>> 28) + 4)) ^ s, 277803737) >>> 0; return (((s >>> 22) ^ s) >>> 0) / 2 ** 32; }, shift = (row) => dice(157 * row + 2713 * 3 + 977 + 90000); // the same numbers as `hash` in KINDS.wood
+/** Gives a shape what wood needs to follow its pieces: "grain" (place in the picture along, across, through; step to the end grain) and "lie" (how the piece is turned). false: too large, or has no normals. */
+export function grain(g, size = KINDS.wood.size) {
+  if (g.attributes.grain) return true; const P = g.attributes.position, N = g.attributes.normal, n = P?.count ?? 0; if (!N || n > 120000) return false;
+  const I = g.index, count = I ? I.count : n, ids = new Map(), spot = new Uint32Array(n), up = Uint32Array.from({ length: n }, (_, i) => i), root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, open = new Map(), corner = (i) => (I ? I.getX(i) : i), r = (v) => Math.round(v * 1e4);
+  for (let i = 0; i < n; i++) { const k = `${r(P.getX(i))},${r(P.getY(i))},${r(P.getZ(i))}`; let id = ids.get(k); if (id === undefined) ids.set(k, id = ids.size); spot[i] = id; }
+  for (let t = 0; t + 2 < count; t += 3) { const c = [corner(t), corner(t + 1), corner(t + 2)]; up[root(c[1])] = root(c[0]); up[root(c[2])] = root(c[0]); // triangles belong together over a shared edge, and an edge is used up by two: boards that only touch stay two
+    for (let k = 0; k < 3; k++) { const a = spot[c[k]], b = spot[c[(k + 1) % 3]]; if (a === b) continue; const back = b * n + a, o = open.get(back); if (o === undefined) open.set(a * n + b, c[k]); else { open.delete(back); up[root(c[k])] = root(o); } } }
+  const pieces = new Map(); for (let t = 0; t + 2 < count; t += 3) { const k = root(corner(t)); let l = pieces.get(k); if (!l) pieces.set(k, l = []); l.push(t); }
+  const out = new Float32Array(n * 4), lie = new Float32Array(n * 4), v = [0, 1, 2].map(() => new THREE.Vector3()), e = new THREE.Vector3(), m = new THREE.Matrix4(), q = new THREE.Quaternion(); let number = 0;
+  for (const list of pieces.values()) {
+    const sides = [], add = (d, area) => { for (const s of sides) if (Math.abs(s.d.dot(d)) > 0.995) { s.area += area; return; } if (sides.length < 64) sides.push({ d, area }); }; let all = 0;
+    for (const t of list) { v.forEach((x, k) => x.fromBufferAttribute(P, corner(t + k))); const d = v[1].clone().sub(v[0]).cross(e.copy(v[2]).sub(v[0])), area = d.length(); if (area > 1e-12) { all += area; add(d.divideScalar(area), area); } }
+    sides.sort((a, b) => b.area - a.area); const a = sides[0]?.d.clone() ?? new THREE.Vector3(0, 0, 1), second = sides.find((s) => Math.abs(s.d.dot(a)) < 0.2)?.d ?? (Math.abs(a.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)), b = second.clone().addScaledVector(a, -second.dot(a)).normalize(), axes = [a, b, a.clone().cross(b)];
+    const flat = sides.reduce((s, x) => s + (axes.some((y) => Math.abs(y.dot(x.d)) > 0.99) ? x.area : 0), 0) > all * 0.8, own = new Set(list.flatMap((t) => [corner(t), corner(t + 1), corner(t + 2)]));
+    const range = axes.map((d) => { let lo = Infinity, hi = -Infinity; for (const i of own) { const h = e.fromBufferAttribute(P, i).dot(d); lo = Math.min(lo, h); hi = Math.max(hi, h); } return { d, lo, mid: (lo + hi) / 2, long: hi - lo }; }).sort((x, y) => (Math.abs(y.long - x.long) > 1e-3 ? y.long - x.long : Math.abs(y.d.x) - Math.abs(x.d.x)));
+    const [L, W, H] = range; if (e.crossVectors(L.d, W.d).dot(H.d) < 0) { H.d.negate(); [H.lo, H.mid] = [-H.lo - H.long, -H.mid]; } q.setFromRotationMatrix(m.makeBasis(L.d, W.d, H.d)); const z = number++, luck = (k) => dice(z * 7 + k), row = Math.floor(luck(1) * 20), middle = (row + 0.5) * LANE, start = Math.floor(luck(2) * 2) / 2 - shift(row) + 0.25;
+    // one board: pressed into one of the 40 of the picture (3 cm away from its joints and nails); joints: metres, beginning with a whole board at the edge
+    const press = (x, room) => { const s = Math.min(1 / size, room / Math.max(x.long, 1e-6)); return (h) => (h - x.mid) * s; }, wide = flat && W.long > WIDE, through = flat && H.long > WIDE, along = wide ? (h) => (h - L.lo) / size + luck(3) : ((f) => (h) => f(h) + start)(press(L, 0.46)), across = (x, many) => (many ? (h) => (h - x.lo) / size + row * LANE : ((f) => (h) => f(h) + middle)(press(x, LANE * 0.86))), fy = across(W, wide), fz = across(H, through);
+    for (const i of own) { e.fromBufferAttribute(P, i); out.set([along(e.dot(L.d)), fy(e.dot(W.d)), fz(e.dot(H.d)), start - middle], i * 4); lie.set([q.x, q.y, q.z, q.w], i * 4); }
+  }
+  g.setAttribute('grain', new THREE.BufferAttribute(out, 4)); g.setAttribute('lie', new THREE.BufferAttribute(lie, 4)); return true;
+}
+/** Is this shape drawn with its own grain? Asked while the shader is built, that is when a thing is first drawn. The engine's own things (they are drawn many at once) keep the plain way. */
+function grained(b) {
+  const { geometry: g, object: o } = b; if (g.attributes.grain) return true; if (o.isBatchedMesh || o.isSkinnedMesh || o.userData.loose) return false; for (let p = o; p; p = p.parent) if (p.userData.shape) return false;
+  b.objectSpecific = true; /* this shader is not for the next shape without grain: that one has to come here too */ return grain(g);
+}
+
 /** Fills a material with a surface. free: the thing moves or is turned, so the pattern sticks to it instead of to the world.
  *  aged: the shape knows how far each point is from its foot and from its top (attribute "age"): dirt splashes up from the ground, rain runs down from above. */
 export function relief(renderer, m, kind, tint, free = false, aged = false) {
-  const { map, detail, size } = bake(renderer, kind), p = free ? positionGeometry : positionWorld, normal = (free ? normalGeometry : normalWorldGeometry).toVar(), n = abs(normal), top = n.y.greaterThan(0.6), side = n.x.greaterThan(0.6);
-  const at = top.select(p.xz, side.select(p.zy, p.xy)).div(size), a = texture(map.texture, at), d = texture(detail.texture, at), c = a.rgb.mul(a.rgb).mul(SCALE), own = tint?.isNode ? tint : color(tint ?? KINDS[kind].tint);
+  const { map, detail, size } = bake(renderer, kind), p = free ? positionGeometry : positionWorld, normal = (free ? normalGeometry : normalWorldGeometry).toVar(), n = abs(normal), top = n.y.greaterThan(0.6), side = n.x.greaterThan(0.6), follow = free && kind === 'wood', either = (yes, no) => (follow ? Fn((b) => (grained(b) ? yes() : no))() : no);
+  const lie = attribute('lie', 'vec4'), spin = (d) => varying(d.add(cross(lie.xyz, cross(lie.xyz, d).add(d.mul(lie.w))).mul(2))), T = spin(vec3(1, 0, 0)), S = spin(vec3(0, 1, 0)), nt = abs(dot(normal, T)), ns = abs(dot(normal, S)), end = nt.greaterThan(0.75), edge = ns.greaterThan(0.6), G = attribute('grain', 'vec4');
+  const at = either(() => end.select(vec2(G.y.add(G.w), G.z), edge.select(G.xz, G.xy)), top.select(p.xz, side.select(p.zy, p.xy)).div(size)), wide = follow && ['dFdx', 'dFdy'].map((k) => { const g = G[k](); return end.select(g.yz, edge.select(g.xz, g.xy)); }) /* or a dark line shows where two sides meet */, look = (t) => either(() => texture(t, at).grad(...wide), texture(t, at)), a = look(map.texture), d = look(detail.texture), c = a.rgb.mul(a.rgb).mul(SCALE), own = tint?.isNode ? tint : color(tint ?? KINDS[kind].tint);
   const broad = mx_noise_float(positionWorld.mul(0.31)).mul(0.13).add(1); // hides that the picture repeats
   let paint = mix(c, c.mul(own), a.a), worn = float(0);
   if (KINDS[kind].loose) { // paint and mortar: a second look at the same picture from farther away breaks the pattern, cracks come and go
@@ -70,6 +102,6 @@ export function relief(renderer, m, kind, tint, free = false, aged = false) {
   if (aged) { const age = attribute('age', 'vec2'), wall = top.select(0, 1), n = mx_noise_float(positionWorld.mul(1.3)), run = mx_noise_float(positionWorld.mul(vec3(4.2, 0.22, 4.2)));
     const splash = exp(age.x.mul(-2.4)).mul(n.mul(0.5).add(0.9)), drip = exp(age.y.mul(-1.1)).mul(smoothstep(-0.05, 0.55, run)); worn = clamp(splash.mul(0.72).add(drip.mul(0.42)), 0, 0.8).mul(wall); paint = paint.mul(mix(vec3(1), vec3(0.4, 0.35, 0.29), worn)); }
   m.colorNode = paint.mul(broad).mul(d.b.mul(0.22).add(0.78)); m.aoNode = d.b; m.roughnessNode = d.a; m.metalness = KINDS[kind].metal ?? 0;
-  const t = d.xy.mul(2).sub(1), bent = normal.add(top.select(vec3(t.x, 0, t.y), side.select(vec3(0, t.y, t.x), vec3(t.x, t.y, 0)))).normalize();
+  const t = d.xy.mul(2).sub(1), bent = normal.add(either(() => { const U = cross(T, S); return end.select(S.mul(t.x).add(U.mul(t.y)), T.mul(t.x).add(edge.select(U, S).mul(t.y))); }, top.select(vec3(t.x, 0, t.y), side.select(vec3(0, t.y, t.x), vec3(t.x, t.y, 0))))).normalize();
   m.normalNode = free ? turned(bent) : cameraViewMatrix.mul(vec4(bent, 0)).xyz.normalize(); return m;
 }
