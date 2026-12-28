@@ -30,6 +30,8 @@ dango <command> <scene.json>
   cars                               how to add cars to drive, rivals, laps, a chasing camera, a small map
   own      [scene]                   you build the main picture yourself in Three.js (finest look): all you need on one page, with this scene's light
   three                              ways out: renderer, post-processing, physics world, pasted Three.js code, old GLSL shaders
+  host     scene [--port 5190] [--lan]   play it together: hands out the page and keeps the rooms ("online" in the scene); --lan: also for others in the same network
+  bots     scene 50 [--seconds 20] [--delay 60 --jitter 30]   that many players who run about and shoot, against a server of its own: load, traffic, refused moves
   pack     scene game.html           the finished game as one file: double click to play, phones too
 With Blender (free; BLENDER_EXE overrides the path):
   glsl     fx.frag fx.js             old shader code (GLSL, ShaderToy) -> TSL that can be imported
@@ -42,17 +44,17 @@ ${(await import('./attach/cli.js')).HELP}`;
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.glb': 'model/gltf-binary', '.wasm': 'application/wasm', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
 /** The debug mode is a folder of its own. Without it (lean install) nothing here changes. */
 const DEBUG = join(HOME, 'debug', 'server.js'), debugMode = async () => (existsSync(DEBUG) ? import(pathToFileURL(DEBUG).href) : null);
-function serve(scene, port, dbg = null) {
+function serve(scene, port, dbg = null, together = null /* { address } of an online game */) {
   const roots = { engine: join(HOME, 'engine'), nm: NM, game: dirname(resolve(scene)), ...(dbg ? { debug: join(HOME, 'debug') } : {}) };
   const server = createServer(async (req, res) => {
     const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    if (path === '/') { res.writeHead(302, { location: `/engine/view.html?scene=${encodeURIComponent(basename(scene))}&game=${encodeURIComponent(basename(dirname(resolve(scene))))}` }); return res.end(); }
+    if (path === '/') { res.writeHead(302, { location: `/engine/view.html?scene=${encodeURIComponent(basename(scene))}&game=${encodeURIComponent(basename(dirname(resolve(scene))))}${together ? `&online=1${['room', 'name'].map((k) => new URL(req.url, 'http://x').searchParams.get(k)).map((v, i) => (v ? `&${['room', 'name'][i]}=${encodeURIComponent(v)}` : '')).join('')}` : ''}` }); return res.end(); }
     if (dbg && req.method === 'POST' && path.startsWith('/debug/')) return dbg.handle(req, res, path.slice(7));
     const [, root, ...tail] = path.split('/'), base = roots[root], full = base && clean(join(base, tail.join('/')));
     if (!full || !full.startsWith(base + sep)) { res.writeHead(404); return res.end(); }
     try { let data = await readFile(full); if (dbg && path === '/engine/view.html') data = dbg.inject(data.toString()); res.writeHead(200, { 'content-type': MIME[extname(full)] ?? 'application/octet-stream', 'cache-control': 'no-store' }); res.end(data); } catch { res.writeHead(404); res.end(); }
   });
-  return new Promise((ok, no) => server.once('error', no).listen(port, '127.0.0.1', () => ok(server)));
+  return new Promise((ok, no) => server.once('error', no).listen(port, together?.address ?? '127.0.0.1', () => ok(server)));
 }
 /** Port 0 can land on one that Chrome refuses to open (6667, 6000...), so pick from a safe range. */
 async function freePort(listen) { for (let i = 0; ; i++) try { return await listen(20000 + Math.floor(Math.random() * 20000)); } catch (e) { if (i > 20) throw e; } }
@@ -122,6 +124,12 @@ const commands = {
     }))); }
     const r = await withPage(file, (p) => p.evaluate(async () => { await window.__dango.bench(40); const t = await window.__dango.bench(240); return { ...t, ...window.__dango.info() }; })); console.log(`${r.backend}, draw calls ${r.calls}${r.recorded ? ` (what stands still is recorded: next to no work for the processor)` : ''}, triangles ${r.triangles}, ${r.total.toFixed(2)} ms per frame at 1280x720 (script ${r.cpu.toFixed(2)}, waiting for the GPU ${(r.total - r.cpu).toFixed(2)})`); },
   async serve() { await start(file); const s = await serve(file, Number(opt('port')[0] ?? 5180), rest.includes('--release') ? null : (await debugMode())?.debugServer(resolve(file))); console.log(`http://127.0.0.1:${s.address().port}/${existsSync(DEBUG) && !rest.includes('--release') ? '   (F2 in the game: debug mode)' : ''}`); },
+  async host() {
+    const sim = await start(file), { scene } = sim; if (!scene.online) throw new Error('the scene is for one player: add "online": { "players": 8 } to it (dango how online).'); const { host } = await import('./tools/host.js'), { default: R } = await import('@dimforge/rapier3d-deterministic-compat'), { createSim } = await import('./engine/sim.js'), { files } = await (await import('./engine/load.js')).loadScene(file);
+    const rules = scene.logic ? (await import(pathToFileURL(resolve(dirname(resolve(file)), scene.logic)).href)).online : null, lan = rest.includes('--lan'), server = await serve(file, Number(opt('port')[0] ?? 5190), null, { address: lan ? '0.0.0.0' : '127.0.0.1' }); host({ server, scene, rules: rules ?? {}, world: () => createSim(R, scene, files), log: (t) => console.log(t) });
+    const port = server.address().port; console.log(`http://127.0.0.1:${port}/?name=me   up to ${scene.online.players} players; other rooms: ?room=name`); if (lan) { const { networkInterfaces } = await import('node:os'); for (const a of Object.values(networkInterfaces()).flat()) if (a.family === 'IPv4' && !a.internal) console.log(`http://${a.address}:${port}/   in the same network`); }
+  },
+  async bots() { const { bots } = await import('./tools/bots.js'), n = (k, v) => Number(opt(k)[0] ?? v); console.log(await bots({ file, count: Number(pos[0] ?? 20), seconds: n('seconds', 20), delay: n('delay', 0), jitter: n('jitter', 0) })); },
   async pack() {
     const { scene } = await start(file), out = resolve(pos[0] ?? file.replace(/\.json$/, '.html')); if (!/\.html$/i.test(out)) throw new Error('the output must end in .html'); const { pack } = await import('./tools/pack.js'), levels = []; for (let f = file, s = scene; f && !levels.some((l) => resolve(l.file) === resolve(f)); f = s.next && join(dirname(file), s.next)) { if (levels.length) s = (await start(f)).scene; levels.push({ file: f, scene: s, raw: JSON.parse(await readFile(f, 'utf8')) }); } const r = pack(HOME, NM, levels, out); for (const l of new Set(r.lost)) { console.error(`ERROR ${l}`); process.exitCode = 1; }
     console.log(`${out}  ${(r.bytes / 1e6).toFixed(1)} MB, ${r.modules} modules, ${levels.length > 1 ? `${levels.length} levels, ` : ''}no debug code`);

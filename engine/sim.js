@@ -22,7 +22,7 @@ const wave = (t) => { const p = t - Math.floor(t), u = p < 0.5 ? p * 2 : 2 - p *
 /** RAPIER: an initialised rapier3d module. scene: from normalize(). files: { "assets/x.glb": Uint8Array }. logic: optional module. save: what earlier runs and levels kept. */
 /** Names other engines use for the same thing: they would be ignored without a word. */
 const HOOKS = { start: ['init', 'setup', 'begin', 'create', 'onStart', 'ready', 'awake'], tick: ['update', 'step', 'loop', 'frame', 'onTick', 'onUpdate', 'fixedUpdate', 'process'] };
-export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
+export function createSim(RAPIER, scene, files = {}, logic = null, save = {}, link = null /* (sim) => sim.net, for scenes with "online" */) {
   if (scene.seed === 'daily') scene.seed = 0; let luck = (scene.seed ?? 1) | 0; for (const [name, others] of Object.entries(HOOKS)) { const o = !logic?.[name] && others.find((k) => typeof logic?.[k] === 'function'); if (o) throw new Error(`${scene.logic} exports ${o}(), which nobody calls. The engine calls start(sim) once at the beginning and tick(sim, input) 60 times per second: rename it to ${name}.`); }
   const world = new RAPIER.World({ x: 0, y: scene.gravity, z: 0 }), recount = world.mapNewSoftBodies;
   // After every step Rapier's JavaScript looks at each body and collider again, in case a soft body was torn in two. Thousands of trees and no soft body: nothing to look for.
@@ -199,7 +199,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
     position(id) { const t = things.get(id); return id === 'player' ? feet() : !t ? null : t.walk ? walkers.feet(t) : A(t.body.translation()); },
     /** input: { x: -1..1 (right +), z: -1..1 (back +), jump: boolean, action: boolean } */
     step(input = {}) {
-      if (state.status !== 'playing') return;
+      if (state.status !== 'playing') { api.net?.step(); return; }
       if (input.choose !== undefined) asking.answer(input.choose); else if (state.panel) state.panel.idle = (state.panel.idle ?? 0) + 1; if (state.panel) { if (!state.panel.live) return; input = {}; } else if (input.choose !== undefined) return;
       const names = Object.keys(scene.keys); input = { x: 0, z: 0, jump: false, action: false, ...Object.fromEntries(names.map((k) => [k, false])), ...input };
       state.frame++; while (doomed[0]?.[0] <= state.frame) { const [, t] = doomed.shift(); if (things.get(t.id) === t) api.despawn(t.id); } const old = was; was = {}; for (const k of names) was[k] = !!input[k]; api.tapped = (k) => !!was[k] && !old[k]; if (input.mood) api.mood(input.mood); if (logic?.before) { input = logic.before(api, input) ?? input; if (Number.isNaN(input.x) || Number.isNaN(input.z)) throw new Error(`frame ${state.frame}: before() of ${scene.logic} gave input x ${input.x}, z ${input.z}.`); }
@@ -207,7 +207,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
       if (input.aim) { const l = Math.hypot(...input.aim) || 1; state.aim = input.aim.map((n) => n / l); }
       let ride = [0, 0, 0];
       for (const t of things.values()) if (t.move) {
-        const o = moveOffset(t, state.frame), now = A(t.body.translation()), step = t.at.map((v, i) => v + o[i] - now[i]);
+        const o = moveOffset(t, state.frame + (state.lag ?? 0) /* platforms run by the clock of the room */), now = A(t.body.translation()), step = t.at.map((v, i) => v + o[i] - now[i]);
         t.step = step; if (t.id === groundId) ride = step;
         t.body.setLinvel(V(step.map((n) => n / DT)), true);
       }
@@ -250,7 +250,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
       if (scene.win === 'all-coins' && totalCoins && state.coins >= totalCoins) win();
       if (feet()[1] < scene.killY) die('fell'); for (const t of cars.all()) if (t.id !== driving && t.body.translation().y < scene.killY) recover(t.id);
       if (track) { track.step(state.frame); const me = track.of.player; if (me.done && scene.win === 'track') win(); }
-      logic?.tick?.(api, input);
+      api.net?.step(); logic?.tick?.(api, input);
     },
     /** Same inputs => same hash, in Node and in the browser. */
     /** Counts up whenever things were added, taken away or painted: the picture looks through them only then. Not part of the game. */
@@ -258,7 +258,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
     /** The squares of a wide world that are there now: { live: Map of { i, j, at, decor, tile }, size, version }; null without. */
     get areas() { return areas; },
     /** The same game from the beginning; `save` stays. */
-    again() { return createSim(RAPIER, scene, files, logic, save); },
+    again() { return createSim(RAPIER, scene, files, logic, save, link); },
     /** What the hash is made of, with names: tells which value came out differently. */
     values() {
       const out = [['frame', state.frame], ['coins', state.coins], ['deaths', state.deaths]], put = (name, v) => v.forEach((n, i) => out.push([`${name}.${'xyz'[i]}`, n])); put('player feet', feet()); put('player velocity', vel);
@@ -283,6 +283,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
   }
   for (const t of scene.things) if (t.join) for (const j of t.join) joints.join(t.id, j);
   world.step(); // builds the query structures so frame 1 can already collide
+  if (scene.online && link) api.net = link(api);
   logic?.start?.(api);
   if (P.drive) drive(P.drive); track?.step(0);
   return api;

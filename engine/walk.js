@@ -100,7 +100,7 @@ export function createWalkers({ world, RAPIER, things, sim, scene, mover }) {
         if (!f.job && frame - f.since >= 20) { const away = l.filter((n) => flat(spots[n], to) > 6); if (away.length && (!f.map || frame - f.since > 240 || f.redo || flat(f.from, to) > 0.6 || Math.abs(f.from[1] - to[1]) > 0.6)) { f.from = [...to]; f.since = frame; f.redo = false; f.job = ground.flow([...to], r, h, away.map((n) => spots[n])); } }
         while (f.job && turns > 0) { turns--; const s = f.job.next(); if (s.done) { f.map = s.value; f.job = null; } } } // work per step, so that a new wave or a big crowd causes no hitch
       for (const [n, t] of crew.entries()) {
-        if (!t.alive) continue; const w = t.walk, [r, h] = t.capsule, at = spots[n], by = near(at); let wx = 0, wz = 0;
+        if (!t.alive || t.walk.remote /* somebody at another computer */) continue; const w = t.walk, [r, h] = t.capsule, at = spots[n], by = near(at); let wx = 0, wz = 0;
         if (!w.fixed && t.path?.length) w.goal = t.path[w.leg % t.path.length];
         const to = w.goal && (Array.isArray(w.goal) ? w.goal : sim().position(w.goal));
         if (to) {
