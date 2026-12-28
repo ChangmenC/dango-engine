@@ -14,7 +14,8 @@ export const turned = Fn(([n], builder) => {
 });
 
 const FEW = 4, FLAMES = 24, layout = (g) => Object.entries(g.attributes).map(([k, a]) => `${k}${a.itemSize}${a.array.constructor.name}${a.normalized}`).sort().join(), seen = (o, f) => { f(o); for (const c of o.children) if (c.visible) seen(c, f); };
-/** Takes the meshes out of dressed things and draws them together. add(id, node), then settle(). node: { group, still }. */
+/** Takes the meshes out of dressed things and draws them together. add(id, node), then settle(). node: { group, still, late }.
+ *  late: it came while playing. Its kind is drawn together from the first one on: the shader for that is another one, and building it with the fourth would stop the game. */
 export function createCrowd(stage) {
   const sets = new Map(), nodes = new Map(), loose = new Set(); let fresh = new Set();
   const place = (set, p) => { p.at = set.all.add(p.o.geometry); set.all.put(p.at, p.o.matrixWorld); if (set.tint) set.all.tint(p.at, p.o.userData.tint); set.all.done(); p.o.layers.disableAll(); };
@@ -25,7 +26,7 @@ export function createCrowd(stage) {
   return {
     add(id, n, least = FEW) { const parts = []; n.group.updateMatrixWorld(true); seen(n.group, (o) => {
       if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.geometry.morphAttributes.position || o.userData.floor || Array.isArray(o.material) || o.matrixWorld.determinant() < 0 /* mirrored */) return; const m = o.material, tint = !!o.userData.tint; if (m.transparent && m.blending !== THREE.AdditiveBlending) return; // what is behind glass depends on the order
-      const key = [tint ? o.geometry.uuid : m.uuid, o.castShadow, o.receiveShadow, o.renderOrder, !!o.geometry.index, layout(o.geometry)].join('|'); if (!sets.has(key)) sets.set(key, { tint, min: tint ? 1 : m.transparent ? FLAMES : least, parts: [], all: null }); const set = sets.get(key), p = { o, id, set, at: null }; set.parts.push(p); parts.push(p); fresh.add(set); }); nodes.set(id, { n, parts, on: true }); loose.add(id); },
+      const key = [tint ? o.geometry.uuid : m.uuid, o.castShadow, o.receiveShadow, o.renderOrder, !!o.geometry.index, layout(o.geometry)].join('|'); if (!sets.has(key)) sets.set(key, { tint, min: tint ? 1 : m.transparent ? FLAMES : least, parts: [], all: null }); const set = sets.get(key); if (n.late && !m.transparent) set.min = 1; const p = { o, id, set, at: null }; set.parts.push(p); parts.push(p); fresh.add(set); }); nodes.set(id, { n, parts, on: true }); loose.add(id); },
     /** After adding: finds a place for everything new. What is left over is drawn the plain way. */
     settle() { for (const set of fresh) { if (set.all) { for (const p of set.parts) if (p.at === null) place(set, p); } else if (set.parts.length >= set.min) { open(set); for (const p of set.parts) loose.add(p.id); } else for (const p of set.parts) p.drawn = true; } fresh = new Set();
       for (const id of loose) { const g = nodes.get(id)?.n.group; if (!g) continue; let left = false; seen(g, (o) => { if ((o.isMesh || o.isLight || o.isSprite) && o.layers.mask) left = true; }); if (!left) g.removeFromParent(); } loose.clear(); },

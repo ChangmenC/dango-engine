@@ -174,17 +174,19 @@ export function flag(scene, x, y, z) {
   g.add(pole, ball, foot, cloth); g.position.set(x, y, z); scene.add(g); let k = 0; const off = new THREE.Color('#a9b8c6'), on = new THREE.Color('#ff7a2f');
   return (t, active, dt) => { k += ((active ? 1 : 0) - k) * Math.min(1, dt * 5); dye.copy(off).lerp(on, k); cloth.position.y = 1.55 + .85 * k; wave(geo, t); };
 }
+let glare = null, word = null;
 export function goal(scene, x, y, z = 0) {
-  const g = new THREE.Group(), white = std('#fbf3e2', { roughness: .55 });
-  for (const [r, h, yy] of [[1.5, .1, .05], [1.15, .1, .13]]) { const c = shadow(new THREE.Mesh(new THREE.CylinderGeometry(r, r + .06, h, 48), white)); c.position.y = yy; g.add(c); }
-  const star = shadow(new THREE.Mesh(starGeo(.72, .22, .08), std('#ffcc33', { metalness: .35, roughness: .25, emissive: '#ffae00', emissiveIntensity: .75 }))); star.position.y = 1.55; g.add(star);
-  const bg = new THREE.CylinderGeometry(1.05, 1.05, 7, 40, 6, true).translate(0, 3.6, 0); paint(bg, (c, x, yy) => c.setRGB(1, .72, .28).multiplyScalar(Math.pow(Math.max(0, 1 - yy / 7.1), 2) * .5));
-  const beam = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: 2, blending: THREE.AdditiveBlending })); g.add(beam);
-  const arch = std('#ff7a5c', { roughness: .5 });
-  for (const s of [-1, 1]) { const p = box(.3, 3.1, .3, arch, .1); p.position.set(s * 1.75, 1.55, -.7); g.add(p); const b = shadow(new THREE.Mesh(new THREE.SphereGeometry(.24, 20, 14), gold)); b.position.set(s * 1.75, 3.9, -.7); g.add(b); }
-  const bar = box(4.3, .62, .34, arch, .12); bar.position.set(0, 3.35, -.7); g.add(bar);
-  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 96; const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.font = '700 74px "Microsoft YaHei",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('终　点', 256, 52);
-  const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8; const lab = new THREE.Mesh(new THREE.PlaneGeometry(2.7, .5), new THREE.MeshBasicMaterial({ map: tx, transparent: true })); lab.position.set(0, 3.35, -.52); g.add(lab);
+  const g = new THREE.Group(), white = tone('#fbf3e2', { roughness: .55 }); // shapes, materials and the word are the same for every goal: only the first one costs anything
+  for (const [r, h, yy] of [[1.5, .1, .05], [1.15, .1, .13]]) { const c = shadow(new THREE.Mesh(once(`step${r}`, () => new THREE.CylinderGeometry(r, r + .06, h, 48)), white)); c.position.y = yy; g.add(c); }
+  const star = shadow(new THREE.Mesh(once('goalStar', () => starGeo(.72, .22, .08)), tone('#ffcc33', { metalness: .35, roughness: .25, emissive: '#ffae00', emissiveIntensity: .75 }))); star.position.y = 1.55; g.add(star);
+  const bg = once('beam', () => paint(new THREE.CylinderGeometry(1.05, 1.05, 7, 40, 6, true).translate(0, 3.6, 0), (c, x, yy) => c.setRGB(1, .72, .28).multiplyScalar(Math.pow(Math.max(0, 1 - yy / 7.1), 2) * .5)));
+  const beam = new THREE.Mesh(bg, glare ??= new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: 2, blending: THREE.AdditiveBlending })); g.add(beam);
+  const arch = tone('#ff7a5c', { roughness: .5 }), part = (key, w, h, d, r) => shadow(new THREE.Mesh(once(key, () => new RoundedBoxGeometry(w, h, d, 3, r)), arch));
+  for (const s of [-1, 1]) { const p = part('post', .3, 3.1, .3, .1); p.position.set(s * 1.75, 1.55, -.7); g.add(p); const b = shadow(new THREE.Mesh(once('goalKnob', () => new THREE.SphereGeometry(.24, 20, 14)), gold)); b.position.set(s * 1.75, 3.9, -.7); g.add(b); }
+  const bar = part('bar', 4.3, .62, .34, .12); bar.position.set(0, 3.35, -.7); g.add(bar);
+  if (!word) { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 96; const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.font = '700 74px "Microsoft YaHei",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('终　点', 256, 52);
+  const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8; word = new THREE.MeshBasicMaterial({ map: tx, transparent: true }); }
+  const lab = new THREE.Mesh(once('word', () => new THREE.PlaneGeometry(2.7, .5)), word); lab.position.set(0, 3.35, -.52); g.add(lab);
   g.position.set(x, y, z); scene.add(g);
   return (t, won) => { star.rotation.y = t * (won ? 5 : 1.4); star.position.y = 1.55 + Math.sin(t * 2) * .1; beam.rotation.y = t * .3; };
 }
