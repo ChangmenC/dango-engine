@@ -89,7 +89,7 @@ export function normalize(raw) {
     for (const [i, p] of (f.parts ?? []).entries()) checkPart(p, `figures.${name}.parts[${i}]`, true);
   }
   const known = (f, where) => { if (f && !scene.figures[f]) err(where, `unknown figure "${f}".${near(String(f), Object.keys(scene.figures))}`); }; known(scene.player.figure, 'scene.player.figure');
-  if (scene.player.model) need(scene.player.model, 'scene.player.model'); for (const f of raw.assets ?? []) need(f, 'scene.assets');
+  if (scene.player.model) need(scene.player.model, 'scene.player.model'); for (const f of raw.assets ?? []) if (typeof f === 'string' && inside(f) && !/\.(glb|m?js|html)$/i.test(f)) { if (!scene.files.includes(f)) scene.files.push(f); } else need(f, 'scene.assets');
   if (scene.player.height <= scene.player.radius * 2) err('scene.player.height', `must be larger than 2 x radius (${scene.player.radius * 2}).`);
 
   const ids = new Set(['player']);

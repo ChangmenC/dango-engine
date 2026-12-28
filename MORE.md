@@ -25,15 +25,16 @@ First person: `"player": { "hold": [ { "box": [0.06,0.1,0.5], "at": [0.22,-0.2,-
 
 ## Rules
 - `input` in tick/before: `{ x: -1..1 (right +), z: -1..1 (forward is -1), jump, action, <own keys> }`.
-- `"keys": { "dash": "ShiftLeft", "bag": ["KeyB", "Digit1"] }`: `sim.tapped('dash')` true for one frame, `input.dash` while held, buttons on phones, usable in `play "dash 1"`. Free: all but WASD, arrows, Space, F, R, Q/E with orbit.
+- `"keys": { "dash": "ShiftLeft", "bag": ["KeyB", "Digit1"] }`: `sim.tapped('dash')` true for one frame, `input.dash` while held, buttons on phones, usable in `play "dash 1"`. Free: all but WASD, arrows, Space, F, R, P (pause), M - = (sound), Q/E with orbit; naming one of them as your own key takes it over. Controllers work by themselves: stick, A jump, X or right trigger action, right stick view, own keys on B Y RB LB LT in their order.
 - `export function before(sim, input)` runs before the step and may return a changed input. `export function hash(sim, put)` adds your numbers to the hash.
 - `sim.lose('text')`, `sim.win('text')` end the run; the text (optional) is shown on the panel instead of time and coins. `"timer": false` hides the clock. `"labels": { "action": "开火", "dash": "冲刺" }` names the phone buttons. `"next": "level2.json"`: Space goes on after a win (the last level may name the first one); `pack` puts all levels into the one file. Test a packed page with a browser of your own: `window.__dango` when ready, `__dango.sim.state`, real keys and mouse; open `game.html#level2.json` for a level. `sim.save` is an object that survives restarts, levels and closing the page (best score, unlocks).
-- `"sound": true`: made-up sounds for the built-in events and weather, M mutes. Own ones by event name, also those of `sim.emit('hit')`: `"sound": { "hit": { "wave": "noise", "from": 900, "to": 200, "time": 0.12 }, "coin": "coin.mp3", "music": "song.mp3" }` (music loops; computed: `wave` sine, triangle, sawtooth, noise, `from`/`to` Hz or `notes` [523, 659] with `step` seconds between them, `time`, `gain` 0.4). Built-in names: jump, landed, coin, spring, checkpoint, died, won, lost, action.
+- `"sound": true`: made-up sounds for the built-in events and weather, M mutes, - and = change the volume. A sound of a thing (`sim.emit('hit', id)` or `{ at: [x,y,z] }`) is heard from its place. `"volume": 0.8, "musicVolume": 0.5` balance them. Own ones by event name, also those of `sim.emit('hit')`: `"sound": { "hit": { "wave": "noise", "from": 900, "to": 200, "time": 0.12 }, "coin": "coin.mp3", "music": "song.mp3" }` (music loops; computed: `wave` sine, triangle, sawtooth, noise, `from`/`to` Hz or `notes` [523, 659] with `step` seconds between them, `time`, `gain` 0.4). Built-in names: jump, landed, coin, spring, checkpoint, died, won, lost, action.
 - `"models": [{ ..., "play": true }]` runs the clips inside a scenery model (or one by name).
 
-## Own drawing: `"view": "view.js"`
+## Own drawing: `"view": "view.js"` (renderer, post-processing, physics world, own shaders, pasted Three.js code: `dango three`)
 ```js
-export function start({ THREE, stage, camera, scene, art, puffs, toast, screen, get sim }) { // may also import 'three/tsl', 'three/addons/...'
+// view.js, may also import 'three/tsl', 'three/addons/...'
+export function start(ctx) { const { THREE, stage, camera, scene, art, puffs, toast, screen } = ctx; // ctx.sim: always ask ctx, a restart makes a new one
   return { hero: true /* false hides the built-in player */, tick({ dt, clock, k, events }) {}, restart() {} };
 }
 ```

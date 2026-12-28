@@ -24,5 +24,5 @@ export async function start(file) {
   const loaded = await loadScene(file);
   quiet();
   const logic = loaded.scene.logic ? await import(pathToFileURL(resolve(loaded.dir, loaded.scene.logic)).href) : null;
-  try { return createSim(RAPIER, loaded.scene, loaded.files, logic); } catch (e) { throw new SceneError(e.message); }
+  try { return createSim(RAPIER, loaded.scene, loaded.files, logic); } catch (e) { throw Object.assign(new SceneError(e.message), { stack: e.stack }); /* the line of logic.js is in there */ }
 }

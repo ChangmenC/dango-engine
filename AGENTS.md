@@ -33,7 +33,7 @@ Keys: right left forward back jump action wait, joined with `+`, then a number o
 - The player returns to the start or checkpoint when the FEET go below `killY` (default -12; the sea lies just above it).
 - Defaults: speed 6, jump 9 (1.8 m high, 4.9 m far), gravity -22, `camera` { offset [0, 4.5, 10] }, `look` { exposure 1, bloom 1, ao true, sun [-9, 15, 9], ambient 1 (light without direction; lower it indoors), clouds 0 to 1 (default fits the sky), contrast 1 }. They already look good; change them only for a reason. What stands between the camera and the player turns into a dotted see-through hole: that is intended.
 
-Enemies and people that find their way (kind "walker"), own characters made of parts (`figures`) or animated .glb, things held in first person, first person, turning camera, own keys, health bars, speech bubbles, knock back, sound and music, more levels, saved progress, own Three.js drawing: `dango more` prints how. Read it before writing any of these yourself.
+Enemies and people that find their way (kind "walker"), own characters made of parts (`figures`) or animated .glb, things held in first person, first person, turning camera, own keys, health bars, speech bubbles, knock back, sound and music, more levels, saved progress, own Three.js drawing: `dango more` prints how. Something the engine has no word for (vehicles, joints, own shaders or post-processing, Three.js code from elsewhere) is written in plain Three.js/Rapier: `dango three`. Read it before writing any of these yourself.
 
 A rich picture costs only data: relief skins (stone, plaster, brick, roof, wood) instead of plain, oak trees, lanterns near the places that matter, sky dusk/sunset/night with weather, roofs and rims on walls, things of three sizes. Judge the first `--full` picture like an art director and improve what is empty, flat or toy-like.
 
@@ -52,7 +52,7 @@ export function tick(sim, input) { // 60 times per second; no Math.random, no Da
 ```
 
 ## Models from Blender, Maya, 3ds Max, C4D...
-`"models": [{ "id": "isl", "file": "island.glb", "at": [0,0,0], "yaw": 0, "scale": 1 }]`. The file must be in the game folder. Convert with `node dango.js import model.blend out.glb` (also fbx obj stl ply usd gltf). Never compress the mesh. What each object is comes from, in order:
+`"models": [{ "id": "isl", "file": "island.glb", "at": [0,0,0], "yaw": 0, "scale": 1 }]`. The file must be in the game folder. Convert with `node dango.js import model.blend out.glb` (also fbx obj stl ply usd gltf). A compressed .glb from the web (Draco, meshopt, KTX2): `dango import small.glb plain.glb` unpacks it. What each object is comes from, in order:
 1. custom properties: `collider` mesh|hull|box|none, `kind`, `mass`, `power`, `hidden`; 2. Blender rigid body settings (.blend only);
 3. the object name, which works in every program: `-col -hull -box -nocol -water -rigid -colonly -convcolonly `-coin -goal -hazard -spring -checkpoint`, or in front of it `COL_ UCX_ UBX_` (invisible collision shapes); 4. otherwise the exact mesh.
 Part ids are `model/objectName`.

@@ -23,9 +23,11 @@ dango <command> <scene.json>
   serve    scene [--port 5180] [--release]   play it in a browser; F2 = debug mode, --release = without it
   mood                               how to add weather, lights, neon, effects, art styles
   more                               how to add enemies, animated characters, first person, keys, sound, levels, saves, own drawing
+  three                              ways out: renderer, post-processing, physics world, pasted Three.js code, old GLSL shaders
   pack     scene game.html           the finished game as one file: double click to play, phones too
 With Blender (free; BLENDER_EXE overrides the path):
-  import   model.blend|fbx|obj|stl|ply|usd|gltf out.glb [--faces 20000] [--materials] [--sim 1-90]   convert; fewer triangles; node materials -> pictures; cloth and rigid bodies -> animation
+  glsl     fx.frag fx.js             old shader code (GLSL, ShaderToy) -> TSL that can be imported
+  import   model.blend|fbx|obj|stl|ply|usd|gltf|glb out.glb [--faces 20000] [--materials] [--sim 1-90]   convert; fewer triangles; node materials -> pictures; cloth and rigid bodies -> animation
   bake     scene [model id] [--size 2048]   soft shadows and bounced light of all lamps, worked out once, free while playing
   render   scene|model.blend|glb out.png|.mp4|sky.hdr [--from x,y,z --to x,y,z] [--size 1920x1080] [--sky] [--clear]   path traced picture, film or sky
 
@@ -100,14 +102,22 @@ const commands = {
     const n = (k, d) => (opt(k)[0] === undefined ? d : opt(k)[0].split(/[x,-]/).map(Number)), place = (k) => (opt(k)[0] === undefined ? undefined : opt(k)[0].split(',').map(Number)), out = pos[0] ?? file.replace(/\.\w+$/, '.png'), sky = rest.includes('--sky'), { render } = await import('./tools/bake.js');
     const r = await render(file, out, { size: n('size', sky ? [2048, 1024] : [1920, 1080]), samples: n('samples', [sky ? 256 : 192])[0], from: place('from'), to: place('to'), fov: n('fov', [undefined])[0], sky, clear: rest.includes('--clear'), frames: n('frames') }); console.log(`${resolve(out)}  ${r.seconds} s (${r.device})${sky ? `\nuse it: "sky": "${basename(out)}" (copy it next to scene.json)` : ''}`);
   },
+  async glsl() {
+    const { translate } = await import('./tools/glsl.js'), out = resolve(pos[0] ?? file.replace(/\.\w+$/, '.tsl.js')); if (resolve(file) === out) throw new Error('output would overwrite the input; choose another name.');
+    const { js, set, notes } = await translate(await readFile(file, 'utf8'), join(NM, 'three')); await writeFile(out, js); console.log(`${out}  import { result } from it${set.length ? `; set from outside: ${set.join(', ')}` : ''}`); for (const n of notes) console.log(`TODO ${n}`);
+  },
   async import() {
     const out = resolve(pos[0] ?? file.replace(/\.\w+$/, '.glb')); if (!existsSync(file)) throw new Error(`cannot read ${file}`); if (resolve(file) === out) throw new Error('output would overwrite the input; choose another name.');
+    if (/\.glb$/i.test(file) && !rest.some((a) => a.startsWith('--'))) { const { unpack } = await import('./tools/unpack.js'), { glb, done } = await unpack(await readFile(file), join(NM, 'three')); (await import('node:fs')).writeFileSync(out, glb); return console.log(`${out}  ${(glb.length / 1e6).toFixed(1)} MB  ${done.length ? `unpacked: ${done.join(', ')}` : 'was not compressed, copied as it is'}`); }
     const has = (k) => rest.includes(`--${k}`), num = (k, d) => (has(k) ? (Number.isFinite(+opt(k)[0]) ? +opt(k)[0] : d) : undefined), sim = has('sim') ? (/^\d+-\d+$/.test(opt('sim')[0] ?? '') ? opt('sim')[0].split('-').map(Number) : [1, 90]) : undefined;
     const { inBlender } = await import('./tools/bake.js'), { parts, notes } = await inBlender('blender_to_glb.py', [resolve(file), out, JSON.stringify({ faces: num('faces', 20000), materials: num('materials', 1024), sim })]);
     console.log(`${out}  ${(statSync(out).size / 1e6).toFixed(1)} MB`); for (const x of notes) console.log(x); for (const o of parts) console.log(`${o.name} size ${JSON.stringify(o.size)} collider ${o.collider ?? 'by name/auto'}${o.kind ? ` kind ${o.kind}` : ''}${o.mass ? ` mass ${o.mass}` : ''}`);
   },
 };
+/** The line of the game's own file that took part in the mistake. */
+function whose(e) { for (const l of String(e.stack ?? '').split('\n')) { const m = /file:\/\/\/(.+?\.m?js)[^:]*:(\d+)/.exec(l); if (m && !/\/(node_modules|engine|tools|attach|debug)\/|\/dango\.js/.test(m[1])) return ` (${basename(decodeURI(m[1]))} line ${m[2]})`; } return ''; }
 if (cmd === 'mood') console.log(await readFile(join(HOME, 'MOOD.md'), 'utf8'));
+else if (cmd === 'three') console.log(await readFile(join(HOME, 'THREE.md'), 'utf8'));
 else if (cmd === 'more') console.log(await readFile(join(HOME, 'MORE.md'), 'utf8'));
 else if (!commands[cmd] || !file) { console.log(HELP); process.exitCode = cmd ? 1 : 0; }
-else try { await commands[cmd](); if (/^(shot|perf)$/.test(cmd)) setTimeout(() => process.exit(), 50); /* the browser connection would keep Node alive */ } catch (e) { console.error(`ERROR ${e.message}`); process.exitCode = 1; }
+else try { await commands[cmd](); if (/^(shot|perf)$/.test(cmd)) setTimeout(() => process.exit(), 50); /* the browser connection would keep Node alive */ } catch (e) { console.error(`ERROR ${e.message}${whose(e)}`); process.exitCode = 1; }

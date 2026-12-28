@@ -29,8 +29,8 @@ export function readGlb(buffer, root = compose()) {
   const jsonLen = dv.getUint32(12, true);
   const json = JSON.parse(new TextDecoder().decode(u8.subarray(20, 20 + jsonLen)));
   const bin = u8.subarray(20 + jsonLen + 8);
-  const packed = (json.extensionsRequired ?? []).filter((e) => /draco|meshopt/i.test(e));
-  if (packed.length) throw new Error(`uses ${packed.join(', ')} compression, which physics cannot read. Re-export without mesh compression.`);
+  const packed = (json.extensionsRequired ?? []).filter((e) => /draco|meshopt|basisu/i.test(e));
+  if (packed.length) throw new Error(`uses ${packed.join(', ')} compression. Unpack it once: dango import small.glb plain.glb, then use plain.glb.`);
   const read = (i) => {
     const a = json.accessors[i], T = COMP[a.componentType], n = WIDTH[a.type], out = new Float64Array(a.count * n);
     if (a.sparse) throw new Error('uses sparse accessors; re-export without them.');

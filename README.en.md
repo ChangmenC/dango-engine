@@ -166,8 +166,10 @@ dango diff before                 # compare with the picture from before
 | **Physics** | Rapier; crates to push, moving platforms, springs, switches. The same input always gives the same result, so an agent can check its work |
 | **Characters** | Path finding, following, health bars, speech bubbles, knockback; characters made of parts or an animated .glb |
 | **Camera** | Follow, orbit, first person with something in your hands; touch buttons appear on phones |
-| **Sound** | Built-in effects, and your own music |
-| **Models** | Blender, FBX, OBJ, STL, PLY and USD in one command, with collision shapes made for you |
+| **Sound** | Built-in effects and your own music; sounds come from where they happen; volume keys |
+| **Controls** | Keyboard, mouse, touch and game controllers; P pauses |
+| **Models** | Blender, FBX, OBJ, STL, PLY and USD in one command, with collision shapes made for you; compressed .glb files from the web are unpacked |
+| **No walls** | What the engine has no word for is written in plain Three.js and Rapier; one command translates old GLSL shaders (`dango three`) |
 | **Debugging** | `dango perf --why` shows what each effect costs; during development, press F2 to click things and drag sliders |
 | **For agents** | Command line, MCP and a Claude Code skill. The manual is read only when needed |
 
