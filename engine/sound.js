@@ -8,9 +8,9 @@ const SOUNDS = {
 /** These belong to the player: always in the middle. */
 const MINE = new Set(Object.keys(SOUNDS));
 /** ear([x,y,z]) -> { pan: -1..1, gain: 0..1 }; told(text) shows a short note. */
-export function createSound(scene, files = {}, ear = () => ({ pan: 0, gain: 1 }), told = () => {}) {
+export function createSound(scene, files = {}, ear = () => ({ pan: 0, gain: 1 }), told = () => {}, say = {}) {
   const own = typeof scene.sound === 'object' ? scene.sound : {}, all = { ...SOUNDS, ...own, ...(own.win && !own.won ? { won: own.win } : {}), ...(own.lose && !own.lost ? { lost: own.lose } : {}) }, last = new Map(); let ctx = null, out = null, hiss = null, level = 1, mute = false; try { level = Math.max(0, Math.min(1, +(localStorage.dangoVolume ?? 1))); mute = localStorage.dangoMute === '1'; } catch {} const clips = new Map();
-  const loud = () => { if (out) out.gain.value = mute ? 0 : 0.5 * (own.volume ?? 1) * level; }, keepIt = () => { try { localStorage.dangoVolume = level; localStorage.dangoMute = mute ? '1' : ''; } catch {} loud(); told(mute ? '静音' : `音量 ${Math.round(level * 100)}%`); };
+  const loud = () => { if (out) out.gain.value = mute ? 0 : 0.5 * (own.volume ?? 1) * level; }, keepIt = () => { try { localStorage.dangoVolume = level; localStorage.dangoMute = mute ? '1' : ''; } catch {} loud(); told(mute ? say.muted : `${say.volume} ${Math.round(level * 100)}%`); };
   /** The place a sound comes from: one small mixer per sound. */
   const from = (at) => { if (!at) return out; const { pan, gain } = ear(at), g = ctx.createGain(), p = ctx.createStereoPanner(); g.gain.value = gain; p.pan.value = pan; g.connect(p).connect(out); return g; };
   /** Sounds from files: "hit": "hit.mp3"; "music": "song.mp3" plays in a loop. */

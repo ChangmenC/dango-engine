@@ -1,4 +1,5 @@
 // The game simulation. Runs identically in Node (headless) and in the browser. Fixed 60 Hz, deterministic.
+import './same.js'; // first: the same Math everywhere
 import { readGlb, bounds, compose, yawQuat } from './glb.js';
 import { normalize, FINISHES, WAYS } from './schema.js';
 import { createWalkers } from './walk.js';
@@ -6,6 +7,8 @@ export const DT = 1 / 60;
 const TOUCH = new Set(['coin', 'goal', 'hazard', 'checkpoint', 'spring', 'trigger']);
 const V = (a) => ({ x: a[0], y: a[1], z: a[2] });
 const A = (v) => [v.x, v.y, v.z];
+/** A place or speed that is not a number spreads silently and ends as a black picture, so it is refused where it comes in. */
+const real = (v, what) => { if (!Array.isArray(v) || v.length !== 3 || !v.every(Number.isFinite)) throw new Error(`${what}: needs three numbers, got ${Array.isArray(v) ? `[${v.join(', ')}]` : v}.`); return v; };
 const wave = (t) => { const p = t - Math.floor(t), u = p < 0.5 ? p * 2 : 2 - p * 2; return u * u * (3 - 2 * u); }; // 0..1..0, eased, no Math.sin
 
 /** RAPIER: an initialised rapier3d module. scene: from normalize(). files: { "assets/x.glb": Uint8Array }. logic: optional module. save: what earlier runs and levels kept. */
@@ -68,14 +71,14 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
     scene, state, events, things, modelStats, world, RAPIER, capsule,
     /** A plain object that outlives restarts, levels and closing the page: best score, unlocked levels... */
     save,
-    player: { get feet() { return feet(); }, get velocity() { return [...vel]; }, get grounded() { return grounded; }, get ground() { return groundId; }, set velocity(v) { vel = [...v]; }, teleport, die },
+    player: { get feet() { return feet(); }, get velocity() { return [...vel]; }, get grounded() { return grounded; }, get ground() { return groundId; }, set velocity(v) { vel = [...real(v, 'player.velocity')]; }, teleport(at) { teleport(real(at, 'player.teleport')); }, die },
     emit, remove, pressed: false,
     /** Send a walker to 'player', another id or [x, y, z]; it finds the way. null: stand still. { speed, stop: distance to keep }. Event "arrived" when there. */
     walk(id, goal, o) { walkers.set(id, goal, o); },
     /** The corners of the way from one place (id or [x, y, z]) to another; null when there is none. */
     path(from, to) { const p = walkers.ground.path(...[from, to].map((a) => (Array.isArray(a) ? a : api.position(a)))); return p.whole ? p.points : null; },
     /** Knock somebody (or a thing with mass) in a direction, metres per second; up is +y. */
-    push(id, v) { if (id === 'player') { vel = vel.map((n, i) => n + v[i]); if (v[1] > 0) grounded = false; return; } const t = things.get(id); if (!t) return; if (t.walk) { t.walk.vel = t.walk.vel.map((n, i) => n + v[i]); if (v[1] > 0) t.walk.grounded = false; } else if (t.mass > 0) { const l = t.body.linvel(); t.body.setLinvel({ x: l.x + v[0], y: l.y + v[1], z: l.z + v[2] }, true); } },
+    push(id, v) { real(v, `push "${id}"`); if (id === 'player') { vel = vel.map((n, i) => n + v[i]); if (v[1] > 0) grounded = false; return; } const t = things.get(id); if (!t) return; if (t.walk) { t.walk.vel = t.walk.vel.map((n, i) => n + v[i]); if (v[1] > 0) t.walk.grounded = false; } else if (t.mass > 0) { const l = t.body.linvel(); t.body.setLinvel({ x: l.x + v[0], y: l.y + v[1], z: l.z + v[2] }, true); } },
     /** Ids of what is within `radius` of an id or place, nearest first; of one kind if given: near('player', 3, 'walker') */
     near(from, radius, kind) { const c = Array.isArray(from) ? from : api.position(from); if (!c) return []; return [...things.values()].filter((t) => t.alive && t.id !== from && (!kind || t.kind === kind)).map((t) => { const p = api.position(t.id); return [Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]), t.id]; }).filter((x) => x[0] <= radius).sort((a, b) => a[0] - b[0]).map((x) => x[1]); },
     /** Eyes of the player, the direction they look in, and what is there: look(50) -> { id, distance } or null */
@@ -105,6 +108,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
     tapped: () => false,
     /** Adds a thing while playing: spawn({ sphere: 0.3, at: [0, 2, 0], mass: 8, velocity: [20, 2, 0] }) -> id */
     spawn({ velocity, ...raw }) {
+      if (velocity) real(velocity, 'spawn: velocity');
       const { scene: one, errors } = normalize({ things: [{ id: `spawn${++spawned}`, ...raw }], figures: scene.figures }), t = one?.things[0]; if (!errors.length && !t) throw new Error(`spawn: "${raw.kind}" is only for the scene file; while playing, spawn takes boxes, balls, capsules, coins, springs, hazards, checkpoints, triggers and walkers.`);
       if (errors.length || things.has(t.id)) throw new Error(`spawn: ${errors[0] ?? `id "${t.id}" is already used`}`);
       add(t); if (velocity) things.get(t.id).body.setLinvel(V(velocity), true); return t.id;
@@ -122,7 +126,8 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
     /** input: { x: -1..1 (right +), z: -1..1 (back +), jump: boolean, action: boolean } */
     step(input = {}) {
       if (state.status !== 'playing') return;
-      state.frame++; const names = Object.keys(scene.keys), old = was; was = {}; for (const k of names) was[k] = !!input[k]; api.tapped = (k) => !!was[k] && !old[k]; if (input.mood) api.mood(input.mood); if (logic?.before) input = logic.before(api, input) ?? input;
+      const names = Object.keys(scene.keys); input = { x: 0, z: 0, jump: false, action: false, ...Object.fromEntries(names.map((k) => [k, false])), ...input };
+      state.frame++; const old = was; was = {}; for (const k of names) was[k] = !!input[k]; api.tapped = (k) => !!was[k] && !old[k]; if (input.mood) api.mood(input.mood); if (logic?.before) { input = logic.before(api, input) ?? input; if (Number.isNaN(input.x) || Number.isNaN(input.z)) throw new Error(`frame ${state.frame}: before() of ${scene.logic} gave input x ${input.x}, z ${input.z}.`); }
       if (input.look) { const to = Array.isArray(input.look) ? input.look : input.look === 'ahead' ? null : (() => { const t = things.get(input.look); return t ? A(t.body.translation()) : null; })(); if (to) input = { ...input, aim: to.map((v, i) => v - api.eye[i]) }; const [ax, , az] = input.aim ?? api.aim, l = Math.hypot(ax, az) || 1, fx = ax / l, fz = az / l, x = input.x ?? 0, f = -(input.z ?? 0); input = { ...input, x: fx * f - fz * x, z: fz * f + fx * x }; }
       if (input.aim) { const l = Math.hypot(...input.aim) || 1; state.aim = input.aim.map((n) => n / l); }
       let ride = [0, 0, 0];
@@ -135,23 +140,22 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
       for (const t of things.values()) if (t.move) t.body.setLinvel({ x: 0, y: 0, z: 0 }, false); // or the controller would carry the rider a second time
       if (ride.some((n) => n)) { const p = body.translation(); body.setTranslation({ x: p.x + ride[0], y: p.y + ride[1], z: p.z + ride[2] }, true); world.propagateModifiedBodyPositionsToColliders(); }
       let ix = input.x ?? 0, iz = input.z ?? 0; const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; } if (len > 0.1) { const l = Math.hypot(ix, iz); state.facing = [ix / l, iz / l]; }
-      const ease = grounded ? 0.25 : 0.12;
-      vel[0] += (ix * P.speed - vel[0]) * ease; vel[2] += (iz * P.speed - vel[2]) * ease;
-      if (Math.abs(vel[0]) < 1e-3) vel[0] = 0; if (Math.abs(vel[2]) < 1e-3) vel[2] = 0;
+      if (P.walk) { const ease = grounded ? 0.25 : 0.12; vel[0] += (ix * P.speed - vel[0]) * ease; vel[2] += (iz * P.speed - vel[2]) * ease; }
+      if (Math.abs(vel[0]) < 1e-3) vel[0] = 0; if (Math.abs(vel[2]) < 1e-3) vel[2] = 0; // player.walk false: no gravity, no walls, only what the rules set as velocity or by teleport
       sinceGround = grounded ? 0 : sinceGround + DT; sinceJump = input.jump && !held ? 0 : sinceJump + DT; held = !!input.jump;
       api.pressed = !!input.action && !acted; if (api.pressed) emit('action'); acted = !!input.action;
-      if (sinceJump <= P.buffer && sinceGround <= P.coyote) { vel[1] = P.jump; sinceJump = sinceGround = 9; grounded = false; emit('jump'); }
-      else if (grounded && vel[1] <= 0) vel[1] = -0.5;
-      vel[1] = Math.max(vel[1] + scene.gravity * DT, -40);
+      if (P.walk && sinceJump <= P.buffer && sinceGround <= P.coyote) { vel[1] = P.jump; sinceJump = sinceGround = 9; grounded = false; emit('jump'); }
+      else if (P.walk && grounded && vel[1] <= 0) vel[1] = -0.5;
+      if (P.walk) vel[1] = Math.max(vel[1] + scene.gravity * DT, -40);
       if (vel[1] > 0) ctl.disableSnapToGround(); else ctl.enableSnapToGround(0.25);
       // On the ground, no downward push: snap-to-ground holds the player, and pushing causes one-frame hitches.
       // Rapier's controller swallows walking steps on kinematic bodies, so platforms count as fixed ground while it looks.
       for (const t of things.values()) if (t.move) t.body.setBodyType(RAPIER.RigidBodyType.Fixed, false);
-      ctl.computeColliderMovement(capsule, { x: vel[0] * DT, y: grounded && vel[1] <= 0 ? 0 : vel[1] * DT, z: vel[2] * DT }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, 0xfffffffd);
+      if (P.walk) ctl.computeColliderMovement(capsule, { x: vel[0] * DT, y: grounded && vel[1] <= 0 ? 0 : vel[1] * DT, z: vel[2] * DT }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, 0xfffffffd);
       walkers.step(state.frame); for (const t of things.values()) if (t.move) t.body.setBodyType(RAPIER.RigidBodyType.KinematicVelocityBased, false);
-      const d = ctl.computedMovement(), p = body.translation(), stood = grounded;
-      grounded = ctl.computedGrounded() && vel[1] <= 0;
-      if (vel[1] > 0 && d.y < 1e-3) vel[1] = 0; // bumped the head
+      const d = P.walk ? ctl.computedMovement() : V(vel.map((n) => n * DT)), p = body.translation(), stood = grounded;
+      grounded = P.walk && ctl.computedGrounded() && vel[1] <= 0;
+      if (P.walk && vel[1] > 0 && d.y < 1e-3) vel[1] = 0; // bumped the head
       body.setNextKinematicTranslation({ x: p.x + d.x, y: p.y + d.y, z: p.z + d.z });
       const f = feet(); groundId = null;
       if (grounded) { const under = api.ray([f[0], f[1] + 0.3, f[2]], [0, -1, 0], 0.7, true); groundId = under?.id ?? null; if (!stood) emit('landed', groundId); }
@@ -175,6 +179,14 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
     /** Same inputs => same hash, in Node and in the browser. */
     /** Counts up whenever things were added, taken away or painted: the picture looks through them only then. Not part of the game. */
     get changes() { return changes; },
+    /** The same game from the beginning; `save` stays. */
+    again() { return createSim(RAPIER, scene, files, logic, save); },
+    /** What the hash is made of, with names: tells which value came out differently. */
+    values() {
+      const out = [['frame', state.frame], ['coins', state.coins], ['deaths', state.deaths]], put = (name, v) => v.forEach((n, i) => out.push([`${name}.${'xyz'[i]}`, n])); put('player feet', feet()); put('player velocity', vel);
+      for (const t of things.values()) if (t.mass > 0 || t.move || t.walk) put(t.id, A(t.body.translation())); let n = 0; logic?.hash?.(api, (v) => out.push([`hash() of ${scene.logic}, number ${++n}`, v]));
+      const walk = (o, name, deep) => { if (typeof o === 'number') out.push([name, o]); else if (o && typeof o === 'object' && deep < 6) for (const k of Object.keys(o)) { if (out.length > 5000) return; walk(o[k], `${name}.${k}`, deep + 1); } }; walk(state.vars, 'vars', 0); return out.map(([k, v]) => [k, String(v)]);
+    },
     hash() {
       let h = 2166136261; const f32 = new Float32Array(1), u8 = new Uint8Array(f32.buffer);
       const put = (n) => { f32[0] = n; for (const b of u8) h = Math.imul(h ^ b, 16777619); };
@@ -194,11 +206,12 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
 
 /** "right 60; right+jump 20; wait 30" -> [{ x, z, jump }, ...] one entry per frame. After "look <id>" or "look x,y,z" forward means towards it. */
 export function parseInputs(text, keys = {}) {
-  const frames = [], KEYS = { right: ['x', 1], left: ['x', -1], back: ['z', 1], forward: ['z', -1], jump: ['jump', true], action: ['action', true], wait: null }; for (const k in keys) KEYS[k.toLowerCase()] = [k, true]; let look = null;
+  const frames = [], KEYS = { right: ['x', 1], left: ['x', -1], back: ['z', 1], forward: ['z', -1], jump: ['jump', true], action: ['action', true], wait: null }; for (const k in keys) KEYS[k.toLowerCase()] = [k, true]; let look = null; // "restart" = the R key
   for (const raw of text.split(/[;\n]/).map((s) => s.trim()).filter(Boolean)) {
     const l = /^look\s+(\S+)$/i.exec(raw); const md = /^mood(?:\s+(\S+))?$/i.exec(raw); if (md) { frames.push({ mood: md[1]?.split('+') ?? [], ...(look ? { look: 'ahead' } : {}) }); continue; } if (l) { const p = l[1].split(',').map(Number); look = p.length === 3 && p.every(Number.isFinite) ? p : l[1]; frames.push({ look }); continue; }
+    if (/^restart$/i.test(raw)) { frames.push({ restart: true }); look = null; continue; }
     const m = /^([a-z+]+)(?:\s+(\d+))?$/i.exec(raw);
-    if (!m) throw new Error(`input "${raw}": write "<keys> <frames>", e.g. "right+jump 20", "look <id>" or "mood <name>".`);
+    if (!m) throw new Error(`input "${raw}": write "<keys> <frames>", e.g. "right+jump 20", "look <id>", "mood <name>" or "restart".`);
     const one = {};
     for (const k of m[1].toLowerCase().split('+')) { if (!(k in KEYS)) throw new Error(`input "${raw}": unknown key "${k}". Keys: ${Object.keys(KEYS).join(', ')}.`); if (KEYS[k]) one[KEYS[k][0]] = KEYS[k][1]; }
     for (let i = 0; i < Number(m[2] ?? 1); i++) frames.push(look ? { ...one, look: 'ahead' } : one);

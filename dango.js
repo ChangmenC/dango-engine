@@ -17,8 +17,8 @@ const HELP = `NEW GAME (one scene.json; manual: AGENTS.md)
 dango <command> <scene.json>
   check    scene                     validate + find problems (exit 1 on errors)
   describe scene                     list everything with positions, sizes and jump range
-  play     scene "right 60; right+jump 20" [--trace 30] [--ask "near player 5"]   headless run: events, answers, state, hash
-  shot     scene out.png ["inputs | more | more"] [--labels] [--full]  picture 800 wide (--full 1280); each | adds a moment to one sheet
+  play     scene "right 60; right+jump 20" [--trace 30] [--ask "near player 5"] [--bot bot.js]   headless run: events, answers, state, hash
+  shot     scene out.png ["inputs | more | more"] [--labels] [--full]  picture 800 wide (--full 1280, one file per moment); each | adds a moment to one sheet
   perf     scene [--why]             draw calls, triangles, ms per frame; --why: what each feature costs and how to cut it
   serve    scene [--port 5180] [--release]   play it in a browser; F2 = debug mode, --release = without it
   mood                               how to add weather, lights, neon, effects, art styles
@@ -71,22 +71,32 @@ async function withPage(scene, fn) {
   // A polite close takes 30+ s on this machine; kill() only ends the browser started above.
   } finally { await Promise.race([own.kill(), new Promise((r) => setTimeout(r, 5000))]); server.close(); server.closeAllConnections(); }
 }
-const run = (sim, text) => { for (const i of parseInputs(text, sim.scene.keys)) sim.step(i); };
+/** The first value among the rules' numbers that is not a number any more. */
+const lostNumber = (o, name = 'sim.state.vars', deep = 0) => { if (typeof o === 'number') return Number.isNaN(o) ? name : null; if (o && typeof o === 'object' && deep < 6) for (const k in o) { const r = lostNumber(o[k], `${name}.${k}`, deep + 1); if (r) return r; } return null; };
+/** Plays steps. --bot file.js: its function decides the keys of every frame, bot(sim) -> "forward+left" or an input. Returns the game and every input as played, so that a browser can repeat them. */
+async function drive(sim, text, each) {
+  const f = opt('bot')[0], played = []; let bot = null, nan = null; if (f) { const m = await import(pathToFileURL(resolve(f)).href); bot = m.default ?? m.bot; if (typeof bot !== 'function') throw new Error(`${f}: export default function (sim) { return 'forward+left'; }`); }
+  for (let i of parseInputs(text, sim.scene.keys)) {
+    if (i.restart) sim = sim.again(); else { if (bot) { const k = bot(sim); i = { ...(typeof k === 'string' ? parseInputs(k || 'wait', sim.scene.keys)[0] : k), ...i }; } sim.step(i); }
+    played.push(i); if (!nan && sim.state.frame % 10 === 0 && (nan = lostNumber(sim.state.vars))) console.log(`ERROR ${nan} is NaN (not a number) by frame ${sim.state.frame}`); if (each?.(sim) === false) break;
+  }
+  return { sim, played };
+}
 const line = (e) => `${e.frame} ${e.type}${e.id ? ` ${e.id}` : ''}${e.at ? ` at [${e.at.join(', ')}]` : ''}${e.coins ? ` ${e.coins}` : ''}${e.seconds ? ` ${e.seconds}s` : ''}${e.text ? ` "${e.text}"` : ''}${e.clip ? ` ${e.clip}` : ''}`;
 const commands = {
-  async check() { const notes = check(await start(file)); console.log(notes.join('\n') || 'OK: no problems found'); if (notes.some((n) => n.startsWith('ERROR'))) process.exitCode = 1; },
+  async check() { const sim = await start(file), notes = check(sim); try { const t = sim.again(); for (let i = 0; i < 60; i++) t.step({}); const nan = lostNumber(t.state.vars); if (nan) notes.push(`ERROR ${nan} is NaN (not a number) within the first second.`); } catch (e) { notes.push(`ERROR ${e.message}${whose(e)}`); } console.log(notes.join('\n') || 'OK: no problems found'); if (notes.some((n) => n.startsWith('ERROR'))) process.exitCode = 1; },
   async describe() { console.log(describe(await start(file))); },
   async play() {
-    const sim = await start(file), every = Number(opt('trace')[0] ?? 0); let shown = 0;
+    let sim = await start(file), shown = 0; const every = Number(opt('trace')[0] ?? 0);
     const flush = () => { while (shown < sim.events.length) console.log(line(sim.events[shown++])); };
-    for (const i of parseInputs(pos[0] ?? 'wait 60', sim.scene.keys)) { sim.step(i); flush(); if (every && sim.state.frame % every === 0) console.log(`  ${ask(sim, 'state')}`); if (sim.state.status !== 'playing') break; }
+    const text = pos[0] ?? (opt('bot').length ? 'wait 3600' : 'wait 60'), more = /restart/i.test(text); await drive(sim, text, (now) => { if (now !== sim) { sim = now; shown = 0; console.log('restart'); } flush(); if (every && sim.state.frame % every === 0) console.log(`  ${ask(sim, 'state')}`); return more || sim.state.status === 'playing'; });
     for (const q of opt('ask')) console.log(`${q} -> ${ask(sim, q)}`);
     console.log(`${ask(sim, 'state')} hash ${sim.hash()}`);
   },
   async shot() {
-    const parts = (pos[1] ?? 'wait 1').split('|').map((s) => s.trim()).filter(Boolean).slice(0, 9), inputs = parts.join('; '), out = resolve(pos[0] ?? 'shot.png'), sim = await start(file); run(sim, inputs);
-    const hash = await withPage(file, async (p) => { const { decode, encode, sheet } = await import('./tools/png.js'), all = []; let h, png; for (const part of parts) { h = await p.evaluate((t) => { document.querySelectorAll('.tag').forEach((e) => e.remove()); return window.__dango.run(t); }, part); if (rest.includes('--labels')) await p.evaluate(() => window.__dango.label()); png = await p.screenshot(); all.push(png); } await writeFile(out, rest.includes('--full') ? png : encode(sheet(all.map(decode)))); console.log(await p.evaluate(brightness, [png.toString('base64'), !!sim.scene.style])); return h; });
-    console.log(`${out}\nbrowser hash ${hash}, headless hash ${sim.hash()}: ${hash === sim.hash() ? 'same' : 'DIFFERENT'}`); if (hash !== sim.hash()) process.exitCode = 1;
+    const parts = (pos[1] ?? 'wait 1').split('|').map((s) => s.trim()).filter(Boolean).slice(0, 9), out = resolve(pos[0] ?? 'shot.png'), full = rest.includes('--full'), takes = []; let sim = await start(file); for (const p of parts) { const r = await drive(sim, p); sim = r.sim; takes.push(r.played); } let unlike = [];
+    const hash = await withPage(file, async (p) => { const { decode, encode, sheet } = await import('./tools/png.js'), all = []; let h, png; for (const part of takes) { h = await p.evaluate((t) => { document.querySelectorAll('.tag').forEach((e) => e.remove()); return window.__dango.run(t); }, part); if (full && takes.length > 1) await writeFile(out.replace(/(\.\w+)?$/, (e) => `-${all.length + 1}${e || '.png'}`), await p.screenshot()); if (rest.includes('--labels')) await p.evaluate(() => window.__dango.label()); png = await p.screenshot(); all.push(png); } if (!full || takes.length < 2) await writeFile(out, full ? png : encode(sheet(all.map(decode)))); if (h !== sim.hash()) { const a = sim.values(), b = new Map(await p.evaluate(() => window.__dango.sim.values())); unlike = a.filter(([k, v]) => b.get(k) !== v).map(([k, v]) => `${k} ${v} here, ${b.get(k)} in the browser`); } console.log(await p.evaluate(brightness, [png.toString('base64'), !!sim.scene.style])); return h; });
+    console.log(`${full && takes.length > 1 ? `${takes.length} pictures: ${out.replace(/(\.\w+)?$/, (e) => `-1${e || '.png'}`)} ...` : out}\nbrowser hash ${hash}, headless hash ${sim.hash()}: ${hash === sim.hash() ? 'same' : `DIFFERENT, first in:\n  ${unlike.slice(0, 5).join('\n  ') || 'nothing that can be named'}\nRules must not use Math.random, Date or the page.`}`); if (hash !== sim.hash()) process.exitCode = 1;
   },
   async perf() { if (rest.includes('--why')) { const { why, report } = await import('./tools/perf.js'), { scene } = await start(file), raw = JSON.parse(await readFile(file, 'utf8')); return console.log(report(await withPage(file, async (page) => { let now = raw; await page.route(`**/game/${encodeURIComponent(basename(file))}`, (r) => r.fulfill({ json: now })); return why(raw, scene, async (s) => { now = s; await page.reload(); await page.waitForFunction(() => window.__dango, null, { timeout: 30000 }); return page.evaluate(async (n) => { if (window.__dango.error) throw Error(window.__dango.error); await window.__dango.bench(5); await window.__dango.bench(n / 3, true); const r = await window.__dango.bench(n, true); return { ...r, total: r.low, ...window.__dango.info() }; }, +process.env.DANGO_FRAMES || 360); }); }))); }
     const r = await withPage(file, (p) => p.evaluate(async () => { await window.__dango.bench(40); const t = await window.__dango.bench(240); return { ...t, ...window.__dango.info() }; })); console.log(`${r.backend}, draw calls ${r.calls}, triangles ${r.triangles}, ${r.total.toFixed(2)} ms per frame at 1280x720 (script ${r.cpu.toFixed(2)}, waiting for the GPU ${(r.total - r.cpu).toFixed(2)})`); },

@@ -29,7 +29,7 @@ export function check(sim) {
   const { scene } = sim, all = [...sim.things.values()], notes = [];
   const solids = all.filter((t) => t.kind === 'solid'), springs = all.filter((t) => t.kind === 'spring');
   const spawn = scene.player.at, under = sim.ray([spawn[0], spawn[1] + 0.2, spawn[2]], [0, -1, 0], 200);
-  if (!under) notes.push(`ERROR spawn: nothing below the player at ${rv(spawn)}; it falls forever. Put a solid under it or move player.at.`);
+  if (!scene.player.walk) ; else if (!under) notes.push(`ERROR spawn: nothing below the player at ${rv(spawn)}; it falls forever. Put a solid under it or move player.at.`);
   else if (under.distance > 3.2) notes.push(`WARN spawn: player starts ${r(under.distance - 0.2)} m above "${under.id}".`);
   for (const t of all) if (t.kind === 'coin' || t.kind === 'goal' || t.kind === 'checkpoint') {
     const b = aabb(t);
@@ -59,7 +59,7 @@ export function check(sim) {
 export function ask(sim, q) {
   const [verb, a, b] = q.trim().split(/\s+/), has = (id) => id === 'player' || sim.things.has(id);
   if (verb === 'state') { const p = sim.player; return `frame ${sim.state.frame} ${sim.state.status} feet ${rv(p.feet)} vel ${rv(p.velocity)} ${p.grounded ? `on ${p.ground}` : 'in air'} coins ${sim.state.coins}/${sim.state.totalCoins} deaths ${sim.state.deaths}`; }
-  if (verb === 'vars') return `${JSON.stringify(sim.state.vars, (k, v) => typeof v === 'number' ? +v.toFixed(2) : v).slice(0, 1500)} hud "${sim.state.hud}" things ${sim.things.size}`;
+  if (verb === 'vars') return `${JSON.stringify(sim.state.vars, (k, v) => typeof v !== 'number' ? v : Number.isFinite(v) ? +v.toFixed(2) : String(v)).slice(0, 1500)} hud "${sim.state.hud}" things ${sim.things.size}`;
   if (verb === 'ray') { const h = sim.ray(a.split(',').map(Number), b.split(',').map(Number)); return h ? `${h.id} at ${r(h.distance)} m` : 'nothing'; }
   if (!['under', 'near', 'where'].includes(verb)) return `unknown question "${q}". Use: state | vars | where <id> | under <id> | near <id> <radius> | ray x,y,z dx,dy,dz`;
   if (!has(a)) return `no thing called "${a}".`;

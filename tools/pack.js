@@ -1,7 +1,7 @@
 // The finished game as one HTML file: opens with a double click, needs no server and no network, holds no debug code.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve, basename } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { gzipSync } from 'node:zlib'; import { words } from '../engine/words.js';
 const IMPORT = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s*)(["'])([^"'\n]+)\2/g;
 const js = (o) => JSON.stringify(o).replace(/</g, '\\u003c');
 
@@ -23,6 +23,6 @@ window.__pack={...G,files:Object.fromEntries(Object.entries(G.files).map(([k,v])
 const raw=await new Response(new Blob([bin(D.getElementById('code').textContent)]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
 const map=D.createElement('script');map.type='importmap';map.textContent=JSON.stringify({imports:Object.fromEntries(JSON.parse(raw).map(([k,v])=>[k,URL.createObjectURL(new Blob([v],{type:'text/javascript'}))]))});D.head.append(map);
 const go=D.createElement('script');go.type='module';go.textContent='import "${start}"';D.body.append(go);`;
-  const page = html.replace(/<script type="importmap">.*?<\/script>\s*/s, '').replace(/<title>.*?<\/title>/, () => `<title>${scene.name.replace(/[<&]/g, '')}</title>`).replace(/<script type="module" src="[^"]*"><\/script>/, () => `<script type="text/plain" id="code">${data}</script><script>(async()=>{${boot}})().catch((e)=>{document.getElementById('msg').textContent='打不开：'+e.message})</script>`);
+  const say = words(scene.lang), page = html.replace('<html>', `<html lang="${say.code}">`).replace('>…<', () => `>${say.loading.replace(/[<&]/g, '')}<`).replace(/<script type="importmap">.*?<\/script>\s*/s, '').replace(/<title>.*?<\/title>/, () => `<title>${scene.name.replace(/[<&]/g, '')}</title>`).replace(/<script type="module" src="[^"]*"><\/script>/, () => `<script type="text/plain" id="code">${data}</script><script>(async()=>{${boot}})().catch((e)=>{document.getElementById('msg').textContent=${js(say.broken)}+': '+e.message})</script>`);
   writeFileSync(out, page); return { bytes: Buffer.byteLength(page), modules: mods.length, name: basename(out) };
 }

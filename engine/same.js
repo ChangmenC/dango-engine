@@ -1,0 +1,38 @@
+// The same numbers on every computer. Browsers and Node round sin, atan2, exp... differently in the last digits, and after a minute of play the runs drift apart. Only + - * / and sqrt are exact everywhere,
+// so here everything else is made of those (method and constants: fdlibm, Sun Microsystems). Replaces the functions of Math, so that logic.js needs to know nothing about it. Not covered: the ** operator with a broken exponent.
+const M = Math, { abs, floor, round, sqrt, trunc } = M, bits = new DataView(new ArrayBuffer(8)), PI = M.PI, INV = 0.6366197723675814, P1 = 1.5707963267341256, P2 = 6.077100506303966e-11, P3 = 2.0222662487959506e-21;
+const ksin = (x) => { const z = x * x; return x + x * z * (-0.16666666666666632 + z * (0.00833333333332249 + z * (-0.0001984126982985795 + z * (0.0000027557313707070068 + z * (-2.5050760253406863e-8 + z * 1.58969099521155e-10))))); };
+const kcos = (x) => { const z = x * x, r = z * (0.0416666666666666 + z * (-0.001388888888887411 + z * (0.00002480158728947673 + z * (-2.7557314351390663e-7 + z * (2.087572321298175e-9 + z * -1.1359647557788195e-11))))), h = 0.5 * z, w = 1 - h; return w + (1 - w - h + z * r); };
+/** x = n quarter turns + rest */
+let rest = 0; const quarter = (x) => { if (abs(x) > 1e6) x %= 2 * PI; const n = floor(x * INV + 0.5); rest = x - n * P1 - n * P2 - n * P3; return n & 3; };
+const sin = (x) => { x = +x; if (abs(x) < 0.7853981633974483) return x === 0 ? x : ksin(x); if (!(abs(x) < Infinity)) return NaN; const q = quarter(x), v = q & 1 ? kcos(rest) : ksin(rest); return q > 1 ? -v : v; };
+const cos = (x) => { x = +x; if (abs(x) < 0.7853981633974483) return kcos(x); if (!(abs(x) < Infinity)) return NaN; const q = quarter(x), v = q & 1 ? ksin(rest) : kcos(rest); return q === 1 || q === 2 ? -v : v; };
+const tan = (x) => { x = +x; if (x === 0) return x; if (!(abs(x) < Infinity)) return NaN; const q = quarter(x), s = ksin(rest), c = kcos(rest); return q & 1 ? -c / s : s / c; };
+
+const HI = [0.4636476090008061, 0.7853981633974483, 0.982793723247329, 1.5707963267948966], LO = [2.2698777452961687e-17, 3.061616997868383e-17, 1.3903311031230998e-17, 6.123233995736766e-17];
+const atan = (v) => { v = +v; if (v !== v || v === 0) return v; let x = abs(v), i = -1; if (x > 1e18) return v > 0 ? HI[3] : -HI[3];
+  if (x >= 0.4375) { if (x < 0.6875) { i = 0; x = (2 * x - 1) / (2 + x); } else if (x < 1.1875) { i = 1; x = (x - 1) / (x + 1); } else if (x < 2.4375) { i = 2; x = (x - 1.5) / (1 + 1.5 * x); } else { i = 3; x = -1 / x; } }
+  const z = x * x, w = z * z, s1 = z * (0.3333333333333293 + w * (0.14285714272503466 + w * (0.09090887133436507 + w * (0.06661073137387531 + w * (0.049768779946159324 + w * 0.016285820115365782))))), s2 = w * (-0.19999999999876483 + w * (-0.11111110405462356 + w * (-0.0769187620504483 + w * (-0.058335701337905735 + w * -0.036531572744216916))));
+  const r = i < 0 ? x - x * (s1 + s2) : HI[i] - (x * (s1 + s2) - LO[i] - x); return v < 0 ? -r : r; };
+const atan2 = (y, x) => { y = +y; x = +x; if (x !== x || y !== y) return NaN; const back = x < 0 || Object.is(x, -0), sign = y < 0 || Object.is(y, -0) ? -1 : 1; if (y === 0) return back ? sign * PI : y; if (x === 0) return sign * PI / 2;
+  if (abs(x) === Infinity) return abs(y) === Infinity ? sign * (back ? 0.75 : 0.25) * PI : back ? sign * PI : sign * 0; if (abs(y) === Infinity) return sign * PI / 2; const a = atan(abs(y / x)); return sign * (back ? PI - (a - 1.2246467991473532e-16) : a); };
+const asin = (x) => { x = +x; return x === 0 ? x : abs(x) > 1 ? NaN : atan2(x, sqrt((1 - x) * (1 + x))); }, acos = (x) => { x = +x; return abs(x) > 1 ? NaN : atan2(sqrt((1 - x) * (1 + x)), x); };
+
+const LN2 = 0.6931471805599453, L2H = 0.6931471803691238, L2L = 1.9082149292705877e-10;
+/** 2 to a whole power, exactly. */
+const two = (n) => { if (n > 1023) return Infinity; if (n >= -1022) { bits.setInt32(0, (n + 1023) << 20); bits.setInt32(4, 0); return bits.getFloat64(0); } return n < -1074 ? 0 : two(n + 60) * 8.673617379884035e-19; };
+const scale = (y, n) => (n > 1023 ? y * two(1023) * two(n - 1023) : n < -1022 ? y * two(n + 60) * 8.673617379884035e-19 : y * two(n));
+const exp = (x) => { x = +x; if (x !== x) return NaN; if (x > 709.782712893384) return Infinity; if (x < -745.1332191019411) return 0; if (x === 0) return 1; const k = abs(x) < 0.34657359027997264 ? 0 : floor(x / LN2 + 0.5), hi = x - k * L2H, lo = k * L2L, r = hi - lo, t = r * r, c = r - t * (0.16666666666666602 + t * (-0.0027777777777015593 + t * (0.00006613756321437934 + t * (-0.0000016533902205465252 + t * 4.1381367970572385e-8)))); return scale(1 - (lo - r * c / (2 - c) - hi), k); };
+const log = (x) => { x = +x; if (x === 0) return -Infinity; if (!(x > 0)) return NaN; if (x === Infinity) return x; let k = 0; if (x < 2.2250738585072014e-308) { x *= 18014398509481984; k = -54; } bits.setFloat64(0, x); let h = bits.getInt32(0); k += (h >> 20) - 1023; h &= 0xfffff; const i = (h + 0x95f64) & 0x100000; bits.setInt32(0, h | (i ^ 0x3ff00000)); k += i >> 20; const f = bits.getFloat64(0) - 1; if (f === 0) return k * L2H + k * L2L;
+  const s = f / (2 + f), z = s * s, w = z * z, R = w * (0.3999999999940942 + w * (0.22222198432149784 + w * 0.15313837699209373)) + z * (0.6666666666666735 + w * (0.2857142874366239 + w * (0.1818357216161805 + w * 0.14798198605116586))), half = 0.5 * f * f; return k * L2H - (half - (s * (half + R) + k * L2L) - f); };
+const pow = (x, y) => { x = +x; y = +y; if (y === 0) return 1; if (x !== x || y !== y) return NaN; if (y === 1) return x; if (y === 2) return x * x; if (y === 0.5 && x >= 0 && x < Infinity) return sqrt(x) + 0; const whole = trunc(y) === y;
+  if (whole && abs(y) <= 1024) { let n = abs(y), r = 1, b = x; for (;;) { if (n & 1) r *= b; n >>= 1; if (!n) break; b *= b; } if (y < 0 && r === Infinity && abs(x) < Infinity) return pow(1 / x, -y); return y < 0 ? 1 / r : r; }
+  const a = abs(x); if (abs(y) === Infinity) return a === 1 ? NaN : a > 1 === y > 0 ? Infinity : 0; if (x < 0 && !whole && x !== -Infinity) return NaN; const odd = whole && abs(y % 2) === 1, r = a === 0 ? (y > 0 ? 0 : Infinity) : a === Infinity ? (y > 0 ? Infinity : 0) : exp(y * log(a)); return (x < 0 || Object.is(x, -0)) && odd ? -r : r; };
+const hypot = (...v) => { let s = 0, big = 0; for (const n of v) { const a = abs(n); if (a > big) big = a; s += a * a; } if (big === Infinity) return Infinity; if (s < 1e300 && (s > 1e-280 || big === 0)) return sqrt(s); if (s !== s) return NaN; s = 0; for (const n of v) s += (n / big) * (n / big); return big * sqrt(s); };
+const cbrt = (x) => { x = +x; if (x === 0 || !(abs(x) < Infinity)) return x; const a = abs(x); let r = exp(log(a) / 3); r -= (r - a / (r * r)) / 3; const n = round(r); if (n * n * n === a) r = n; return x < 0 ? -r : r; };
+const expm1 = (x) => { x = +x; if (abs(x) < 1e-5) return x + x * x / 2; return exp(x) - 1; }, log1p = (x) => { x = +x; const u = 1 + x; return u === 1 || u === Infinity ? x : log(u) * x / (u - 1); };
+const log2 = (x) => { const r = log(x) / LN2, n = round(r); return abs(r - n) < 1e-9 && two(n) === +x ? n : r; }, log10 = (x) => { const r = log(x) / 2.302585092994046, n = round(r); return abs(r - n) < 1e-9 && pow(10, n) === +x ? n : r; };
+const sinh = (x) => (abs(x) < 1e-5 ? +x : (exp(x) - exp(-x)) / 2), cosh = (x) => (exp(x) + exp(-x)) / 2, tanh = (x) => { x = +x; if (abs(x) < 1e-5) return x; if (abs(x) > 22) return x > 0 ? 1 : x < 0 ? -1 : x; const e = exp(2 * x); return (e - 1) / (e + 1); };
+export const SAME = { sin, cos, tan, asin, acos, atan, atan2, exp, log, pow, hypot, cbrt, expm1, log1p, log2, log10, sinh, cosh, tanh };
+export const NATIVE = Object.fromEntries(Object.keys(SAME).map((k) => [k, M[k]]));
+Object.assign(M, SAME);

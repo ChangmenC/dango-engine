@@ -4,8 +4,8 @@ A game is one `scene.json` (plus optional `logic.js`). Built in, do not write th
 
 ## Loop
 Run from this folder: `node dango.js <command> <scene.json>`
-1. `check` finds mistakes and says how to fix them. 2. `play scene "right 60; right+jump 20; wait 30"` runs the level without a browser, prints events, stops when won. 3. `shot scene out.png "right 60 | right+jump 40 | right 90" [--labels]` puts up to 9 moments of one run on a single sheet (cheaper than separate pictures) and reports brightness; `--full` for one large picture. Before you finish, look once at `--full`: small pictures hide flaws, and quality is never traded for tokens; `--labels` writes ids on things.
-Keys: right left forward back jump action wait, joined with `+`, then a number of frames (60 = 1 s).
+1. `check` finds mistakes and says how to fix them. 2. `play scene "right 60; right+jump 20; wait 30"` runs the level without a browser, prints events, stops when won. 3. `shot scene out.png "right 60 | right+jump 40 | right 90" [--labels]` puts up to 9 moments of one run on a single sheet (cheaper than separate pictures) and reports brightness; `--full` for one large picture. `--full` writes one 1280 wide file per moment. Before you finish, look once at `--full`: small pictures hide flaws, and quality is never traded for tokens; `--labels` writes ids on things.
+Keys: right left forward back jump action wait, joined with `+`, then a number of frames (60 = 1 s); `restart` = R. `--bot bot.js` (`play`, `shot`): `export default (sim) => 'forward+left'` decides the keys of every frame, for long runs that steps cannot describe.
 `play` options: `--trace 30` (state every 30 frames), `--ask "near player 5"` (12 nearest), `"under player"`, `"where crate1"`, `"ray 0,5,0 0,-1,0"`, `"vars"` (logic state). Also `describe` (sizes, tops, jump range) and `perf` (`--why`: what each feature costs and how to cut it).
 
 ## scene.json
@@ -28,6 +28,7 @@ Keys: right left forward back jump action wait, joined with `+`, then a number o
 - decor `model`: tree and pine (toy look), oak (real leaves, 4 m; `color` "#c8502e" = autumn), bush, rock, flower, sign, crate, island (small, for the distance), lamp (street lamp), lantern (paper; `at` is its hook), bench, plant, cabin, with `scale` and `yaw`. Never collides (put a `hidden` box into a cabin). lamp and lantern give light.
 - `repeat` makes copies `id.0`, `id.1`... `color` may then be a list, used in turn.
 - `mass` > 0 makes a thing movable. `move.seconds` is the time there AND back; it starts at `at` when `phase` is 0, slows down softly at both ends, and carries the player and crates. Other fields: yaw (degrees), friction, bounce, hidden.
+- `"lang": "en"`: the engine's own words on the screen (default Chinese); any other language: `{ "code": "ja", "won": "クリア" }`, a wrong key lists all words.
 - `hint`: one line at the bottom of the screen; it replaces the built-in key list, so name the keys in it.
 - `win`: goal, all-coins, goal+all-coins, none. `backdrop`: islands (sea, clouds, far islands), sea, clouds, mountains, city, none; default islands, or clouds when a model is loaded. `sky`: day, dawn, sunset, dusk, night, city (night above neon), overcast, storm, snow or "#hex".
 - The player returns to the start or checkpoint when the FEET go below `killY` (default -12; the sea lies just above it).
@@ -42,7 +43,7 @@ Weather, wet ground, lamps, spotlights, neon signs, posters and own textures, 24
 ## logic.js (only for rules the kinds do not cover; set `"logic": "logic.js"`)
 ```js
 export function start(sim) { sim.state.vars.hits = 0; } // keep all state in sim.state.vars, restart resets it
-export function tick(sim, input) { // 60 times per second; no Math.random, no Date
+export function tick(sim, input) { // 60 times per second; no Math.random, no Date (Math.sin etc. are fine: the same digits everywhere; Math.pow instead of `**`). May import other files
   // sim.pressed: true only on the frame the action key goes down. sim.state.frame, sim.state.facing [x, z] (unit length)
   // const id = sim.spawn({ sphere: 0.3, at: [0,2,0], mass: 8, color: '#345', velocity: [20,2,0] }); sim.despawn(id)
   // sim.ids('wall') -> ['wall.0', ...] made by repeat; sim.position(id) -> [x,y,z], null if gone
