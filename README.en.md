@@ -73,8 +73,9 @@ Changing an existing project, with the same five edits:
 
 Where it does not win:
 
-- It runs heavier than hand-written Three.js: a frame takes up to twice the time (1.8 to 4.3 ms against 1.2 to 2.1 ms), because physics, contact shadows, glow and sky are on by default. On an RTX 4070 Ti all four games stay above 120 fps at 1080p. With the processor slowed down four times, the platform game runs at about 57 fps (hand-written: 85) and the courtyard at 39 to 61 (hand-written: 128); the engine drops costly effects by itself when it cannot keep up. Not yet tested on a real low-end PC or phone.
-- Small scenes load 0.4 to 0.9 seconds slower. Effects are prepared up front so that play does not stutter.
+- On the test machine (RTX 4070 Ti, 1080p, no frame limit) it keeps up with hand-written code: all four games run at about 300 fps on both sides. On a very slow processor it falls behind: slowed down four times, the platform game runs at about 50 fps (hand-written: 104) and the courtyard at 35 to 62 (hand-written: about 135), because physics, contact shadows, glow and sky are on by default. Not yet tested on a real low-end PC or phone.
+- The more there is in a scene, the better it compares, because equal things are drawn together automatically. With 2000 boxes it runs at 300 fps, plainly written Three.js at 202; 100 copies of one model take 81 draw calls in all.
+- Small scenes load 0.4 to 1 second slower. Effects are prepared up front so that play does not stutter.
 - For one very small thing, plain Three.js is enough. The bigger the project and the more you change it, the more you save.
 
 All measurements are in [性能体检.md](性能体检.md) (Chinese).

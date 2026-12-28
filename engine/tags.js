@@ -8,7 +8,7 @@ export function createTags(screen, headOf, seen) {
     tick(sim, clock, events) { beat++; let i = 0;
       for (const e of events) if (e.type === 'say' && e.id) { said.get(e.id)?.el.remove(); const el = document.createElement('p'); el.textContent = e.text; root.append(el); said.set(e.id, { el, until: clock + 1.6 + e.text.length * 0.09 }); }
       for (const [id, s] of said) { const h = headOf(id); if (!h || clock > s.until) { s.el.remove(); said.delete(id); } else put(s.el, screen(h), 20); }
-      for (const [id, b] of bars) if (sim.things.get(id)?.bar == null || !sim.things.get(id).alive) { b.remove(); bars.delete(id); }
+      for (const [id, b] of bars) if (sim.things.get(id)?.bar == null || !sim.things.get(id).alive) { b.remove(); bars.delete(id); clear.delete(id); }
       for (const t of sim.things.values()) if (t.bar != null && t.alive) { let b = bars.get(t.id); if (!b) { b = document.createElement('i'); root.append(b); bars.set(t.id, b); } const v = Math.max(0, Math.min(1, t.bar)); b.style.setProperty('--p', `${(v * 100).toFixed(1)}%`); b.style.setProperty('--c', v > 0.5 ? '#5fd36a' : v > 0.25 ? '#ffc23d' : '#ff5a4f'); const h = headOf(t.id); put(b, visible(t.id, h, i++) ? screen(h) : null, 4); }
     },
     clear() { root.textContent = ''; said.clear(); bars.clear(); clear.clear(); },

@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-let seed = 7; export const reseed = () => { seed = 7; };
+let seed = 7; export const reseed = () => { seed = 7; older = shapes; shapes = new Map(); };
 export const rnd = (a = 0, b = 1) => { seed = (seed * 1664525 + 1013904223) >>> 0; return a + (b - a) * seed / 4294967296; };
 const hash = (x, y, z) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
 const sm = t => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t;
@@ -13,6 +13,12 @@ function noise(x, y, z) {
   return mix(mix(mix(h(0, 0, 0), h(1, 0, 0), u), mix(h(0, 1, 0), h(1, 1, 0), u), v), mix(mix(h(0, 0, 1), h(1, 0, 1), u), mix(h(0, 1, 1), h(1, 1, 1), u), v), w);
 }
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .75, ...o });
+const paints = new Map(), tone = (color, o) => { const k = color + JSON.stringify(o ?? 0); if (!paints.has(k)) paints.set(k, std(color, o)); return paints.get(k); }; // the same material for the same look, so that things can be drawn together
+let shapes = new Map(), older = shapes;
+/** A shape that is computed once and shared by every thing of that kind and size. */
+export const once = (key, make) => { if (!shapes.has(key)) shapes.set(key, older.get(key) ?? make()); return shapes.get(key); };
+/** Nobody needs this shape any more. */
+export const forget = (key) => { const s = shapes.get(key); shapes.delete(key); if (older !== shapes) older.delete(key); for (const o of [s].flat()) (o?.geometry ?? o)?.dispose?.(); };
 const shadow = (m, cast = true, recv = true) => { m.castShadow = cast; m.receiveShadow = recv; return m; };
 
 /** Props that never move, joined into one mesh per material and 24 m of ground: the same picture with a fraction of the draw calls. */
@@ -89,12 +95,13 @@ export function scatter(scene, geo, mat, list, cast = true) {
   list.forEach((l, i) => { o.position.set(l[0], l[1], l[2]); o.scale.setScalar(l[3] ?? 1); o.rotation.set(0, l[4] ?? rnd(0, 6.3), 0); o.updateMatrix(); m.setMatrixAt(i, o.matrix); if (l[5]) m.setColorAt(i, new THREE.Color(l[5])); });
   m.computeBoundingSphere(); scene.add(m); return m;
 }
+const leafy = (color, o) => tone(color, { ...o, name: 'loose' }); // plants fade in front of the player, so they never share a material with walls
 export function dressing(scene, spots, trees, pines = [], extra = {}) { // spots: [x0, x1, top, zCentre, halfDepth]
   const leaf = [[0, 1.75, 0, .78], [.42, 1.4, .2, .5], [-.45, 1.45, -.1, .52], [.05, 2.3, -.05, .5]].map(([x, y, z, r]) => new THREE.IcosahedronGeometry(r, 2).translate(x, y, z));
   const crown = paint(mergeGeometries(leaf), (c, x, y, z) => c.set('#2f8f4a').lerp(new THREE.Color('#9be05a'), Math.min(1, Math.max(0, (y - 1.05) / 1.7)) * .85 + noise(x * 4, y * 4, z * 4) * .15));
   const cp = crown.attributes.position; for (let i = 0; i < cp.count; i++) { const n = 1 + (noise(cp.getX(i) * 5, cp.getY(i) * 5, cp.getZ(i) * 5) - .5) * .12; cp.setXYZ(i, cp.getX(i) * n, cp.getY(i), cp.getZ(i) * n); } crown.computeVertexNormals();
-  if (trees.length) scatter(scene, crown, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 }), trees.map((t, i) => [...t, i]));
-  if (trees.length) scatter(scene, new THREE.CylinderGeometry(.1, .17, 1.3, 9).translate(0, .62, 0), std('#7b5236'), trees.map((t, i) => [...t, i]));
+  if (trees.length) scatter(scene, crown, leafy('#ffffff', { vertexColors: true, roughness: .85 }), trees.map((t, i) => [...t, i]));
+  if (trees.length) scatter(scene, new THREE.CylinderGeometry(.1, .17, 1.3, 9).translate(0, .62, 0), leafy('#7b5236'), trees.map((t, i) => [...t, i]));
   const blade = mergeGeometries([[0, 0, 0], [.08, .5, .05], [-.07, -.5, .03], [.01, .3, -.08]].map(([x, r, z]) => new THREE.ConeGeometry(.028, .26, 4).translate(0, .12, 0).rotateZ(r * .7).rotateX(z * 4).translate(x, 0, z)));
   const tufts = [], flowers = [...(extra.flowers ?? [])], stones = [...(extra.rocks ?? [])], bushes = [...(extra.bushes ?? [])];
   for (const [a, b, y, zc, hd] of spots) {
@@ -106,14 +113,14 @@ export function dressing(scene, spots, trees, pines = [], extra = {}) { // spots
   }
   if (pines.length) {
     const cone = paint(mergeGeometries([[1.05, 1.5, 1.15], [.82, 1.3, 1.95], [.55, 1.1, 2.7]].map(([r, h, y]) => new THREE.ConeGeometry(r, h, 11).translate(0, y, 0))), (c, x, y) => c.set('#1f7a4c').lerp(new THREE.Color('#6cc46a'), Math.min(1, Math.max(0, (y - .6) / 2.6))));
-    scatter(scene, cone, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, flatShading: true }), pines); scatter(scene, new THREE.CylinderGeometry(.1, .16, .9, 8).translate(0, .4, 0), std('#7b5236'), pines);
+    scatter(scene, cone, leafy('#ffffff', { vertexColors: true, roughness: .85, flatShading: true }), pines); scatter(scene, new THREE.CylinderGeometry(.1, .16, .9, 8).translate(0, .4, 0), leafy('#7b5236'), pines);
   }
-  if (tufts.length) scatter(scene, blade, std('#ffffff', { roughness: .9 }), tufts, false);
+  if (tufts.length) scatter(scene, blade, leafy('#ffffff', { roughness: .9 }), tufts, false);
   const petal = mergeGeometries([0, 1, 2, 3, 4].map(i => new THREE.SphereGeometry(.05, 8, 6).scale(1, .5, 1).translate(Math.cos(i * 1.257) * .065, .27, Math.sin(i * 1.257) * .065)));
-  if (flowers.length) { scatter(scene, petal, std('#ffffff'), flowers); scatter(scene, new THREE.SphereGeometry(.04, 8, 6).translate(0, .29, 0), std('#ffb81f'), flowers.map(f => f.slice(0, 4)), false);
-  scatter(scene, new THREE.CylinderGeometry(.012, .012, .26, 5).translate(0, .13, 0), std('#4d9a3b'), flowers.map(f => f.slice(0, 4)), false); }
-  if (stones.length) scatter(scene, new THREE.DodecahedronGeometry(1, 0).scale(1.2, .75, 1), std('#b5ab9d', { flatShading: true, roughness: .95 }), stones);
-  if (bushes.length) scatter(scene, new THREE.IcosahedronGeometry(1, 2).scale(1.2, .85, 1), std('#ffffff', { roughness: .9 }), bushes);
+  if (flowers.length) { scatter(scene, petal, leafy('#ffffff'), flowers); scatter(scene, new THREE.SphereGeometry(.04, 8, 6).translate(0, .29, 0), leafy('#ffb81f'), flowers.map(f => f.slice(0, 4)), false);
+  scatter(scene, new THREE.CylinderGeometry(.012, .012, .26, 5).translate(0, .13, 0), leafy('#4d9a3b'), flowers.map(f => f.slice(0, 4)), false); }
+  if (stones.length) scatter(scene, new THREE.DodecahedronGeometry(1, 0).scale(1.2, .75, 1), leafy('#b5ab9d', { flatShading: true, roughness: .95 }), stones);
+  if (bushes.length) scatter(scene, new THREE.IcosahedronGeometry(1, 2).scale(1.2, .85, 1), leafy('#ffffff', { roughness: .9 }), bushes);
 }
 export function pathTiles(scene, list) {
   scatter(scene, new RoundedBoxGeometry(.82, .1, 1.25, 3, .045), std('#ffffff', { roughness: .85 }), list.map(([x, y, z = 0]) => [x, y - .035, z + rnd(-.08, .08), rnd(.92, 1.05), rnd(-.09, .09), ['#efe3c8', '#e3d4b4', '#f5ecd6'][rnd() * 3 | 0]]), false);
@@ -125,38 +132,41 @@ export function starGeo(r, depth, bevel = .04) {
 }
 const gold = std('#ffbf1f', { metalness: .75, roughness: .24, emissive: '#ff9d00', emissiveIntensity: .5 });
 export function coin(scene, x, y, z = 0) {
-  const g = new THREE.Group(), disc = shadow(new THREE.Mesh(new THREE.CylinderGeometry(.34, .34, .09, 40).rotateX(Math.PI / 2), gold)), rim = shadow(new THREE.Mesh(new THREE.TorusGeometry(.34, .055, 12, 40), gold));
-  const st = new THREE.Mesh(starGeo(.17, .11, .015), std('#fff0a8', { metalness: .4, roughness: .3, emissive: '#ffcf4a', emissiveIntensity: .5 }));
-  g.add(disc, rim, st); g.position.set(x, y, z); scene.add(g); return g;
+  const g = new THREE.Group(), body = shadow(new THREE.Mesh(once('coin', () => mergeGeometries([new THREE.CylinderGeometry(.34, .34, .09, 40).rotateX(Math.PI / 2), new THREE.TorusGeometry(.34, .055, 12, 40)])), gold));
+  const st = new THREE.Mesh(once('coinStar', () => starGeo(.17, .11, .015)), tone('#fff0a8', { metalness: .4, roughness: .3, emissive: '#ffcf4a', emissiveIntensity: .5 }));
+  g.add(body, st); g.position.set(x, y, z); scene.add(g); return g;
 }
 
 const box = (w, h, d, mat, r = .06, seg = 3) => shadow(new THREE.Mesh(new RoundedBoxGeometry(w, h, d, seg, r), mat));
 export function platform(scene, w, h, d, color, glow) { // origin = top surface centre
-  const g = new THREE.Group(), wood = std('#f3e6cc', { roughness: .7 }), n = Math.round(w / .5);
-  for (let i = 0; i < n; i++) { const b = box(w / n - .035, h * .55, d - .24, i % 2 ? wood : std('#e6d2ab', { roughness: .7 }), .03, 2); b.position.set((i + .5) / n * w - w / 2, -h * .275, 0); g.add(b); }
-  const trim = std(color, { roughness: .45, metalness: .1 }), lit = std(glow, { emissive: glow, emissiveIntensity: 1.6 });
+  const g = new THREE.Group(), wood = tone('#f3e6cc', { roughness: .7 }), n = Math.round(w / .5);
+  for (let i = 0; i < n; i++) { const b = box(w / n - .035, h * .55, d - .24, i % 2 ? wood : tone('#e6d2ab', { roughness: .7 }), .03, 2); b.position.set((i + .5) / n * w - w / 2, -h * .275, 0); g.add(b); }
+  const trim = tone(color, { roughness: .45, metalness: .1 }), lit = tone(glow, { emissive: glow, emissiveIntensity: 1.6 });
   for (const s of [-1, 1]) { const b = box(w, h, .14, trim, .05); b.position.set(0, -h / 2, s * (d / 2 - .07)); const l = new THREE.Mesh(new RoundedBoxGeometry(w * .8, h * .22, .03, 2, .012), lit); l.position.set(0, -h * .5, s * (d / 2 + .005)); g.add(b, l); }
   const under = box(w - .2, h * .5, d - .2, trim, .05); under.position.y = -h * .74; g.add(under); scene.add(g); return g;
 }
+const flame = new THREE.MeshBasicMaterial({ color: new THREE.Color('#5fe6ff').multiplyScalar(1.6), transparent: true, opacity: .55, depthWrite: false, blending: THREE.AdditiveBlending });
 export function thrusters(g, w, h) {
-  const m = std('#40597a', { metalness: .5, roughness: .4 }), f = new THREE.MeshBasicMaterial({ color: new THREE.Color('#5fe6ff').multiplyScalar(1.6), transparent: true, opacity: .55, depthWrite: false, blending: THREE.AdditiveBlending }), fl = [];
-  for (const x of [-1, 1]) for (const z of [-.9, .9]) { const c = shadow(new THREE.Mesh(new THREE.CylinderGeometry(.16, .25, .28, 18), m)); c.position.set(x * w * .33, -h - .1, z); const j = new THREE.Mesh(new THREE.ConeGeometry(.17, .8, 16, 1, true).rotateX(Math.PI).translate(0, -.4, 0), f); j.position.set(c.position.x, -h - .22, z); g.add(c, j); fl.push(j); }
+  const m = tone('#40597a', { metalness: .5, roughness: .4 }), fl = [], can = once('can', () => new THREE.CylinderGeometry(.16, .25, .28, 18)), jet = once('jet', () => new THREE.ConeGeometry(.17, .8, 16, 1, true).rotateX(Math.PI).translate(0, -.4, 0));
+  for (const x of [-1, 1]) for (const z of [-.9, .9]) { const c = shadow(new THREE.Mesh(can, m)); c.position.set(x * w * .33, -h - .1, z); const j = new THREE.Mesh(jet, flame); j.position.set(c.position.x, -h - .22, z); g.add(c, j); fl.push(j); }
   return t => fl.forEach((j, i) => j.scale.set(1, .85 + .2 * Math.sin(t * 23 + i * 2), 1));
 }
 export function spring(scene, x, y, z = 0, size = 1) {
-  const g = new THREE.Group(), base = shadow(new THREE.Mesh(new THREE.CylinderGeometry(.95, 1.05, .12, 40), std('#40597a', { metalness: .4, roughness: .4 }))); base.position.y = .06;
-  const pts = []; for (let i = 0; i <= 90; i++) { const a = i / 90 * Math.PI * 6; pts.push(new THREE.Vector3(Math.cos(a) * .5, i / 90, Math.sin(a) * .5)); }
-  const coil = shadow(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 120, .05, 8), std('#e8eef5', { metalness: .85, roughness: .25 }))); coil.position.y = .1;
-  const top = new THREE.Group(), plate = shadow(new THREE.Mesh(new THREE.CylinderGeometry(.9, .86, .12, 40), std('#ff5fa2', { roughness: .4 }))), ring = new THREE.Mesh(new THREE.TorusGeometry(.6, .05, 10, 40).rotateX(Math.PI / 2), std('#fff', { emissive: '#ffd0e6', emissiveIntensity: 1.2 })); ring.position.y = .06; top.add(plate, ring);
+  const g = new THREE.Group(), base = shadow(new THREE.Mesh(once('foot', () => new THREE.CylinderGeometry(.95, 1.05, .12, 40)), tone('#40597a', { metalness: .4, roughness: .4 }))); base.position.y = .06;
+  const wire = once('coil', () => { const pts = []; for (let i = 0; i <= 90; i++) { const a = i / 90 * Math.PI * 6; pts.push(new THREE.Vector3(Math.cos(a) * .5, i / 90, Math.sin(a) * .5)); } return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 120, .05, 8); });
+  const coil = shadow(new THREE.Mesh(wire, tone('#e8eef5', { metalness: .85, roughness: .25 }))); coil.position.y = .1;
+  const top = new THREE.Group(), plate = shadow(new THREE.Mesh(once('plate', () => new THREE.CylinderGeometry(.9, .86, .12, 40)), tone('#ff5fa2', { roughness: .4 }))), ring = new THREE.Mesh(once('ring', () => new THREE.TorusGeometry(.6, .05, 10, 40).rotateX(Math.PI / 2)), tone('#fff', { emissive: '#ffd0e6', emissiveIntensity: 1.2 })); ring.position.y = .06; top.add(plate, ring);
   g.add(base, coil, top); g.position.set(x, y, z); g.scale.set(size, 1, size); scene.add(g);
   return k => { coil.scale.y = .1 + k; top.position.y = .2 + k; }; // k = extension
 }
+/** The cloth of all flags: one shape, moved once per moment. */
+const wave = (geo, t) => { if (geo.at === t) return; geo.at = t; const p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 4 - t * 6) * .11 * p.getX(i)); p.needsUpdate = true; geo.computeVertexNormals(); };
 export function flag(scene, x, y, z) {
-  const g = new THREE.Group(), pole = shadow(new THREE.Mesh(new THREE.CylinderGeometry(.06, .07, 2.9, 14), std('#f4f7fa', { roughness: .4 }))); pole.position.y = 1.45;
-  const ball = shadow(new THREE.Mesh(new THREE.SphereGeometry(.13, 18, 12), gold)); ball.position.y = 2.95; const foot = shadow(new THREE.Mesh(new THREE.CylinderGeometry(.34, .42, .18, 24), std('#cfc4b2'))); foot.position.y = .09;
-  const geo = new THREE.PlaneGeometry(1.25, .78, 14, 4).translate(.65, 0, 0), mat = std('#9fb2c4', { side: 2, roughness: .8 }), cloth = shadow(new THREE.Mesh(geo, mat)); cloth.position.y = 2.4;
+  const g = new THREE.Group(), pole = shadow(new THREE.Mesh(once('pole', () => new THREE.CylinderGeometry(.06, .07, 2.9, 14)), tone('#f4f7fa', { roughness: .4 }))); pole.position.y = 1.45;
+  const ball = shadow(new THREE.Mesh(once('knob', () => new THREE.SphereGeometry(.13, 18, 12)), gold)); ball.position.y = 2.95; const foot = shadow(new THREE.Mesh(once('stand', () => new THREE.CylinderGeometry(.34, .42, .18, 24)), tone('#cfc4b2'))); foot.position.y = .09;
+  const geo = once('cloth', () => new THREE.PlaneGeometry(1.25, .78, 14, 4).translate(.65, 0, 0)), cloth = shadow(new THREE.Mesh(geo, tone('#ffffff', { side: 2, roughness: .8 }))), dye = cloth.userData.tint = new THREE.Color('#9fb2c4'); cloth.position.y = 2.4;
   g.add(pole, ball, foot, cloth); g.position.set(x, y, z); scene.add(g); let k = 0; const off = new THREE.Color('#a9b8c6'), on = new THREE.Color('#ff7a2f');
-  return (t, active, dt) => { k += ((active ? 1 : 0) - k) * Math.min(1, dt * 5); mat.color.copy(off).lerp(on, k); cloth.position.y = 1.55 + .85 * k; const p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 4 - t * 6) * .11 * p.getX(i)); p.needsUpdate = true; geo.computeVertexNormals(); };
+  return (t, active, dt) => { k += ((active ? 1 : 0) - k) * Math.min(1, dt * 5); dye.copy(off).lerp(on, k); cloth.position.y = 1.55 + .85 * k; wave(geo, t); };
 }
 export function goal(scene, x, y, z = 0) {
   const g = new THREE.Group(), white = std('#fbf3e2', { roughness: .55 });
@@ -223,8 +233,8 @@ export function particles(scene, N = 220) {
 export function spikes(scene, [w, h, d], at) { // fills the box with cones
   const cones = [], r = Math.min(.16, h * .45), nx = Math.max(1, Math.round(w / .42)), nz = Math.max(1, Math.round(d / .42)), y = at[1] - h / 2;
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) cones.push([at[0] - w / 2 + (i + .5) / nx * w, y + .06, at[2] - d / 2 + (j + .5) / nz * d, i % 2 === j % 2 ? 1 : .82, 0]);
-  const base = box(w, .12, d, std('#5b2430', { roughness: .6 }), .04, 2); base.position.set(at[0], y + .04, at[2]); scene.add(base);
-  scatter(scene, new THREE.ConeGeometry(r, h, 16).translate(0, h / 2, 0), std('#ff3b3f', { roughness: .32, metalness: .15, emissive: '#d00018', emissiveIntensity: .28 }), cones);
+  const base = box(w, .12, d, tone('#5b2430', { roughness: .6 }), .04, 2), cone = new THREE.ConeGeometry(r, h, 16).translate(0, h / 2, 0), red = tone('#ff3b3f', { roughness: .32, metalness: .15, emissive: '#d00018', emissiveIntensity: .28 }); base.position.set(at[0], y + .04, at[2]); scene.add(base);
+  for (const [x, up, z, k] of cones) { const c = shadow(new THREE.Mesh(cone, red)); c.position.set(x, up, z); c.scale.setScalar(k); scene.add(c); }
 }
 
 // ---- props for streets, rooms and snow ----

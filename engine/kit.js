@@ -5,6 +5,7 @@ import { positionWorld, positionLocal, color, mix, floor, mod, mx_noise_float, v
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as art from './art.js';
+import { createCrowd, shelfLife } from './crowd.js';
 import { waterMaterial } from './look.js';
 import { relief, RELIEF } from './surfaces.js';
 
@@ -27,6 +28,9 @@ const SKIN = {
     const curtain = smoothstep(0.62, 0.3, f.y).mul(0.5).add(0.5), on = step(mix(0.93, 0.52, night), k); m.emissiveNode = mix(color('#ffc070'), color('#bfe0ff'), step(0.8, tone)).mul(tone.mul(0.8).add(0.5)).mul(curtain).mul(pane).mul(bar).mul(on).mul(mix(0.25, 1.25, night));
   },
 };
+/** Adds the parts of a dressed thing to `g`. They are made once per kind and size, and then shared. */
+function same(g, key, make) { g.userData.shape = key; for (const p of art.once(key, () => { const own = new THREE.Group(); make(own); return [...own.children]; })) g.add(p.clone()); }
+const welded = (make) => (g) => { const own = new THREE.Group(); make(own); art.weld(g, own); };
 function slab(t, kind, night, renderer) {
   if (RELIEF.includes(kind)) {
     const tint = t.color === '#8fa3b8' ? undefined : t.color, free = !!(t.move || t.mass || (t.yaw ?? 0) % 90), key = `${kind}${tint ?? ''}${free}`, [w, h, d] = t.box, low = Math.min(w, h, d), g = new THREE.Group();
@@ -43,7 +47,7 @@ function slab(t, kind, night, renderer) {
 
 /** Walls and floors that never move, joined into one mesh per surface and 32 m of ground. One that gets removed by the rules loses its triangles; it gets them back after a restart. */
 function join(stage, nodes, sim) {
-  const sets = new Map(); for (const [id, n] of nodes) if (n.fixed) n.group.traverse((o) => { if (!o.isMesh) return; const p = n.group.position, key = [o.material.uuid, Math.floor(p.x / 32), Math.floor(p.z / 32)].join(); sets.has(key) ? sets.get(key).push([n, o]) : sets.set(key, [[n, o]]); });
+  const sets = new Map(); for (const [id, n] of nodes) if (n.fixed) n.group.traverse((o) => { if (!o.isMesh) return; const p = n.group.position, key = [o.material.uuid, Math.round(p.x / 32), Math.round(p.z / 32)].join(); sets.has(key) ? sets.get(key).push([n, o]) : sets.set(key, [[n, o]]); });
   for (const list of sets.values()) {
     if (list.length < 2) continue; let from = 0; const spans = [], parts = list.map(([n, o]) => { n.group.updateMatrixWorld(true); const g = o.geometry.clone().applyMatrix4(o.matrixWorld); if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]); g.clearGroups(); spans.push([from, from += g.index.count]); return g; });
     const mesh = cast(new THREE.Mesh(mergeGeometries(parts), list[0][1].material)), index = mesh.geometry.index, full = index.array.slice(); stage.add(mesh); for (const g of parts) g.dispose();
@@ -54,28 +58,30 @@ function join(stage, nodes, sim) {
 /** Builds every dressed thing. Returns { nodes: Map id -> { group, update(time, state) } }. Groups sit at the thing's centre. */
 export function dress(stage, sim, scene, preset = {}, renderer) {
   const nodes = new Map(), all = [...sim.things.values()], strips = [], trees = [], pines = [], extra = { flowers: [], rocks: [], bushes: [] }, ticks = [];
-  for (const t of all) {
-    if (!DRESSED(t) || t.hidden) continue;
+  let count = 0; const crowd = createCrowd(stage), dressed = (t) => DRESSED(t) && !t.hidden, sizes = shelfLife(24, art.forget);
+  /** late: the thing came while playing. */
+  const make = (t, late) => {
     const g = new THREE.Group(), [w, h, d] = t.box ?? [t.sphere * 2, t.sphere * 2, t.sphere * 2], skin = t.skin ?? 'planks'; let update = null;
-    if (t.kind === 'coin') { const c = art.coin(g, 0, 0); c.scale.setScalar((t.sphere ?? 0.35) / 0.35); const o = nodes.size; update = (time) => { c.rotation.y = time * 2.4 + o * 0.5; c.position.y = Math.sin(time * 2.5 + o) * 0.07; }; }
+    if (t.kind === 'coin') { const c = art.coin(g, 0, 0); c.scale.setScalar((t.sphere ?? 0.35) / 0.35); const o = count; update = (time) => { c.rotation.y = time * 2.4 + o * 0.5; c.position.y = Math.sin(time * 2.5 + o) * 0.07; }; }
     else if (t.kind === 'spring') { const f = art.spring(g, 0, -h / 2, 0, Math.min(w, d) / 2.1); let last = -9; update = (time, s) => { if (s.event('spring', t.id)) last = time; const a = time - last; f(0.16 + (a < 1.2 ? Math.exp(-a * 5) * Math.abs(Math.cos(a * 16)) * 0.8 : 0)); }; }
     else if (t.kind === 'checkpoint') { const f = art.flag(g, 0, -h / 2, -Math.min(d / 2, 1.6)); let on = false; update = (time, s, dt) => { on ||= s.event('checkpoint', t.id); f(time, on, dt); }; }
     else if (t.kind === 'goal') { const f = art.goal(g, 0, -h / 2, 0); update = (time) => f(time, sim.state.status === 'won'); }
-    else if (skin === 'spikes') art.spikes(g, t.box, [0, 0, 0]);
+    else if (skin === 'spikes') same(g, `spikes${t.box}`, welded((own) => art.spikes(own, t.box, [0, 0, 0])));
     else if (skin === 'grass') {
-      art.island(g, { x0: -w / 2, x1: w / 2, top: h / 2, z: d / 2, straight: Math.min(1.2, h), deep: Math.max(h, Math.min(w, d) * 0.7), lawn: ['toon', 'ink', 'comic', 'sketch', 'oil', 'pixel'].includes(scene.style) ? undefined /* drawn styles want calm areas */ : surface[t.move ? 'lawnFree' : 'lawn'] ??= relief(renderer, new THREE.MeshStandardMaterial(), 'lawn', attribute('color', 'vec3'), !!t.move) });
-      if (t.dress !== false && !t.move) { strips.push([t.at[0] - w / 2, t.at[0] + w / 2, t.at[1] + h / 2, t.at[2], d / 2]); if (d >= 5) for (let x = -w / 2 + 1.6, i = 0; x < w / 2 - 1; x += 5.5, i++) (i % 3 === 2 ? pines : trees).push([t.at[0] + x, t.at[1] + h / 2, t.at[2] - d / 2 + 0.8, 1 + 0.35 * ((i * 7) % 3) / 2]); }
-    } else if (skin === 'planks') { const own = new THREE.Group(), p = art.platform(own, w, h, d, t.color === '#8fa3b8' ? '#2f7fd6' : t.color, '#9be8ff'); p.position.y = h / 2; art.weld(g, own); if (t.move && t.move.to[1] === 0) { const jets = new THREE.Group(); jets.position.y = h / 2; g.add(jets); ticks.push(art.thrusters(jets, w, h)); } }
-    else if (skin === 'crate') { const own = new THREE.Group(), c = art.crate(own, 1); c.scale.set(w, h, d); c.traverse((o) => { if (o.isMesh) o.material = surface[`crate${o.material.color.getHex()}`] ??= relief(renderer, new THREE.MeshStandardMaterial(), 'wood', `#${o.material.color.getHexString()}`, true); }); art.weld(g, own); }
-    else g.add(slab(t, skin, preset.dark, renderer));
-    g.position.fromArray(t.at); g.rotation.y = (t.yaw ?? 0) * Math.PI / 180; stage.add(g); nodes.set(t.id, { group: g, update, fixed: !update && !t.move && !t.mass && !(t.yaw % 90) && RELIEF.includes(skin) });
-  }
+      const drawn = ['toon', 'ink', 'comic', 'sketch', 'oil', 'pixel'].includes(scene.style); same(g, `grass${t.box}${drawn}${!!t.move}`, (own) => art.island(own, { x0: -w / 2, x1: w / 2, top: h / 2, z: d / 2, straight: Math.min(1.2, h), deep: Math.max(h, Math.min(w, d) * 0.7), lawn: drawn ? undefined /* drawn styles want calm areas */ : surface[t.move ? 'lawnFree' : 'lawn'] ??= relief(renderer, new THREE.MeshStandardMaterial(), 'lawn', attribute('color', 'vec3'), !!t.move) }));
+      if (t.dress !== false && !t.move && !late) { strips.push([t.at[0] - w / 2, t.at[0] + w / 2, t.at[1] + h / 2, t.at[2], d / 2]); if (d >= 5) for (let x = -w / 2 + 1.6, i = 0; x < w / 2 - 1; x += 5.5, i++) (i % 3 === 2 ? pines : trees).push([t.at[0] + x, t.at[1] + h / 2, t.at[2] - d / 2 + 0.8, 1 + 0.35 * ((i * 7) % 3) / 2]); }
+    } else if (skin === 'planks') { same(g, `planks${t.box}${t.color}`, welded((own) => { art.platform(own, w, h, d, t.color === '#8fa3b8' ? '#2f7fd6' : t.color, '#9be8ff').position.y = h / 2; })); if (t.move && t.move.to[1] === 0) { const jets = new THREE.Group(); jets.position.y = h / 2; g.add(jets); update = art.thrusters(jets, w, h); } }
+    else if (skin === 'crate') same(g, `crate${t.box}`, welded((own) => { const c = art.crate(own, 1); c.scale.set(w, h, d); c.traverse((o) => { if (o.isMesh) o.material = surface[`crate${o.material.color.getHex()}`] ??= relief(renderer, new THREE.MeshStandardMaterial(), 'wood', `#${o.material.color.getHexString()}`, true); }); }));
+    else same(g, [skin, t.box, t.color, !!(t.move || t.mass || (t.yaw ?? 0) % 90)].join('|'), (own) => own.add(...slab(t, skin, preset.dark, renderer).children));
+    if (g.userData.shape) sizes.take(g.userData.shape); g.position.fromArray(t.at); g.rotation.y = (t.yaw ?? 0) * Math.PI / 180; stage.add(g); count++; nodes.set(t.id, { t, late, group: g, update, still: !update && !t.move && !t.mass, fixed: !update && !t.move && !t.mass && !(t.yaw % 90) && !late && RELIEF.includes(skin) }); return nodes.get(t.id);
+  };
+  for (const t of all) if (dressed(t)) make(t, false);
   join(stage, nodes, sim);
   const still = new THREE.Group(), oaks = []; // props that never move
   const put = { oak: (d) => oaks.push([...d.at, d.scale, d.color === '#8fa3b8' ? undefined : d.color]), tree: (d) => trees.push([...d.at, d.scale]), pine: (d) => pines.push([...d.at, d.scale]), bush: (d) => extra.bushes.push([...d.at, d.scale * 0.5, undefined, '#5cb648']), rock: (d) => extra.rocks.push([...d.at, d.scale * 0.5]), flower: (d) => extra.flowers.push([...d.at, d.scale, undefined, d.color ?? '#ff8fb3']),
     sign: (d) => art.sign(still, ...d.at), crate: (d) => { const c = art.crate(still, d.scale); c.position.set(d.at[0], d.at[1] + d.scale / 2, d.at[2]); c.rotation.y = d.yaw * Math.PI / 180; }, lamp: (d) => art.lamp(still, d.at, d.yaw, d.scale, d.color === '#8fa3b8' ? '#ffd9a0' : d.color), lantern: (d) => art.lantern(still, d.at, d.scale, d.color === '#8fa3b8' ? '#ff9a4a' : d.color), bench: (d) => art.bench(still, d.at, d.yaw, d.scale), plant: (d) => art.plant(still, d.at, d.scale), cabin: (d) => art.cabin(still, d.at, d.yaw, d.scale),
     island: (d) => far(...d.at, d.scale * 4) };
-  const far = (x, y, z, s) => { const g = new THREE.Group(); art.island(g, { x0: x - s, x1: x + s, top: y, z: s * 0.7, cz: z, straight: 0.8, deep: s * 1.5 }); g.traverse((o) => { o.castShadow = false; }); stage.add(g); for (let i = 0; i < 3; i++) (i ? trees : pines).push([x + art.rnd(-0.6, 0.6) * s, y, z + art.rnd(-0.4, 0.4) * s, art.rnd(1.1, 1.9)]); };
+  const isles = new THREE.Group(), far = (x, y, z, s) => { const g = new THREE.Group(); art.island(g, { x0: x - s, x1: x + s, top: y, z: s * 0.7, cz: z, straight: 0.8, deep: s * 1.5 }); g.traverse((o) => { o.castShadow = false; }); isles.add(g); for (let i = 0; i < 3; i++) (i ? trees : pines).push([x + art.rnd(-0.6, 0.6) * s, y, z + art.rnd(-0.4, 0.4) * s, art.rnd(1.1, 1.9)]); };
   for (const d of scene.decor) put[d.model](d); art.weld(stage, still);
 
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
@@ -83,10 +89,21 @@ export function dress(stage, sim, scene, preset = {}, renderer) {
   const sea = ['islands', 'sea'].includes(scene.backdrop) ? scene.killY + 0.6 : null;
   if (sea !== null) { const m = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), waterMaterial(false)); m.position.set((min[0] + max[0]) / 2, sea, -60); stage.add(m); }
   if (scene.backdrop === 'islands') { const span = max[0] - min[0] + 70, n = Math.round(span / 15); for (let i = 0; i < n; i++) far(min[0] - 35 + (i + 0.5) / n * span + art.rnd(-3, 3), scene.player.at[1] - art.rnd(2.5, 6), min[2] - art.rnd(24, 62), art.rnd(4, 7)); }
+  art.weld(stage, isles);
   if (scene.backdrop === 'mountains') art.mountains(stage, { min, max }, scene.killY);
   if (scene.backdrop === 'city') { const m = new THREE.MeshStandardMaterial(), list = art.skyline({ min, max }, scene.killY); SKIN.building(m, '#6f7388', preset.dark); const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), m, list.length), o = new THREE.Object3D(); list.forEach(([x, y, z, w, h, d], i) => { o.position.set(x, y, z); o.scale.set(w, h, d); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); }); mesh.frustumCulled = false; stage.add(mesh); }
   if (['islands', 'sea', 'clouds'].includes(scene.backdrop) && !preset.night) ticks.push(art.makeClouds(stage, { min, max }, sea));
   if (oaks.length) growOaks(stage, oaks, renderer);
   if (strips.length || trees.length || pines.length || Object.values(extra).some((l) => l.length)) { const had = new Set(stage.children); art.dressing(stage, strips, trees, pines, extra); for (const o of stage.children) if (!had.has(o)) o.userData.loose = true; }
-  return { nodes, tick: (time) => ticks.forEach((f) => f(time)) };
+  const alike = (a, b) => ['kind', 'skin', 'box', 'sphere', 'color', 'at', 'yaw', 'mass', 'move'].every((k) => a[k] === b[k]); let ready = null, was = null, seen = -1;
+  const drop = (id, n) => { nodes.delete(id); for (const f of n.parts ?? []) f(false); crowd.remove(id); n.group.removeFromParent(); if (n.group.userData.shape) sizes.give(n.group.userData.shape); };
+  return { nodes, tick: (time) => ticks.forEach((f) => f(time)),
+    /** Everything of the scene is there and has its final material: draw it together. finish(mesh) prepares the material of what comes later. */
+    settle(finish) { ready = finish; for (const [id, n] of nodes) crowd.add(id, n); crowd.settle(); },
+    /** Things that came, went or were replaced while playing. */
+    follow(sim) { if (sim === was && sim.changes === seen) return; was = sim; seen = sim.changes; let some = false;
+      for (const [id, n] of nodes) { const t = sim.things.get(id); if (t === n.t) continue; if (t && alike(t, n.t)) n.t = t; else if (n.late || t) drop(id, n); }
+      for (const t of sim.things.values()) if (dressed(t) && !nodes.has(t.id)) { const n = make(t, true); n.group.traverse((o) => { if (o.isMesh) ready(o); }); crowd.add(t.id, n); some = true; } if (some) crowd.settle(); },
+    draw(sim) { crowd.tick((id) => !!sim.things.get(id)?.alive); },
+    free() { for (const [id, n] of nodes) if (n.late) drop(id, n); crowd.free(); } };
 }

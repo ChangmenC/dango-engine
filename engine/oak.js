@@ -4,7 +4,9 @@ import { Fn, uv, vec2, vec3, float, mix, smoothstep, instance, attribute, positi
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rnd } from './art.js';
 import { relief } from './surfaces.js';
+import { pile } from './crowd.js';
 
+const kept = {}; // materials are built once, also when the scene is built again
 /** A bunch of leaves with gaps, drawn once. */
 function bunch() {
   const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'); let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -21,12 +23,12 @@ export function oaks(stage, list, renderer, sun) {
     out.set(rnd(-1, 1), rnd(-0.75, 1), rnd(-1, 1)).normalize(); v.copy(out).multiplyScalar(r * rnd(0.55, 1.05)); v.y *= 0.78; v.add(c); const size = rnd(0.42, 0.7), g = new THREE.PlaneGeometry(size, size); look.position.copy(v); look.lookAt(v.x + out.x + rnd(-0.7, 0.7), v.y + out.y + rnd(-0.5, 0.9), v.z + out.z + rnd(-0.7, 0.7)); look.rotateZ(rnd(0, 6.28)); look.updateMatrix(); g.applyMatrix4(look.matrix);
     const n = v.clone().sub(middle).normalize().lerp(out, 0.45).normalize(), nn = g.attributes.normal, tone = new Float32Array(4).fill(Math.min(1, 0.42 + 0.5 * Math.min(1, v.distanceTo(middle) / 1.5) + 0.16 * out.y) * rnd(0.82, 1.12)); for (let k = 0; k < 4; k++) nn.setXYZ(k, n.x, n.y, n.z); g.setAttribute('tone', new THREE.BufferAttribute(tone, 1)); leaves.push(g);
   }
-  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.8, alphaTest: 0.45 }), map = texture(bunch(), uv()), tone = attribute('tone', 'float');
-  const mesh = new THREE.InstancedMesh(mergeGeometries(leaves), m, list.length), trunk = new THREE.InstancedMesh(mergeGeometries(wood), relief(renderer, new THREE.MeshStandardMaterial(), 'wood', '#6b5140', true), list.length), o = new THREE.Object3D(), c = new THREE.Color();
+  const m = kept.leaf ?? new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.8, alphaTest: 0.45 }), map = texture(kept.bunch ??= bunch(), uv()), tone = attribute('tone', 'float');
+  const mesh = new THREE.InstancedMesh(mergeGeometries(leaves), m, list.length), stem = mergeGeometries(wood), { mesh: trunk } = pile(list.map(() => stem), kept.bark ??= relief(renderer, new THREE.MeshStandardMaterial(), 'wood', '#6b5140', true)), o = new THREE.Object3D(), c = new THREE.Color();
   list.forEach(([x, y, z, s, tint], i) => { o.position.set(x, y, z); o.rotation.y = i * 2.4; o.scale.set(s * rnd(0.92, 1.08), s * rnd(0.92, 1.1), s * rnd(0.92, 1.08)); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); trunk.setMatrixAt(i, o.matrix); mesh.setColorAt(i, c.set(tint ?? '#5f9440')); });
-  const warm = mix(vec3(0.86, 0.95, 0.9), vec3(1.16, 1.04, 0.8), hash(floor(positionLocal.x.mul(9)).add(floor(positionLocal.z.mul(9)).mul(37)).add(900)));
+  if (!kept.leaf) { const warm = mix(vec3(0.86, 0.95, 0.9), vec3(1.16, 1.04, 0.8), hash(floor(positionLocal.x.mul(9)).add(floor(positionLocal.z.mul(9)).mul(37)).add(900)));
   m.colorNode = vec3(map.r.mul(0.9).add(0.25)).mul(tone).mul(warm); m.opacityNode = map.a; m.emissiveNode = null;
   m.normalNode = transformNormalToView(normalLocal).normalize(); // both sides are lit like the outside of the crown
-  const sway = sin(time.mul(1.3).add(positionLocal.x.mul(2.1)).add(positionLocal.z.mul(1.7))).mul(0.018).add(sin(time.mul(3.1).add(positionLocal.y.mul(5))).mul(0.007)); m.positionNode = positionLocal.add(vec3(sway, 0, sway.mul(0.6)).mul(smoothstep(1.4, 3, positionLocal.y)));
+  const sway = sin(time.mul(1.3).add(positionLocal.x.mul(2.1)).add(positionLocal.z.mul(1.7))).mul(0.018).add(sin(time.mul(3.1).add(positionLocal.y.mul(5))).mul(0.007)); m.positionNode = positionLocal.add(vec3(sway, 0, sway.mul(0.6)).mul(smoothstep(1.4, 3, positionLocal.y))); kept.leaf = m; }
   for (const x of [mesh, trunk]) { x.castShadow = x.receiveShadow = true; x.computeBoundingSphere(); x.userData.loose = true; stage.add(x); } return mesh;
 }

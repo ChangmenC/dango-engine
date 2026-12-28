@@ -1,7 +1,9 @@
 // Real-looking surfaces: computed once on the graphics card into pictures (colour, relief, gaps, roughness) and then only looked up.
 // Sharper than noise per pixel, no flicker in the distance, and cheaper to draw. One set per kind serves every colour.
 import * as THREE from 'three/webgpu';
-import { Fn, If, uv, vec2, vec3, vec4, float, floor, fract, hash, mix, smoothstep, mod, abs, sin, sqrt, max, min, texture, positionWorld, positionLocal, normalWorldGeometry, normalGeometry, transformNormalToView, cameraViewMatrix, color, mx_noise_float, uniform, length, clamp } from 'three/tsl';
+import { Fn, If, uv, vec2, vec3, vec4, float, floor, fract, hash, mix, smoothstep, mod, abs, sin, sqrt, max, min, texture, positionWorld, positionGeometry, normalWorldGeometry, normalGeometry, cameraViewMatrix, color, mx_noise_float, uniform, length, clamp } from 'three/tsl';
+
+import { turned } from './crowd.js';
 
 const id2 = (c, seed = 0) => hash(c.x.mul(157).add(c.y.mul(2713)).add(seed * 977 + 90000));
 /** Noise that repeats after `per` cells, so that the picture has no seams. 0..1 */
@@ -54,10 +56,10 @@ function bake(renderer, kind) {
 
 /** Fills a material with a surface. free: the thing moves or is turned, so the pattern sticks to it instead of to the world. */
 export function relief(renderer, m, kind, tint, free = false) {
-  const { map, detail, size } = bake(renderer, kind), p = free ? positionLocal : positionWorld, normal = (free ? normalGeometry : normalWorldGeometry).toVar(), n = abs(normal), top = n.y.greaterThan(0.6), side = n.x.greaterThan(0.6);
+  const { map, detail, size } = bake(renderer, kind), p = free ? positionGeometry : positionWorld, normal = (free ? normalGeometry : normalWorldGeometry).toVar(), n = abs(normal), top = n.y.greaterThan(0.6), side = n.x.greaterThan(0.6);
   const at = top.select(p.xz, side.select(p.zy, p.xy)).div(size), a = texture(map.texture, at), d = texture(detail.texture, at), c = a.rgb.mul(a.rgb).mul(SCALE), own = tint?.isNode ? tint : color(tint ?? KINDS[kind].tint);
   const broad = mx_noise_float(positionWorld.mul(0.31)).mul(0.13).add(1); // hides that the picture repeats
   m.colorNode = mix(c, c.mul(own), a.a).mul(broad).mul(d.b.mul(0.35).add(0.65)); m.aoNode = d.b; m.roughnessNode = d.a; m.metalness = KINDS[kind].metal ?? 0;
   const t = d.xy.mul(2).sub(1), bent = normal.add(top.select(vec3(t.x, 0, t.y), side.select(vec3(0, t.y, t.x), vec3(t.x, t.y, 0)))).normalize();
-  m.normalNode = free ? transformNormalToView(bent) : cameraViewMatrix.mul(vec4(bent, 0)).xyz.normalize(); return m;
+  m.normalNode = free ? turned(bent) : cameraViewMatrix.mul(vec4(bent, 0)).xyz.normalize(); return m;
 }

@@ -1,10 +1,12 @@
 // Materials with a character of their own, called by one word: car paint, glass, gold, silk, lava... For "finish" on things, parts and models. Loaded only when a scene uses one.
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, vec2, vec3, vec4, float, color, mix, smoothstep, floor, fract, dot, pow, abs, sin, max, min, hash, time, length, fwidth, texture, uv, normalView, positionViewDirection, positionGeometry, positionWorld, normalWorldGeometry, transformNormalToView, normalGeometry, positionView, mx_noise_float, mx_fractal_noise_float, mx_worley_noise_float, mx_noise_vec3, viewportLinearDepth, linearDepth, cameraNear, cameraFar, atan } from 'three/tsl';
+import { Fn, attribute, vec2, vec3, vec4, float, color, mix, smoothstep, floor, fract, dot, pow, abs, sin, max, min, hash, time, length, fwidth, texture, uv, normalView, positionViewDirection, positionGeometry, positionWorld, normalWorldGeometry, normalGeometry, positionView, mx_noise_float, mx_fractal_noise_float, mx_worley_noise_float, mx_noise_vec3, viewportLinearDepth, linearDepth, cameraNear, cameraFar, atan } from 'three/tsl';
+
+import { turned } from './crowd.js';
 
 const P = positionGeometry, facing = () => dot(normalView, positionViewDirection).abs(), rim = (k) => pow(float(1).sub(facing()), k);
 /** Bends the normal by the slope of a height; h(p) in metres at a place p on the thing. */
-const bump = (h, e = 0.002) => Fn(() => { const a = h(P).toVar(), g = vec3(h(P.add(vec3(e, 0, 0))).sub(a), h(P.add(vec3(0, e, 0))).sub(a), h(P.add(vec3(0, 0, e))).sub(a)).div(e), N = normalGeometry; return transformNormalToView(N.sub(g.sub(N.mul(dot(g, N)))).normalize()); })();
+const bump = (h, e = 0.002) => Fn(() => { const a = h(P).toVar(), g = vec3(h(P.add(vec3(e, 0, 0))).sub(a), h(P.add(vec3(0, e, 0))).sub(a), h(P.add(vec3(0, 0, e))).sub(a)).div(e), N = normalGeometry; return turned(N.sub(g.sub(N.mul(dot(g, N)))).normalize()); })();
 const physical = (o) => new THREE.MeshPhysicalNodeMaterial(o), glow = (o = {}) => new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false, ...o });
 const near = () => smoothstep(0.35, 0, viewportLinearDepth.sub(linearDepth()).mul(cameraFar.sub(cameraNear)));
 
@@ -60,5 +62,5 @@ export function refinish(root, wishes, id) {
 export function pictured(spec, tint, pics, free) {
   const s = typeof spec === 'string' ? { color: spec } : spec, m = new THREE.MeshStandardNodeMaterial({ roughness: 0.75, metalness: s.metal ?? 0 }), N = (free ? normalGeometry : normalWorldGeometry).toVar(), n = abs(N), p = free ? P : positionWorld, top = n.y.greaterThan(0.6), side = n.x.greaterThan(0.6), at = s.tile ? top.select(p.xz.mul(vec2(1, -1)), side.select(p.zy, p.xy)).div(s.tile) : uv(), of = (f) => texture(pics.get(f), at);
   if (s.color) { const t = of(s.color); m.colorNode = tint ? t.rgb.mul(color(tint)) : t.rgb; if (s.cutout) { m.opacityNode = t.a; m.alphaTest = 0.5; } } if (s.rough) m.roughnessNode = of(s.rough).g; if (s.glow) m.emissiveNode = of(s.color).rgb.mul(s.glow);
-  if (s.normal && s.tile) { const t = of(s.normal).xyz.mul(2).sub(1), bent = N.add(top.select(vec3(t.x, 0, t.y.negate()), side.select(vec3(0, t.y, t.x), vec3(t.x, t.y, 0)))).normalize(); m.normalNode = transformNormalToView(bent); } return m;
+  if (s.normal && s.tile) { const t = of(s.normal).xyz.mul(2).sub(1), bent = N.add(top.select(vec3(t.x, 0, t.y.negate()), side.select(vec3(0, t.y, t.x), vec3(t.x, t.y, 0)))).normalize(); m.normalNode = turned(bent); } return m;
 }

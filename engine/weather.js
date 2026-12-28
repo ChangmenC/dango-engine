@@ -16,9 +16,12 @@ function groundMap(sim, scene) {
   const cell = Math.max(size[0], size[1]) / N, R = cell > 0.8 ? 1 : Math.max(1, Math.round(0.75 / cell)), v = Float32Array.from(data, THREE.DataUtils.fromHalfFloat), sweep = (pick, dx, dz) => { const old = v.slice(); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let m = old[j * N + i]; for (let k = -R; k <= R; k++) { const x = i + k * dx, z = j + k * dz; if (x >= 0 && z >= 0 && x < N && z < N) m = pick(m, old[z * N + x]); } v[j * N + i] = m; } };
   sweep(Math.min, 1, 0); sweep(Math.min, 0, 1); sweep(Math.max, 1, 0); sweep(Math.max, 0, 1); for (let i = 0; i < N * N; i++) data[i] = THREE.DataUtils.toHalfFloat(Math.min(v[i], THREE.DataUtils.fromHalfFloat(data[i])));
   const map = new THREE.DataTexture(data, N, N, THREE.RedFormat, THREE.HalfFloatType); map.minFilter = map.magFilter = THREE.LinearFilter; map.needsUpdate = true;
-  return (p) => texture(map, p.sub(vec2(...lo)).div(vec2(...size))).level(0).r;
+  return Object.assign((p) => texture(map, p.sub(vec2(...lo)).div(vec2(...size))).level(0).r, { free: () => map.dispose() });
 }
 
+/** What a material was before it got wet: materials are kept when a scene is built again, and must not get a second coat. */
+const DRY = new WeakMap(), COAT = ['roughnessNode', 'emissiveNode', 'normalNode'];
+const dry = (m) => { const d = DRY.get(m); if (!d) { DRY.set(m, Object.fromEntries(COAT.map((k) => [k, m[k]]))); return; } for (const k of COAT) if (d[k]) m[k] = d[k]; else if (m.isNodeMaterial) m[k] = null; else delete m[k]; delete m.setupDiffuseColor; m.needsUpdate = true; };
 export function createWeather({ scene, sim, look }) {
   const { stage, camera, u, now, most } = look, live = Object.keys(scene.moods).length > 0, eye = uniform(new THREE.Vector3()), gust = uniform(new THREE.Vector2(now.wind * 6, now.wind * 1.5)), W = Object.fromEntries(['rain', 'snow', 'fog', 'petals', 'leaves', 'fireflies', 'dust', 'lightning', 'wet', 'white'].map((k) => [k, most(k)])) /* the most of it the scene ever gets; u.* is how much there is at the moment */, top = groundMap(sim, scene), parts = [];
   const lamps = scene.lights.slice(0, 10).map((l) => ({ at: vec3(...l.at), tint: color(l.color).mul(l.power), reach: l.reach }));
@@ -71,9 +74,9 @@ export function createWeather({ scene, sim, look }) {
   const puddle = once(() => smoothstep(0.62, 0.78, mx_noise_float(positionWorld.xz.mul(0.38)).mul(0.5).add(u.wet.mul(0.2).add(0.42))).mul(up()).mul(open()).mul(live ? u.wet.mul(4).min(1) : 1));
   const N = THREE.NodeMaterial.prototype;
   /** Ground that lies on the mirror level gets its own copy of the material, with reflections. */
-  const lay = (o) => { if (!mirror || o.isInstancedMesh || Array.isArray(o.material) || !o.material.isMeshStandardMaterial || o.material.transparent) return; o.updateWorldMatrix(true, false); box.setFromObject(o); if (Math.abs(box.max.y - level) > 0.06 || Math.min(box.max.x - box.min.x, box.max.z - box.min.z) < 1) return; if (!filmed.has(o.material)) { const m = o.material.clone(); for (const k of ['colorNode', 'roughnessNode', 'normalNode', 'aoNode']) if (o.material[k]) m[k] = o.material[k]; /* undefined would break the shader */ filmed.set(o.material, m); cover(m, true); } o.material = filmed.get(o.material); floors.push(o); };
+  const lay = (o) => { if (!mirror || o.isInstancedMesh || Array.isArray(o.material) || !o.material.isMeshStandardMaterial || o.material.transparent) return; o.updateWorldMatrix(true, false); box.setFromObject(o); if (Math.abs(box.max.y - level) > 0.06 || Math.min(box.max.x - box.min.x, box.max.z - box.min.z) < 1) return; if (!filmed.has(o.material)) { if (DRY.has(o.material) && !done.has(o.material)) dry(o.material); const m = o.material.clone(); for (const k of ['colorNode', 'roughnessNode', 'normalNode', 'aoNode']) if (o.material[k]) m[k] = o.material[k]; /* undefined would break the shader */ filmed.set(o.material, m); cover(m, true); } o.material = filmed.get(o.material); floors.push(o); o.userData.floor = true; };
   const cover = (m, film = false) => {
-    if (done.has(m) || !m.isMeshStandardMaterial && !m.isMeshStandardNodeMaterial || m.transparent) return; done.add(m); if (!wet && !white) return;
+    if (done.has(m) || !m.isMeshStandardMaterial && !m.isMeshStandardNodeMaterial || m.transparent) return; done.add(m); dry(m); if (!wet && !white) return;
     const snow = once(() => smoothstep(0.3, 0.46, normalWorld.y.add(mx_noise_float(positionWorld.mul(3.4)).mul(0.13))).mul(open()).mul(smoothstep(0, 0.25, u.white.mul(1.25).sub(mx_noise_float(positionWorld.xz.mul(0.8)).mul(0.6).add(0.5).clamp(0, 1))))); // it settles in patches that grow together
     m.setupDiffuseColor = function (b) { N.setupDiffuseColor.call(this, b); if (wet) diffuseColor.rgb.mulAssign(mix(1, mix(0.72, 0.5, puddle()), open().mul(damp))); if (white) diffuseColor.rgb.assign(mix(diffuseColor.rgb, vec3(0.8, 0.87, 0.96), snow())); };
     let rough = m.roughnessNode ?? materialRoughness; if (wet) rough = mix(rough, mix(rough.mul(0.5), 0.05, puddle()), open().mul(damp)); if (white) rough = mix(rough, 0.85, snow()); m.roughnessNode = rough;
@@ -93,7 +96,7 @@ export function createWeather({ scene, sim, look }) {
   let bolt = null; if (W.lightning) { bolt = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 10, 14), side: THREE.DoubleSide, fog: false })); bolt.frustumCulled = false; bolt.userData.fx = true; stage.add(bolt); strike(0); }
   function strike(n) { let s = n * 7919 + 13; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647), v = [], line = (x, y, z, w, steps, lean) => { for (let i = 0; i < steps; i++) { const nx = x + (rnd() - 0.5) * 7 + lean, ny = y - 5 - rnd() * 3; v.push(x - w, y, z, x + w, y, z, nx + w, ny, z, x - w, y, z, nx + w, ny, z, nx - w, ny, z); if (w > 0.2 && rnd() < 0.35) line(nx, ny, z, w * 0.45, 4, (rnd() - 0.5) * 8); x = nx; y = ny; } }; line(eye.value.x + (rnd() - 0.5) * 90, 62, eye.value.z - 95, 0.28, 13, 0); bolt.geometry.dispose(); bolt.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); }
   let last = 0;
-  return { cover, lay, parts,
+  return { cover, lay, parts, free() { mirror?.reflector.dispose(); top.free?.(); },
     tick(clock) {
       if (live) { for (const [k, o] of parts) o.visible = now[k] > 0; gust.value.set(now.wind * 6, now.wind * 1.5); } eye.value.copy(camera.position).lerp(look.focus, 0.55);
       if (mirror) mirror.target.position.set(eye.value.x, level, eye.value.z);

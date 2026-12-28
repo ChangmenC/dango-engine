@@ -15,11 +15,11 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
   const things = new Map(), byCollider = new Map(), events = [], modelStats = {};
   const P = scene.player, half = P.height / 2 - P.radius;
   const state = { frame: 0, status: 'playing', coins: 0, deaths: 0, spawn: [...P.at], facing: [1, 0], hud: '', bars: {}, aim: null, vars: {} };
-  let vel = [0, 0, 0], grounded = false, sinceGround = 9, sinceJump = 9, held = false, acted = false, was = {}, groundId = null, spawned = 0;
+  let vel = [0, 0, 0], grounded = false, sinceGround = 9, sinceJump = 9, held = false, acted = false, was = {}, groundId = null, spawned = 0, changes = 0;
 
   let api = null; const walkers = createWalkers({ world, RAPIER, things, scene, mover: (handle) => (handle === null ? [0, 0, 0] : things.get(byCollider.get(handle))?.step ?? [0, 0, 0]), sim: () => api });
   const emit = (type, id, extra) => events.push({ frame: state.frame, type, ...(id ? { id } : {}), ...extra });
-  const register = (t, body, collider) => { things.set(t.id, { ...t, body, collider, alive: true, inside: false }); byCollider.set(collider.handle, t.id); if (t.kind === 'walker') walkers.init(things.get(t.id)); else if (!t.mass && !t.move) walkers.changed(); };
+  const register = (t, body, collider) => { changes++; things.set(t.id, { ...t, body, collider, alive: true, inside: false }); byCollider.set(collider.handle, t.id); if (t.kind === 'walker') walkers.init(things.get(t.id)); else if (!t.mass && !t.move) walkers.changed(); };
 
   function add(t, descs) {
     const touch = TOUCH.has(t.kind);
@@ -99,17 +99,17 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
       const one = (w) => { const r = typeof w === 'string' ? (w[0] === '#' ? { color: w } : { finish: w }) : w; if (r.finish && !FINISHES.includes(r.finish)) throw new Error(`paint "${id}": unknown finish "${r.finish}". It is one of ${FINISHES.join(', ')}.`); if (r.color && !/^#[0-9a-f]{3,6}$/i.test(r.color)) throw new Error(`paint "${id}": a colour looks like "#c4122f".`); return r; };
       if (scene.models.some((m) => m.id === id)) { if (typeof what === 'string') what = { '*': what }; return emit('paint', id, { parts: Object.fromEntries(Object.entries(what).map(([k, v]) => [k, one(v)])) }); }
       const list = things.has(id) ? [things.get(id)] : api.ids(id).map((n) => things.get(n)), w = one(what); if (!list.length) throw new Error(`paint: nothing is called "${id}".`);
-      for (const t of list) { if (t.skin && t.skin !== 'plain' || t.kind === 'walker' || t.model) throw new Error(`paint "${t.id}": only things without a skin or with a "finish" can be painted.`); if ('finish' in w) { t.finish = w.finish; t.color = null; /* its own colour, unless one is given */ } if ('color' in w) t.color = w.color; } state.painted = (state.painted ?? 0) + 1; emit('paint', id);
+      for (const t of list) { if (t.skin && t.skin !== 'plain' || t.kind === 'walker' || t.model) throw new Error(`paint "${t.id}": only things without a skin or with a "finish" can be painted.`); if ('finish' in w) { t.finish = w.finish; t.color = null; /* its own colour, unless one is given */ } if ('color' in w) t.color = w.color; } changes++; state.painted = (state.painted ?? 0) + 1; emit('paint', id);
     },
     /** tapped('dash'): true only on the frame a key of scene.keys goes down */
     tapped: () => false,
     /** Adds a thing while playing: spawn({ sphere: 0.3, at: [0, 2, 0], mass: 8, velocity: [20, 2, 0] }) -> id */
     spawn({ velocity, ...raw }) {
-      const { scene: one, errors } = normalize({ things: [{ id: `spawn${++spawned}`, ...raw }], figures: scene.figures }), t = one?.things[0];
+      const { scene: one, errors } = normalize({ things: [{ id: `spawn${++spawned}`, ...raw }], figures: scene.figures }), t = one?.things[0]; if (!errors.length && !t) throw new Error(`spawn: "${raw.kind}" is only for the scene file; while playing, spawn takes boxes, balls, capsules, coins, springs, hazards, checkpoints, triggers and walkers.`);
       if (errors.length || things.has(t.id)) throw new Error(`spawn: ${errors[0] ?? `id "${t.id}" is already used`}`);
       add(t); if (velocity) things.get(t.id).body.setLinvel(V(velocity), true); return t.id;
     },
-    despawn(id) { const t = things.get(id); if (t) { walkers.changed(); byCollider.delete(t.collider.handle); world.removeRigidBody(t.body); things.delete(id); } },
+    despawn(id) { const t = things.get(id); if (t) { changes++; walkers.changed(); byCollider.delete(t.collider.handle); world.removeRigidBody(t.body); things.delete(id); } },
     /** First thing hit, walkers included; `walls` true: look through walkers. */
     ray(from, dir, max = 100, walls = false) {
       const l = Math.hypot(...dir) || 1;
@@ -173,6 +173,8 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
       logic?.tick?.(api, input);
     },
     /** Same inputs => same hash, in Node and in the browser. */
+    /** Counts up whenever things were added, taken away or painted: the picture looks through them only then. Not part of the game. */
+    get changes() { return changes; },
     hash() {
       let h = 2166136261; const f32 = new Float32Array(1), u8 = new Uint8Array(f32.buffer);
       const put = (n) => { f32[0] = n; for (const b of u8) h = Math.imul(h ^ b, 16777619); };
