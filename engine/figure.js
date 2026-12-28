@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // People made of simple parts written in scene.figures. The engine brings the body, the joints and every movement; the game only says what the person looks like.
 import * as THREE from 'three/webgpu';
 import { attribute, uniform, mix, positionLocal, normalLocal, mx_noise_float, vec3, float } from 'three/tsl';

@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // What stands still costs next to nothing. Three.js looks at every object again in every pass of every frame, also at a house that has not moved for an hour.
 // Here everything that has kept still for a moment is recorded once per pass (a WebGPU render bundle) and played back with one call. Whatever moves, changes its
 // material, comes or goes drops out by itself and is drawn the plain way. Nobody has to mark anything as static, and the picture stays the same.

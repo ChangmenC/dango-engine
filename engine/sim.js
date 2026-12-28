@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // The game simulation. Runs identically in Node (headless) and in the browser. Fixed 60 Hz, deterministic.
 import './same.js'; // first: the same Math everywhere
 import { readGlb, bounds, compose, yawQuat } from './glb.js';

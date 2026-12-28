@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // Smooth paths: roads, rivers, rails, fences and whatever stands along them. Only + - * / and roots, so Node and every browser get the same numbers.
 const lerp = (a, b, t) => a + (b - a) * t;
 /** points: [[x, y, z], ...], the path goes through all of them. -> { length, loop, at, near, bend } */

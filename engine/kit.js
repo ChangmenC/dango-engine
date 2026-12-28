@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // Turns plain scene data into dressed-up props. Purely visual: physics never sees any of this.
 import { oaks as growOaks } from './oak.js';
 import * as THREE from 'three/webgpu';

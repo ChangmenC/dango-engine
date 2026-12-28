@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // What hangs, swings, slides or is tied together: "join" on a thing, sim.join() while playing. Doors, pendulums, rope bridges, chains, springs, trailers.
 export const HOWS = ['hinge', 'ball', 'rope', 'spring', 'slide', 'weld'], JOIN = ['how', 'to', 'at', 'toAt', 'axis', 'limits', 'motor', 'back', 'length', 'stiff', 'damp', 'draw', 'ends', 'touch'];
 const vec = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite), A = (v) => [v.x, v.y, v.z], O = (a) => ({ x: a[0], y: a[1], z: a[2] }), RAD = Math.PI / 180;

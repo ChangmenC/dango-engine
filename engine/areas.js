@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // A world without an end. logic.js says what one square of it holds (`export function area(sim, a)`); here the squares around the player are made and cleared away, a little
 // in every step, so that no frame is long. Which square comes when depends only on where the player is: Node and every browser do the same.
 import { normalize, BODY } from './schema.js';

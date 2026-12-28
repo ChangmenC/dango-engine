@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // Marks on surfaces (sim.mark): bullet holes, scorch, paint, footprints, own pictures. They bend over edges and hills, stick to what moves, and are all drawn at once.
 import * as THREE from 'three/webgpu';
 import { attribute, texture, uv } from 'three/tsl';

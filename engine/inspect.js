@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // Text answers about a level, so an agent does not need screenshots.
 import { curveOf } from './curve.js';
 const r = (n) => +n.toFixed(2), r2 = r, rv = (v) => `[${v.map(r).join(', ')}]`;

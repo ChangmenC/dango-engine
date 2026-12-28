@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // Many things, few draw calls. Whatever shares a material is drawn together, each thing with its own shape, place and turn. The picture stays the same.
 // Places are reused when things come and go, so that bullets, drops and enemies never cause a rebuild.
 import * as THREE from 'three/webgpu';

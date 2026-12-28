@@ -11,7 +11,7 @@ let hushed = false; const quiet = () => { if (hushed) return; hushed = true; con
 
 export class SceneError extends Error {}
 export async function loadScene(file) {
-  let text; try { text = await readFile(file, 'utf8'); } catch { throw new SceneError(`cannot read ${file}`); }
+  let text; try { text = await readFile(file, 'utf8'); } catch { throw new SceneError(`cannot read ${file}. A game starts as such a file, for example { "player": { "at": [0, 0, 0] }, "things": [{ "id": "ground", "box": [20, 1, 6], "at": [0, -0.5, 0], "skin": "grass" }, { "id": "end", "kind": "goal", "at": [8, 0, 0] }] }. The manual: dango start.`); }
   let raw; try { raw = JSON.parse(text); } catch (e) { throw new SceneError(`${file} is not valid JSON: ${e.message}`); }
   const { scene, errors } = normalize(raw);
   if (errors.length) throw new SceneError(errors.join('\n'));

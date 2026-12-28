@@ -1,0 +1,53 @@
+# Changelog
+
+[中文](CHANGELOG.md)
+
+## Not released yet
+
+Getting started
+- `dango start` prints the manual on one page, `dango guide` the one for existing Three.js projects. `dango install` sets up two skills (new games, existing projects) and writes full paths when dango is not installed globally.
+- MCP has a new tool, `game`: a new game from the first line to the picture without a terminal.
+- A mistyped command, a missing scene file or a busy port gets one or two lines that say what to do next.
+- `dango how <words>` prints only the lines of the manual about something. It knows other words for the same thing, gives the nearest places when nothing matches fully, and answers everyday questions (publish, port, black screen, sprint, ladder, boss).
+
+Playing together
+- `"online": { "players": 16 }` in the scene, `dango host scene.json`, open the address. Up to 200 players in a room, teams, hits judged by what the shooter saw, automatic reconnect. Score and rules run on the server only (`online` in `logic.js`).
+- `dango bots scene.json 50` fills a server with made-up players to see what it can take.
+- Not yet: pushed crates and enemies are not shared; the server checks speed, but not walking through walls.
+
+Light and picture
+- Evening made anew, in two kinds on purpose: `sunset` is clear and crisp, `dusk` and `dawn` have a low sun and soft mist. They are starting points; every value can be changed.
+- `"look": { "sky": { ... } }` changes parts of a sky: horizon, zenith, sunlight, clouds, strength; `soft` for a sun that melts into the air, `mist` over ground and water. What is not set follows what is.
+- Evening shadows are sharp where things touch and softer farther away (WebGPU, on computers).
+- `surface('stone')` and `mirror(0.02)` in `view.js`: the engine's materials and mirrors for your own models. Wood grain follows every board.
+- `dango own scene.json`: one page for those who build the main picture themselves in Three.js.
+- Hundreds of lamps light the ground (200 lamps cost about 0.3 ms a frame when measured); phones keep the nearest 12.
+- `sim.mark`: bullet holes, scorch marks, paint, footprints or your own picture on any surface.
+
+Games
+- Dialogue, choices, shops and bags with one `sim.ask`; tasks on screen; a pause menu with volume, mouse speed and own keys.
+- Joints: doors, windmills, lifts, pendulums, rope bridges, chains, trailers. Figures fall limp.
+- Characters with bones but no clips walk, run, jump, strike and fall by themselves; clips can come from other files, also with other skeletons.
+- `sim.shake`, `sim.freeze`, `sim.slow`, `sim.rumble` for hits that can be felt.
+- `dango cars`: cars, traffic, laps, a chasing camera. `dango land`: hills, roads, rivers, forests, worlds without an end.
+- `"seed": "daily"`, `"lang": "en"`, `player.walk: false`, `"map": true`, `sim.hum`.
+
+Testing
+- `dango test` keeps a played run as one line and reports only what breaks later. `dango roam` is a player who tries everything and finds traps, holes and unreachable places. Steps can say `right until x > 20`.
+
+Speed
+- Things that stand still are recorded and drawn again in one go: 17 to 43 % less processor time per frame on a processor slowed down four times, same picture.
+- Things that appear during play no longer stop the picture (worst frame 267 → 27 ms in our test).
+- Large scenes: 31.7 → 2.2 million triangles in a test world 1600 m wide.
+- `"look": "light"` for phones and old computers.
+
+Fixed
+- Far oaks without leaves, no sound on touch phones, deep valleys taken for falling out of the world, snow patterns sliding over cars, a frozen white sea, results that differed between Node and the browser, and others: see the Chinese changelog.
+
+## 0.2.0 (2026-12-28)
+- `dango three` (plain Three.js, post-processing, Rapier), `dango glsl` (old shaders), compressed models, controllers, pause, volume, errors with file and line.
+- Equal things are drawn together: 100 copies of a .glb went from 1882 to 81 draws a frame.
+- Changed: P, - and = have a use now (your own `keys` take them over); use `model('id')` in `view.js` to find a model of the scene.
+
+## 0.1.0 (2026-12-28)
+First public version.

@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // People who fall go limp: fifteen points held together by rods, drawn on the same body. Only the picture; the simulation knows nothing of it.
 import * as THREE from 'three/webgpu';
 /** [joint that carries it, x, y, z, radius] of a person 1.75 m tall, looking to +z. */

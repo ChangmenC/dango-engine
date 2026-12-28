@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // Weather: rain, snow, fog, petals, leaves, fireflies, dust, lightning, wet ground. Loaded only when a scene asks for it. Everything moves on the graphics card.
 import { curveOf } from './curve.js';
 import * as THREE from 'three/webgpu';

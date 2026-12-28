@@ -168,6 +168,7 @@ dango diff before                 # compare with the picture from before
 | **Style** | One word: toon, ink, oil, pixel, comic, sketch, old TV, film, black and white, dream |
 | **Physics** | Rapier; crates to push, moving platforms, springs, switches. The same input always gives the same result, so an agent can check its work |
 | **Characters** | Path finding, following, health bars, speech bubbles, knockback; characters made of parts or an animated .glb |
+| **Playing together** | One word in the scene, and `dango host` gives an address to open; up to 200 players in a room, with teams, scores and hit checks on the server. Pushed crates and enemies are not shared yet |
 | **Camera** | Follow, orbit, first person with something in your hands; touch buttons appear on phones |
 | **Sound** | Built-in effects and your own music; sounds come from where they happen; volume keys |
 | **Controls** | Keyboard, mouse, touch and game controllers; P pauses |

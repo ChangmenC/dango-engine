@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // A person made in any program, with bones but without movements, moves like the built-in people: the bones are found by their names and follow the engine's own figure. Clips from other files ("clips") are fitted to the bones here too.
 import * as THREE from 'three/webgpu';
 const SKIP = /^(twist|roll|ik|fk|pole|target|helper|end|nub|top|tip|mch|def|org|thumb|index|middle|ring|pinky|little|finger|toe|toes|eye|eyes|jaw|hair|skirt|breast|bust|weapon|prop)$/;

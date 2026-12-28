@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // A small map in the corner: roads, water, walls once; the player, cars, people and marked things every few frames.
 import { curveOf } from './curve.js';
 const MARK = { coin: '#ffd34d', goal: '#ff7fb0', checkpoint: '#ff8a3c', walker: '#ff6b5e', car: '#ffffff' };

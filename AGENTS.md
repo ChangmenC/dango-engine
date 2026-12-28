@@ -2,6 +2,12 @@
 
 A game is one `scene.json` (plus optional `logic.js`). Built in, do not write them: rendering, light, sky, sea, clouds, physics (Rapier), animated player, camera, HUD (coin counter, timer, win panel, key hints), effects, restart (R), action key (F or mouse). Units: metres, seconds, Y up. Right = +x, towards the camera = +z. The camera looks from +z, so put scenery behind the path (negative z).
 
+## Which way
+- Fast and cheap (a playable game, many levels, a prototype; also when nothing is said): build from the engine's parts below. Fewest tokens, good picture.
+- Picture first (one place that must look its very best, a certain style of building, a showpiece): `dango own scene.json` prints one page, then write what is seen in plain Three.js in view.js; the engine still does walking, collision, light, sky, test and pack. Costs about as much as writing it without the engine. Read that page only: not the other topics, not the engine's sources.
+- Both: engine parts for the surroundings, own code for the thing one looks at. Say in one sentence which way you took and that the other exists.
+- The presets are a floor, not a limit: every value of light, air, colour and style can be set (`MOOD.md`), and view.js is plain Three.js. People do not know that they can ask, so end the first version with one sentence to your user, about what they see, e.g. "The evening is soft and misty now; I can make it crisp, golden, night, rainy or drawn in ink, just say what you like."
+
 ## Loop
 Run from this folder: `node dango.js <command> <scene.json>`
 1. `check` finds mistakes and says how to fix them. 2. `play scene "right 60; right+jump 20; wait 30"` runs the level without a browser, prints events, stops when won. 3. `shot scene out.png "right 60 | right+jump 40 | right 90" [--labels]` puts up to 9 moments of one run on a single sheet (cheaper than separate pictures) and reports brightness; `--full` for one large picture. `--full` writes one 1280 wide file per moment. Before you finish, look once at `--full`: small pictures hide flaws, and quality is never traded for tokens; `--labels` writes ids on things.
@@ -59,7 +65,7 @@ export function tick(sim, input) { // 60 times per second; chance: sim.rnd(from,
 ## Models from Blender, Maya, 3ds Max, C4D...
 `"models": [{ "id": "isl", "file": "island.glb", "at": [0,0,0], "yaw": 0, "scale": 1 }]`. The file must be in the game folder. Convert with `node dango.js import model.blend out.glb` (also fbx bvh obj stl ply usd gltf). A compressed .glb from the web (Draco, meshopt, KTX2): `dango import small.glb plain.glb` unpacks it. What each object is comes from, in order:
 1. custom properties: `collider` mesh|hull|box|none, `kind`, `mass`, `power`, `hidden`; 2. Blender rigid body settings (.blend only);
-3. the object name, which works in every program: `-col -hull -box -nocol -water -rigid -colonly -convcolonly `-coin -goal -hazard -spring -checkpoint`, or in front of it `COL_ UCX_ UBX_` (invisible collision shapes); 4. otherwise the exact mesh.
+3. the object name, which works in every program: `-col -hull -box -nocol -water -rigid -colonly -convcolonly -coin -goal -hazard -spring -checkpoint`, or in front of it `COL_ UCX_ UBX_` (invisible collision shapes); 4. otherwise the exact mesh.
 Part ids are `model/objectName`.
 
 Tuning with the person (needs the `debug` folder): `dango knobs scene.json crate.box player.jump weather.rain sky style` puts those sliders into the game (they press F2); `dango notes scene.json` prints what they set or wrote.

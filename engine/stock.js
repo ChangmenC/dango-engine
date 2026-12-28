@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // Draws every thing without a skin or model: boxes, balls, capsules, and what has a "finish" or "picture". Each kind has a shelf with places; things that come and go only take and free places.
 import * as THREE from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';

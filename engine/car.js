@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // Cars: four sprung wheels on rays, tyres that hold up to a limit and then slide. Who drives: the player, the path of a strip, or logic.js. Same result in Node and in the browser.
 import { curveOf } from './curve.js';
 const DT = 1 / 60, OMEGA = 14, DAMP = 0.75, DROOP = 0.14, TRAVEL = 0.24, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], unit = (a) => { const l = Math.sqrt(dot(a, a)) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, V = (a) => ({ x: a[0], y: a[1], z: a[2] });

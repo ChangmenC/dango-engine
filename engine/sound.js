@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // "sound": true. Every sound is computed here, no files. Browsers allow sound only after the first key or click. M switches it off and on, - and = change the volume (remembered). Sounds of things come from where they are.
 /** Notes for the built-in events; a game adds its own with "sound": { "hit": { "wave": "noise", "from": 900, "to": 200, "time": 0.12 } }. */
 const SOUNDS = {

@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // Broad-leaved trees made of leaf cards: branches, some hundred bunches of leaves with holes, light shining through. One shape, drawn as many times as needed.
 import * as THREE from 'three/webgpu';
 import { Fn, uv, vec2, vec3, float, mix, smoothstep, instance, attribute, positionLocal, positionWorld, normalLocal, sin, time, color, hash, instanceIndex, floor, fract, length, log2, fwidth, transformNormalToView, normalize, texture, varying } from 'three/tsl';

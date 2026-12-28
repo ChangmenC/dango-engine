@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // Art styles: the finished picture is redrawn as a cartoon, ink painting, pixel art... Loaded only when a scene sets "style".
 import { Fn, vec2, vec3, vec4, float, color, mix, smoothstep, floor, fract, dot, sin, cos, pow, step, length, screenUV, screenSize, time, hash, luminance, mx_noise_float, convertToTexture, renderOutput, perspectiveDepthToViewZ, cameraNear, cameraFar, Loop, float as f, mod } from 'three/tsl';
 

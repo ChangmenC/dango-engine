@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // WebGPU builds shaders one after another when they are first drawn: about two thirds of the loading time. Here the first frame is only a rehearsal:
 // it notes which pipelines are needed, then all of them are built at the same time on all processor cores. Knows nothing about Three.js.
 export async function rehearse(device, draw) {

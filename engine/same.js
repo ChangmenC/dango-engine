@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // The same numbers on every computer. Browsers and Node round sin, atan2, exp... differently in the last digits, and after a minute of play the runs drift apart. Only + - * / and sqrt are exact everywhere,
 // so here everything else is made of those (method and constants: fdlibm, Sun Microsystems). Replaces the functions of Math, so that logic.js needs to know nothing about it. Not covered: the ** operator with a broken exponent.
 const M = Math, { abs, floor, round, sqrt, trunc } = M, bits = new DataView(new ArrayBuffer(8)), PI = M.PI, INV = 0.6366197723675814, P1 = 1.5707963267341256, P2 = 6.077100506303966e-11, P3 = 2.0222662487959506e-21;

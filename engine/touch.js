@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // Phones and tablets: a stick under the left thumb, buttons under the right one. Loaded only on touch screens.
 export function touch(hasAction, names = [], labels = {}, rotate = null, say = {}) {
   const s = { x: 0, z: 0, jump: false, action: false, taps: new Set() /* a touch shorter than a frame still counts */ }, root = document.createElement('div'), css = document.createElement('style');

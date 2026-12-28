@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // Ground with hills. The height of every place is one formula, so rules, physics, pictures and scattered things agree without a file. Roads and rivers press their bed into it.
 import { curveOf } from './curve.js';
 const lerp = (a, b, t) => a + (b - a) * t, ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * t * (t * (t * 6 - 15) + 10));

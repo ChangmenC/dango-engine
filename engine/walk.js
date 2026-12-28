@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // Everybody who walks besides the player: finds a way around walls, climbs steps, falls, keeps a distance. Same result in Node and in the browser.
 const CELL = 0.4, STEP = 0.35, DROP = 2.2, LIMIT = 4000, WIDE = 40000, PART = 40, DT = 1 / 60;
 const V = (a) => ({ x: a[0], y: a[1], z: a[2] }), flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);

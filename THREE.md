@@ -1,5 +1,7 @@
 # dango three: ways out to plain Three.js and Rapier, ways in for code you already have
 
+The main picture is to be built by hand? `dango own scene.json` is the shorter page for that.
+
 Rule: what the engine has, say in one line of scene.json. What it does not have, write in plain Three.js here. Nothing is hidden; no fork, no wrapper.
 
 | you want | you get it from |
@@ -8,7 +10,11 @@ Rule: what the engine has, say in one line of scene.json. What it does not have,
 | to change the finished picture | `view.js`: `post((colour, { depth, scene }) => colour)` in TSL |
 | sun, fog, exposure, quality | `view.js`: `look.sun`, `stage.fogNode`, `renderer.toneMappingExposure`, `look.save(0..2)` |
 | a model of the scene | `view.js`: `model('id')` -> Object3D, yours to move or change |
+| the engine's materials on your own shapes | `view.js`: `surface('stone', { color: '#aaa', world: true })`: lawn, the relief skins or any `finish`; needs no uv; world = the pattern lies in the world, for what stands still |
+| still water, a polished floor | `view.js`: `const m = await mirror(0.02, { size: 0.5, hide: [pond, grass] })` (height), then on a `MeshStandardNodeMaterial`: `emissiveNode = m.rgb.mul(0.6)`. Draws the scene once more: one per scene, and put the water itself and your own grass and plants into `hide` |
 | a file (texture, .hdr, .json, font) | `"assets": ["x.png"]` in scene.json, then `view.js`: `asset('x.png')` -> URL for any loader; also works after `dango pack` |
+| a picture from anywhere | `dango shot scene.json out.png --full --from 3,1.7,6 --to 0,1,0` (without texts) |
+| ground for a landscape of your own | a mesh called `Ground-colonly` in a .glb of `models` (Blender): not drawn, but one walks on it |
 | the camera | set `camera.position` and `camera.lookAt` in `tick`; it runs after the built-in camera |
 | the physics world | `logic.js`: `sim.world`, `sim.RAPIER`, bodies: `sim.things.get(id).body` / `.collider`, the player: `sim.capsule` |
 | your own player | `before(sim, input) { return {}; }` switches the built-in walking off, `hero: false` in view.js hides the figure |

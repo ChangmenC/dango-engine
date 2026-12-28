@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // Materials with a character of their own, called by one word: car paint, glass, gold, silk, lava... For "finish" on things, parts and models. Loaded only when a scene uses one.
 import * as THREE from 'three/webgpu';
 import { Fn, attribute, vec2, vec3, vec4, float, color, mix, smoothstep, floor, fract, dot, pow, abs, sin, max, min, hash, time, length, fwidth, texture, uv, normalView, positionViewDirection, positionGeometry, positionWorld, normalWorldGeometry, normalGeometry, positionView, mx_noise_float, mx_fractal_noise_float, mx_worley_noise_float, mx_noise_vec3, viewportLinearDepth, linearDepth, cameraNear, cameraFar, atan, materialReference } from 'three/tsl';

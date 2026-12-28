@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // The window of sim.ask and of the pause menu, and the list of tasks. Mouse, touch, keys 1-9, arrows, controller. Loaded only with rules.
 const CSS = `.ask{position:fixed;inset:0;z-index:6;display:flex;justify-content:center;align-items:flex-end;padding:max(20px,env(safe-area-inset-top)) 16px max(28px,env(safe-area-inset-bottom));box-sizing:border-box;touch-action:manipulation}.ask.live{pointer-events:none}.ask.mid{align-items:center}
 .ask>div{pointer-events:auto;box-sizing:border-box;width:min(680px,100%);max-height:100%;overflow:auto;background:#123452e8;border-radius:22px;box-shadow:0 10px 40px #0a284660;padding:18px 20px;font-weight:600;line-height:1.5}.ask.grid>div{width:min(760px,100%)}

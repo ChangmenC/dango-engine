@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // The picture of a world without an end: ground in tiles and everything decorative, for the areas that are there at the moment. One shape per kind of tree or prop, drawn
 // as often as it stands within sight; a little work per frame, so that walking on never stutters.
 import * as THREE from 'three/webgpu';

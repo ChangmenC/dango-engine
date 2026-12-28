@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // A crowd of figures made of moving parts. All parts that share a material are one shape, drawn once for the whole crowd; a small table says where every part of everybody is.
 import * as THREE from 'three/webgpu';
 import { Fn, attribute, instanceIndex, int, ivec2, mat4, normalLocal, positionLocal, textureLoad, transformNormal } from 'three/tsl';

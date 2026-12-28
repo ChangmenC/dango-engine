@@ -4,6 +4,8 @@
 
 <p align="center"><b>给 AI 用的网页 3D 游戏引擎。</b><br>你说想做什么，AI 用它来做：更省 token，更快，画面不打折。</p>
 
+<p align="center"><i>A 3D browser game engine on Three.js and WebGPU, made for AI coding agents. </i><a href="README.en.md">Read this in English →</a></p>
+
 <p align="center">
 <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-ef7f98"></a>
 <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A5%2022.15-93b858">
@@ -166,6 +168,7 @@ dango diff before                 # 和改之前比，指出哪里变了
 | **当场变换** | 游戏不停：`sim.mood("rain")` 换天色、天气、画风，`sim.paint("car", "#c4122f")` 换颜色和材质 |
 | **物理** | Rapier；推箱子、移动平台、弹簧、机关。同样的操作永远得到同样的结果，方便 AI 复查 |
 | **人物** | 寻路、跟随、血条、对话气泡、击退；自己捏的角色或带动画的 .glb |
+| **联机** | 场景里加一个词，`dango host` 给出网址，朋友打开就能一起玩；最多 200 人一个房间，分队、比分、命中判定都有。推动的箱子和敌人暂时还不同步 |
 | **视角** | 跟随、可旋转、第一人称（手里可以拿东西）；手机触屏按钮自动出现 |
 | **声音** | 内置音效，也能放自己的音乐；声音有左右远近，音量可调 |
 | **操作** | 键盘、鼠标、触屏、手柄；按 P 暂停 |

@@ -13,7 +13,8 @@ if (/^(open|map|find|code|set|play|diff|close|install)$/.test(cmd ?? '') && !(cm
 /** npm may put the libraries next to this package instead of inside it. */
 const NM = [HOME, dirname(dirname(HOME)), dirname(HOME)].map((d) => join(d, 'node_modules')).find((d) => existsSync(join(d, 'three'))) ?? join(HOME, 'node_modules');
 const opt = (n) => rest.flatMap((a, i) => (a === `--${n}` ? [rest[i + 1]] : [])), pos = rest.filter((a, i) => !a.startsWith('--') && (!rest[i - 1]?.startsWith('--') || rest[i - 1] === '--labels'));
-const HELP = `NEW GAME (one scene.json; manual: AGENTS.md)
+const HELP = `NEW GAME (one scene.json)
+  start                              the manual, one page: read this first. The engine's own files are never needed
 dango <command> <scene.json>
   check    scene                     validate + find problems (exit 1 on errors)
   describe scene                     list everything with positions, sizes and jump range
@@ -39,7 +40,8 @@ With Blender (free; BLENDER_EXE overrides the path):
   bake     scene [model id] [--size 2048]   soft shadows and bounced light of all lamps, worked out once, free while playing
   render   scene|model.blend|glb out.png|.mp4|sky.hdr [--from x,y,z --to x,y,z] [--size 1920x1080] [--sky] [--clear]   path traced picture, film or sky
 
-EXISTING THREE.JS PROJECT (manual: attach/SKILL.md)
+EXISTING THREE.JS PROJECT
+dango guide                            the manual for this, one page
 ${(await import('./attach/cli.js')).HELP}`;
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.glb': 'model/gltf-binary', '.wasm': 'application/wasm', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
 /** The debug mode is a folder of its own. Without it (lean install) nothing here changes. */
@@ -47,24 +49,24 @@ const DEBUG = join(HOME, 'debug', 'server.js'), debugMode = async () => (existsS
 function serve(scene, port, dbg = null, together = null /* { address } of an online game */) {
   const roots = { engine: join(HOME, 'engine'), nm: NM, game: dirname(resolve(scene)), ...(dbg ? { debug: join(HOME, 'debug') } : {}) };
   const server = createServer(async (req, res) => {
-    const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    let path; try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400); return res.end(); } /* a scanner must not end the server */
     if (path === '/') { res.writeHead(302, { location: `/engine/view.html?scene=${encodeURIComponent(basename(scene))}&game=${encodeURIComponent(basename(dirname(resolve(scene))))}${together ? `&online=1${['room', 'name'].map((k) => new URL(req.url, 'http://x').searchParams.get(k)).map((v, i) => (v ? `&${['room', 'name'][i]}=${encodeURIComponent(v)}` : '')).join('')}` : ''}` }); return res.end(); }
     if (dbg && req.method === 'POST' && path.startsWith('/debug/')) return dbg.handle(req, res, path.slice(7));
     const [, root, ...tail] = path.split('/'), base = roots[root], full = base && clean(join(base, tail.join('/')));
-    if (!full || !full.startsWith(base + sep)) { res.writeHead(404); return res.end(); }
+    if (!full || !full.startsWith(base + sep) || (root === 'game' && /(^|[\\/])\./.test(full.slice(base.length)))) { res.writeHead(404); return res.end(); }
     try { let data = await readFile(full); if (dbg && path === '/engine/view.html') data = dbg.inject(data.toString()); res.writeHead(200, { 'content-type': MIME[extname(full)] ?? 'application/octet-stream', 'cache-control': 'no-store' }); res.end(data); } catch { res.writeHead(404); res.end(); }
   });
-  return new Promise((ok, no) => server.once('error', no).listen(port, together?.address ?? '127.0.0.1', () => ok(server)));
+  return new Promise((ok, no) => server.once('error', (e) => no(e.code === 'EADDRINUSE' ? new Error(`port ${port} is in use, perhaps by this game already. Another one: --port ${port + 1}`) : e)).listen(port, together?.address ?? '127.0.0.1', () => ok(server)));
 }
 /** Port 0 can land on one that Chrome refuses to open (6667, 6000...), so pick from a safe range. */
 async function freePort(listen) { for (let i = 0; ; i++) try { return await listen(20000 + Math.floor(Math.random() * 20000)); } catch (e) { if (i > 20) throw e; } }
 /** Runs in the page: describes the picture in words so nobody has to look at it to spot a black or washed-out frame. */
-async function brightness([b64, styled]) {
+async function brightness([b64, styled, sky]) {
   const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob()), c = new OffscreenCanvas(320, 180), g = c.getContext('2d'); g.drawImage(img, 0, 0, 320, 180);
-  const d = g.getImageData(0, 0, 320, 180).data, n = d.length / 4; let sum = 0, dark = 0, bright = 0; const tones = new Set();
-  for (let i = 0; i < d.length; i += 4) { const l = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; sum += l; if (l < 8) dark++; if (l > 250) bright++; tones.add((d[i] >> 5) << 6 | (d[i + 1] >> 5) << 3 | d[i + 2] >> 5); }
-  const mean = Math.round(sum / n / 2.55), pd = Math.round(dark / n * 100), pb = Math.round(bright / n * 100);
-  return `picture: brightness ${mean}%, black ${pd}%, burnt-out ${pb}%, ${tones.size} colour groups -> ${tones.size < 4 ? 'EMPTY PICTURE' : styled ? 'ok (art style on)' : pd > 40 || mean < 15 ? 'TOO DARK (raise look.exposure)' : pb > 15 || mean > 85 ? 'TOO BRIGHT (lower look.exposure)' : 'ok'}`;
+  const d = g.getImageData(0, 0, 320, 180).data, n = d.length / 4; let sum = 0, dark = 0, bright = 0; const tones = new Set(), low = [], late = ['dusk', 'sunset'].includes(sky), dim = late || ['night', 'city', 'storm'].includes(sky);
+  for (let i = 0; i < d.length; i += 4) { const l = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; sum += l; if (l < 8) dark++; if (l > 250) bright++; if (i > d.length / 2 && i < d.length * 0.9) low.push(l); tones.add((d[i] >> 5) << 6 | (d[i + 1] >> 5) << 3 | d[i + 2] >> 5); }
+  const mean = Math.round(sum / n / 2.55), pd = Math.round(dark / n * 100), pb = Math.round(bright / n * 100), ground = Math.round(low.sort((a, b) => a - b)[low.length >> 1] / 2.55);
+  return `picture: brightness ${mean}%${late ? `, ground ${ground}% (an evening: 20-35)` : ''}, black ${pd}%, burnt-out ${pb}%, ${tones.size} colour groups -> ${tones.size < 4 ? 'EMPTY PICTURE' : styled ? 'ok (art style on)' : pd > 40 || mean < (dim ? 7 : 15) ? 'TOO DARK (raise look.exposure)' : pb > 15 || mean > 85 ? 'TOO BRIGHT (lower look.exposure)' : late && ground > 40 ? 'FLAT: the ground is too bright for an evening. Leave look.sun, exposure and ambient out, or put the sun low and behind what one looks at; darker floors' : 'ok'}`;
 }
 async function withPage(scene, fn) {
   const { chromium: pw } = await import('playwright-core'), server = await freePort((port) => serve(scene, port));
@@ -114,7 +116,7 @@ const commands = {
   async shot() {
     const parts = (pos[1] ?? 'wait 1').split('|').map((s) => s.trim()).filter(Boolean).slice(0, 9), out = resolve(pos[0] ?? 'shot.png'), full = rest.includes('--full'), takes = []; let sim = await start(file); for (const p of parts) { const r = await drive(sim, p); sim = r.sim; takes.push(r.played); } let unlike = [];
     const spot = (k) => { const v = opt(k)[0]?.split(',').map(Number); if (v && !(v.length === 3 && v.every(Number.isFinite))) throw new Error(`--${k} x,y,z`); return v; }, from = spot('from'), to = spot('to'); if (!from !== !to) throw new Error('a free camera needs both: --from x,y,z --to x,y,z');
-    const hash = await withPage(file, async (p) => { if (from) await p.evaluate(([a, b]) => window.__dango.see(a, b), [from, to]); const { decode, encode, sheet } = await import('./tools/png.js'), all = []; let h, png; for (const part of takes) { h = await p.evaluate((t) => { document.querySelectorAll('.tag').forEach((e) => e.remove()); return window.__dango.run(t); }, part); if (full && takes.length > 1) await writeFile(out.replace(/(\.\w+)?$/, (e) => `-${all.length + 1}${e || '.png'}`), await p.screenshot()); if (rest.includes('--labels')) await p.evaluate(() => window.__dango.label()); png = await p.screenshot(); all.push(png); } if (!full || takes.length < 2) await writeFile(out, full ? png : encode(sheet(all.map(decode)))); if (h !== sim.hash()) { const a = sim.values(), b = new Map(await p.evaluate(() => window.__dango.sim.values())); unlike = a.filter(([k, v]) => b.get(k) !== v).map(([k, v]) => `${k} ${v} here, ${b.get(k)} in the browser`); } console.log(await p.evaluate(brightness, [png.toString('base64'), !!sim.scene.style])); return h; });
+    const hash = await withPage(file, async (p) => { if (from) await p.evaluate(([a, b]) => window.__dango.see(a, b), [from, to]); const { decode, encode, sheet } = await import('./tools/png.js'), all = []; let h, png; for (const part of takes) { h = await p.evaluate((t) => { document.querySelectorAll('.tag').forEach((e) => e.remove()); return window.__dango.run(t); }, part); if (full && takes.length > 1) await writeFile(out.replace(/(\.\w+)?$/, (e) => `-${all.length + 1}${e || '.png'}`), await p.screenshot()); if (rest.includes('--labels')) await p.evaluate(() => window.__dango.label()); png = await p.screenshot(); all.push(png); } if (!full || takes.length < 2) await writeFile(out, full ? png : encode(sheet(all.map(decode)))); if (h !== sim.hash()) { const a = sim.values(), b = new Map(await p.evaluate(() => window.__dango.sim.values())); unlike = a.filter(([k, v]) => b.get(k) !== v).map(([k, v]) => `${k} ${v} here, ${b.get(k)} in the browser`); } console.log(await p.evaluate(brightness, [png.toString('base64'), !!sim.scene.style, sim.scene.sky])); return h; });
     console.log(`${full && takes.length > 1 ? `${takes.length} pictures: ${out.replace(/(\.\w+)?$/, (e) => `-1${e || '.png'}`)} ...` : out}\nbrowser hash ${hash}, headless hash ${sim.hash()}: ${hash === sim.hash() ? 'same' : `DIFFERENT, first in:\n  ${unlike.slice(0, 5).join('\n  ') || 'nothing that can be named'}\nRules must not use Math.random, Date or the page.`}`); if (hash !== sim.hash()) process.exitCode = 1;
   },
   async perf() { if (rest.includes('--why')) { const { why, report } = await import('./tools/perf.js'), { scene } = await start(file), raw = JSON.parse(await readFile(file, 'utf8')); return console.log(report(await withPage(file, async (page) => {
@@ -162,5 +164,11 @@ else if (cmd === 'cars') console.log(await readFile(join(HOME, 'CARS.md'), 'utf8
 else if (cmd === 'own') { const { own } = await import('./tools/own.js'); console.log(own(file ? (await (await import('./engine/load.js')).loadScene(file)).scene : (await import('./engine/schema.js')).normalize({ win: 'none', player: { at: [0, 0, 0] }, things: [] }).scene)); }
 else if (cmd === 'three') console.log(await readFile(join(HOME, 'THREE.md'), 'utf8'));
 else if (cmd === 'more') console.log(await readFile(join(HOME, 'MORE.md'), 'utf8'));
-else if (!commands[cmd] || !file) { console.log(HELP); process.exitCode = cmd ? 1 : 0; }
+else if (/^(start|manual|new|init|game)$/.test(cmd ?? '')) { const { call } = await import('./attach/cli.js'); console.log((await readFile(join(HOME, 'AGENTS.md'), 'utf8')).replace(/^Run from this folder: .*$/m, () => `Run in the folder of the game: \`${call()} <command> <scene.json>\``)); }
+else if (cmd === 'guide') console.log((await readFile(join(HOME, 'attach', 'SKILL.md'), 'utf8')).replace(/^---[^]*?---\s*/, ''));
+else if (!cmd || /^(-*help|-h)$/.test(cmd)) console.log(HELP);
+else if (!commands[cmd]) { // a slip costs one line, not the whole help
+  const pairs = (w) => new Set([...w].map((c, i) => c + (w[i + 1] ?? ''))), mine = pairs(cmd), like = (w) => { const p = pairs(w); return [...p].filter((x) => mine.has(x)).length / Math.max(p.size, mine.size); }, best = [...HELP.matchAll(/^(?:dango| ) +([a-z]+) /gm)].map((m) => m[1]).sort((a, b) => like(b) - like(a))[0];
+  console.error(`${/\.json$/.test(cmd) ? `which command? For example: dango check ${cmd}.` : `no command "${cmd}"${like(best) >= 0.4 ? `, did you mean "${best}"?` : '.'}`} "dango start" prints the manual, "dango how <word>" finds something in it, "dango help" lists all commands.`); process.exitCode = 1; }
+else if (!file) { console.error(`which scene? ${HELP.split('\n').find((l) => l.startsWith(`  ${cmd} `))?.trim().replace(/ +/g, ' ') ?? `dango ${cmd} scene.json`}`); process.exitCode = 1; }
 else try { await commands[cmd](); if (/^(shot|perf)$/.test(cmd)) setTimeout(() => process.exit(), 50); /* the browser connection would keep Node alive */ } catch (e) { console.error(`ERROR ${e.message}${whose(e)}`); process.exitCode = 1; }

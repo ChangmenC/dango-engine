@@ -1,0 +1,15 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "dango-engine",
+  "description": "A 3D browser game engine on Three.js (WebGPU) and Rapier physics, made for AI coding agents. A game is one scene.json plus optional logic; checked, played and photographed from the command line or over MCP. Also finds and edits objects in existing Three.js projects.",
+  "excludeFolders": ["node_modules", "showcase", "test", "docs"],
+  "excludeFiles": ["CHANGELOG.md", "CHANGELOG.en.md", "README.md", "CLAUDE.md", "CONTRIBUTING.md", "性能体检.md"],
+  "rules": [
+    "Install with npm install -g github:ChangmenC/dango-engine, then run dango start: it prints the whole manual on one page.",
+    "A new game is one scene.json. Run dango check scene.json after every change: it names each mistake and says what to write instead.",
+    "Ask dango how <word> (enemy, rain, door, online, publish) instead of reading the source files of the engine.",
+    "dango play tests a level without a browser; dango shot takes a picture; dango pack makes one HTML file to publish.",
+    "What the manual does not cover is written in plain Three.js in view.js: see dango three.",
+    "Existing Three.js project: dango guide, then dango open <file>."
+  ]
+}

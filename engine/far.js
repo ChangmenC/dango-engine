@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // Wide worlds. Of thousands of trees only those within sight are sent to the graphics card, far ones in a simpler shape, and at the edge of sight they grow out of
 // the ground instead of jumping in. Everything else that stands far beyond the haze is left out as a whole. Nobody has to ask for it; `look.view` says how far one sees.
 import * as THREE from 'three/webgpu';

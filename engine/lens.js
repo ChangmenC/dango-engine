@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // What a ray tracer and a film camera add to the picture: bounced light, reflections, sun rays, depth of field, motion blur, flare, grain, colour. Loaded only when scene.look asks for one of them.
 import * as THREE from 'three/webgpu';
 import { Fn, vec2, vec3, vec4, float, uniform, mix, dot, pow, max, luminance, smoothstep, screenUV, screenCoordinate, interleavedGradientNoise, normalView, metalness, roughness, diffuseColor, velocity, mrt, convertToTexture, rtt, hash, time, floor, getViewPosition } from 'three/tsl';
