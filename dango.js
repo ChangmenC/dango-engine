@@ -18,6 +18,9 @@ dango <command> <scene.json>
   check    scene                     validate + find problems (exit 1 on errors)
   describe scene                     list everything with positions, sizes and jump range
   play     scene "right 60; right+jump 20" [--trace 30] [--ask "near player 5"] [--bot bot.js]   headless run: events, answers, state, hash
+  test     scene ["name: steps => expectation" --keep]   plays the kept tests and reports only what fails; run it after every change
+  roam     scene [--minutes 1] [--runs 6]   a player who tries everything: where one gets stuck or falls, what is never reached, what gets slower
+  how      health bar                the lines of the manual about something, instead of the whole manual
   shot     scene out.png ["inputs | more | more"] [--labels] [--full]  picture 800 wide (--full 1280, one file per moment); each | adds a moment to one sheet
   perf     scene [--why]             draw calls, triangles, ms per frame; --why: what each feature costs and how to cut it
   serve    scene [--port 5180] [--release]   play it in a browser; F2 = debug mode, --release = without it
@@ -78,11 +81,15 @@ const lostNumber = (o, name = 'sim.state.vars', deep = 0) => { if (typeof o === 
 /** Plays steps. --bot file.js: its function decides the keys of every frame, bot(sim) -> "forward+left" or an input. Returns the game and every input as played, so that a browser can repeat them. */
 async function drive(sim, text, each) {
   const f = opt('bot')[0], played = []; let bot = null, nan = null; if (f) { const m = await import(pathToFileURL(resolve(f)).href); bot = m.default ?? m.bot; if (typeof bot !== 'function') throw new Error(`${f}: export default function (sim) { return 'forward+left'; }`); }
-  for (let i of parseInputs(text, sim.scene.keys)) {
+  let never = null, looked = false; const steps = function* () { // "right until x > 20 max 600": the last word is an expectation as in "dango test"
+    if (!/\suntil\s/.test(text)) return yield* parseInputs(text, sim.scene.keys);
+    for (const raw of text.split(/[;\n]/).map((s) => s.trim()).filter(Boolean)) { if (/^look\s/i.test(raw)) looked = true; const m = /^(\S+)\s+until\s+(.+?)(?:\s+max\s+(\d+))?$/.exec(raw), also = looked && !/^look\s/i.test(raw) ? { look: 'ahead' } : null; if (!m) { for (const i of parseInputs(raw, sim.scene.keys)) yield also && !i.restart ? { ...i, ...also } : i; continue; }
+      const { holds } = await_; let n = Number(m[3] ?? 3600); for (; n > 0 && !holds(sim, m[2]) && sim.state.status === 'playing'; n--) yield { ...parseInputs(m[1], sim.scene.keys)[0], ...also }; if (!holds(sim, m[2])) { never = m[2]; return; } } }, await_ = await import('./tools/test.js');
+  for (let i of steps()) {
     if (i.restart) sim = sim.again(); else { if (bot) { const k = bot(sim); i = { ...(typeof k === 'string' ? parseInputs(k || 'wait', sim.scene.keys)[0] : k), ...i }; } sim.step(i); }
     played.push(i); if (!nan && sim.state.frame % 10 === 0 && (nan = lostNumber(sim.state.vars))) console.log(`ERROR ${nan} is NaN (not a number) by frame ${sim.state.frame}`); if (each?.(sim) === false) break;
   }
-  return { sim, played };
+  return { sim, played, never };
 }
 const line = (e) => `${e.frame} ${e.type}${e.id ? ` ${e.id}` : ''}${e.at ? ` at [${e.at.join(', ')}]` : ''}${e.coins ? ` ${e.coins}` : ''}${e.seconds ? ` ${e.seconds}s` : ''}${e.text ? ` "${e.text}"` : ''}${e.clip ? ` ${e.clip}` : ''}`;
 const commands = {
@@ -91,10 +98,16 @@ const commands = {
   async play() {
     let sim = await start(file), shown = 0; const every = Number(opt('trace')[0] ?? 0);
     const flush = () => { while (shown < sim.events.length) console.log(line(sim.events[shown++])); };
-    const text = pos[0] ?? (opt('bot').length ? 'wait 3600' : 'wait 60'), more = /restart/i.test(text); await drive(sim, text, (now) => { if (now !== sim) { sim = now; shown = 0; console.log('restart'); } flush(); if (every && sim.state.frame % every === 0) console.log(`  ${ask(sim, 'state')}`); return more || sim.state.status === 'playing'; });
-    for (const q of opt('ask')) console.log(`${q} -> ${ask(sim, q)}`);
+    const text = pos[0] ?? (opt('bot').length ? 'wait 3600' : 'wait 60'), more = /restart/i.test(text), { never } = await drive(sim, text, (now) => { if (now !== sim) { sim = now; shown = 0; console.log('restart'); } flush(); if (every && sim.state.frame % every === 0) console.log(`  ${ask(sim, 'state')}`); return more || sim.state.status === 'playing'; });
+    if (never) { console.log(`NEVER came true: ${never}`); process.exitCode = 1; } for (const q of opt('ask')) console.log(`${q} -> ${ask(sim, q)}`);
     console.log(`${ask(sim, 'state')} hash ${sim.hash()}`);
   },
+  async test() {
+    const { readTests, runTests, testFile, keep } = await import('./tools/test.js'), f = testFile(file), one = pos[0]?.includes('=>') ? pos[0].replace(/^(?![^:=]+:)/, 'new: ') : null; if (!one && !existsSync(f)) throw new Error(`no tests yet. Try one: dango test ${basename(file)} "bridge: right 120; right+jump 20 => x > 8 && deaths == 0" --keep   (kept in ${basename(f)}; expectations are JavaScript with x y z speed coins deaths won lost vars hud count('event', 'id') gone('id') dist('id') sim; steps may say "right until x > 20")`);
+    const all = readTests(one ?? await readFile(f, 'utf8')), list = one || !pos[0] ? all : all.filter((t) => t.name.includes(pos[0])); if (!list.length) throw new Error(`no test called "${pos[0]}". There are: ${all.map((t) => t.name).join(', ')}`);
+    const { text, ok } = await runTests(await start(file), list, drive); console.log(text); if (!ok) process.exitCode = 1; else if (one && rest.includes('--keep')) { keep(f, list[0].line); console.log(`kept in ${basename(f)}`); }
+  },
+  async roam() { const { roam } = await import('./tools/roam.js'), n = (k, d) => Number(opt(k)[0] ?? d), out = roam(await start(file), { minutes: n('minutes', 1), runs: n('runs', 6) }); for (const o of out) console.log(`${o.text}${o.e ? `${whose(o.e)} ${o.more}` : ''}`); if (out.some((o) => o.bad)) process.exitCode = 1; },
   async shot() {
     const parts = (pos[1] ?? 'wait 1').split('|').map((s) => s.trim()).filter(Boolean).slice(0, 9), out = resolve(pos[0] ?? 'shot.png'), full = rest.includes('--full'), takes = []; let sim = await start(file); for (const p of parts) { const r = await drive(sim, p); sim = r.sim; takes.push(r.played); } let unlike = [];
     const hash = await withPage(file, async (p) => { const { decode, encode, sheet } = await import('./tools/png.js'), all = []; let h, png; for (const part of takes) { h = await p.evaluate((t) => { document.querySelectorAll('.tag').forEach((e) => e.remove()); return window.__dango.run(t); }, part); if (full && takes.length > 1) await writeFile(out.replace(/(\.\w+)?$/, (e) => `-${all.length + 1}${e || '.png'}`), await p.screenshot()); if (rest.includes('--labels')) await p.evaluate(() => window.__dango.label()); png = await p.screenshot(); all.push(png); } if (!full || takes.length < 2) await writeFile(out, full ? png : encode(sheet(all.map(decode)))); if (h !== sim.hash()) { const a = sim.values(), b = new Map(await p.evaluate(() => window.__dango.sim.values())); unlike = a.filter(([k, v]) => b.get(k) !== v).map(([k, v]) => `${k} ${v} here, ${b.get(k)} in the browser`); } console.log(await p.evaluate(brightness, [png.toString('base64'), !!sim.scene.style])); return h; });
@@ -128,7 +141,8 @@ const commands = {
 };
 /** The line of the game's own file that took part in the mistake. */
 function whose(e) { for (const l of String(e.stack ?? '').split('\n')) { const m = /file:\/\/\/(.+?\.m?js)[^:]*:(\d+)/.exec(l); if (m && !/\/(node_modules|engine|tools|attach|debug)\/|\/dango\.js/.test(m[1])) return ` (${basename(decodeURI(m[1]))} line ${m[2]})`; } return ''; }
-if (cmd === 'mood') console.log(await readFile(join(HOME, 'MOOD.md'), 'utf8'));
+if (cmd === 'how') { const { how } = await import('./tools/how.js'); console.log(file ? how(HOME, [file, ...rest]) : 'dango how <one or two words>'); }
+else if (cmd === 'mood') console.log(await readFile(join(HOME, 'MOOD.md'), 'utf8'));
 else if (cmd === 'land') console.log(await readFile(join(HOME, 'LAND.md'), 'utf8'));
 else if (cmd === 'cars') console.log(await readFile(join(HOME, 'CARS.md'), 'utf8'));
 else if (cmd === 'three') console.log(await readFile(join(HOME, 'THREE.md'), 'utf8'));

@@ -1,0 +1,14 @@
+// The lines of the manual about one thing, instead of the whole manual.
+import { readFileSync } from 'node:fs'; import { join } from 'node:path';
+const BOOKS = { 'AGENTS.md': 'always read', 'MORE.md': 'dango more', 'MOOD.md': 'dango mood', 'LAND.md': 'dango land', 'CARS.md': 'dango cars', 'THREE.md': 'dango three' }, SAME = { enemy: 'walker', enemies: 'walker', npc: 'walker', monster: 'walker', person: 'walker', people: 'walker', vehicle: 'car', driving: 'car', minimap: 'map', health: 'bar', dialog: 'say', dialogue: 'say', speech: 'say', random: 'rnd', chance: 'rnd', texture: 'picture', shadow: 'light', lighting: 'light', terrain: 'hills', mountain: 'hills', save: 'save', score: 'save', gamepad: 'controller', audio: 'sound', pathfinding: 'path', navigation: 'path', phone: 'touch', shader: 'glsl', particle: 'effect', particles: 'effect', reflection: 'mirror' };
+/** Pieces that make sense alone: a list entry, a paragraph, a whole example. */
+export function pieces(text) {
+  const out = []; let head = '', code = null; for (const l of text.split(/\r?\n/)) { if (l.startsWith('```')) { if (code === null) code = []; else { out.push({ head, text: code.join('\n'), code: true }); code = null; } continue; } if (code) { code.push(l); continue; } if (/^#+ /.test(l)) { head = l.replace(/^#+ /, ''); continue; } if (l.trim()) out.push({ head, text: l }); } return out;
+}
+export function how(home, words, room = 2200) {
+  const ask = words.flatMap((w) => w.toLowerCase().split(/[\s,._-]+/)).filter((w) => w.length > 1), hits = [];
+  const forms = ask.map((w) => { const k = w.replace(/(ing|es|s)$/, ''); return [...new Set([w, k.length > 2 ? k : w, SAME[w], SAME[k]].filter(Boolean))].map((f) => new RegExp(`(^|[^a-z])${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'gi')); });
+  for (const [book, by] of Object.entries(BOOKS)) for (const p of pieces(readFileSync(join(home, book), 'utf8'))) { let score = 0; for (const f of forms) { const n = f.map((r, i) => (p.text.match(r)?.length ?? 0) * (i === 0 ? 1.2 : 1)), inHead = f.some((r) => p.head.search(r) >= 0); const s = Math.min(3, Math.max(...n)) + (inHead ? 1.5 : 0); if (!s) { score = 0; break; } score += s; } if (score) hits.push({ book, by, ...p, score: score / Math.sqrt(1 + p.text.length / 900) }); }
+  hits.sort((a, b) => b.score - a.score); if (!hits.length) return `nothing about "${words.join(' ')}" in the manual: write it in plain Three.js/Rapier (dango three). Topics: dango more | mood | land | cars | three.`;
+  const out = []; let used = 0; for (const h of hits) { const t = `[${h.head} | ${h.by}]\n${h.text}`; if (used && used + t.length > room) continue; out.push(t); used += t.length; if (used > room) break; } const rest = hits.length - out.length; return out.join('\n') + (rest > 0 ? `\n(${rest} more places; ask with two words, or read ${[...new Set(hits.map((h) => h.by))].join(', ')})` : '');
+}
