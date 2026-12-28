@@ -15,6 +15,8 @@
 In tick, inside the zone of the ladder and while pressing towards it: `const v = sim.player.velocity; sim.player.velocity = [v[0], 3.4, v[2]];`
 ## Double jump, jetpack, fly
 In tick: `const v = sim.player.velocity; if (sim.tapped('fly') && !sim.player.grounded) sim.player.velocity = [v[0], 9, v[2]];` with `"keys": { "fly": "KeyC" }`; count the jumps in sim.state.vars, set back when grounded.
+## Grappling hook, rope swing, web, Spider-Man
+`"keys": { "hook": "KeyE" }`, in tick: `if (sim.tapped('hook')) sim.player.hooked ? sim.player.unhook() : sim.player.hook(sim.look(40), { pull: 10, length: 3 });`. Without `pull` and `length` it is a swing.
 ## Boss, big enemy, phases
 `{ "id": "boss", "kind": "walker", "height": 3.4, "radius": 0.9, "speed": 2, "at": [12,0,0] }`; hp in sim.state.vars, `sim.bar('boss', hp)` 0 to 1, below 0.5 a new `sim.walk` speed or `sim.spawn` helpers, at 0 `sim.despawn('boss'); sim.win()`.
 ## Waterfall, fountain

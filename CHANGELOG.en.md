@@ -15,6 +15,9 @@ Playing together
 - `dango bots scene.json 50` fills a server with made-up players to see what it can take.
 - Not yet: pushed crates and enemies are not shared; the server checks speed, but not walking through walls.
 
+Parts for existing projects
+- `import { surface, batch, mirror } from 'dango-engine/parts'`: the engine's materials, drawing equal meshes together, and mirrors of the real surroundings, in a Three.js project that stays as it is. 166 draw calls became 26 in our test scene, with the same picture.
+
 Light and picture
 - Evening made anew, in two kinds on purpose: `sunset` is clear and crisp, `dusk` and `dawn` have a low sun and soft mist. They are starting points; every value can be changed.
 - `"look": { "sky": { ... } }` changes parts of a sky: horizon, zenith, sunlight, clouds, strength; `soft` for a sun that melts into the air, `mist` over ground and water. What is not set follows what is.
@@ -30,18 +33,25 @@ Games
 - Characters with bones but no clips walk, run, jump, strike and fall by themselves; clips can come from other files, also with other skeletons.
 - `sim.shake`, `sim.freeze`, `sim.slow`, `sim.rumble` for hits that can be felt.
 - `dango cars`: cars, traffic, laps, a chasing camera. `dango land`: hills, roads, rivers, forests, worlds without an end.
+- A rope for the player, to swing on or be hauled up by: `sim.player.hook(...)`. It does not bend round corners yet.
+- Roads and rivers without an end: `"endless": true`, with traffic and lamps that come along.
 - `"seed": "daily"`, `"lang": "en"`, `player.walk: false`, `"map": true`, `sim.hum`.
 
 Testing
+- `npm run upgrade`: tries a new version of Three.js in a copy, compares tests, pictures and speed, and says whether to move.
 - `dango test` keeps a played run as one line and reports only what breaks later. `dango roam` is a player who tries everything and finds traps, holes and unreachable places. Steps can say `right until x > 20`.
 
 Speed
 - Things that stand still are recorded and drawn again in one go: 17 to 43 % less processor time per frame on a processor slowed down four times, same picture.
 - Things that appear during play no longer stop the picture (worst frame 267 → 27 ms in our test).
+- The first coin, crate, flag or third car no longer makes a hitch (crate: from 24 ms or more to under 7).
+- Browsers without WebGPU load much faster, because shaders are compiled side by side: our street took over 95 s, now about 17 s (on a busy computer).
 - Large scenes: 31.7 → 2.2 million triangles in a test world 1600 m wide.
 - `"look": "light"` for phones and old computers.
 
 Fixed
+- Phones: own buttons on the left half did not answer, a third row of buttons lay off the screen, the map covered the laps.
+- Enemies never again took a way that a crate had once blocked; errors after minimising the window; blurred picture after moving to another screen.
 - Far oaks without leaves, no sound on touch phones, deep valleys taken for falling out of the world, snow patterns sliding over cars, a frozen white sea, results that differed between Node and the browser, and others: see the Chinese changelog.
 
 ## 0.2.0 (2026-12-28)
