@@ -1,3 +1,4 @@
+// Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // A room of players: who is there, where, what they share, who hit whom. No network and no clock of its own, so it runs in a server, in a test and, for one player, in the page.
 // Everybody works out the own steps at home (nothing to wait for); the room checks speed, looks back in time for shots, and is the only one to change what is shared.
 const DUEL = 16, KEEP = 1200 /* ms of the past */, NEAR = 64;
@@ -23,11 +24,11 @@ export function strike(from, dir, feet, radius, height) {
   for (const y of [low, high]) { const oy = from[1] - y, h = ox * dir[0] + oy * dir[1] + oz * dir[2], q = h * h - (ox * ox + oy * oy + oz * oz - radius * radius); if (q >= 0) see(-h - Math.sqrt(q)); } return best;
 }
 
-/** scene: normalized. world: a sim of the same scene, for walls. rules: `online` of logic.js. tell(p, message): string or bytes to one player. */
-export function createRoom({ scene, world, rules = {}, tell }) {
-  const O = scene.online, P = scene.player, players = new Map(), beat = pace(O.players), teams = Object.keys(O.teams ?? {}), taken = new Set(), safe = [P.at, ...Object.values(O.teams ?? {}), ...scene.things.filter((t) => t.kind === 'checkpoint').map((t) => [t.at[0], t.at[1] - (t.box?.[1] ?? 0) / 2, t.at[2]])], coins = new Set(scene.things.filter((t) => t.kind === 'coin').map((t) => t.id)), fast = O.speed ?? Math.max(12, P.speed * 2, ...scene.things.filter((t) => t.kind === 'car').map((t) => t.speed * 1.3));
-  let ticks = 0, last = 0, told = '{}', next = 1; const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]), line = (o) => JSON.stringify(o), all = (o, but) => { const s = line(o); for (const p of players.values()) if (p !== but) tell(p, s); };
-  const guard = (what, f) => { try { return f(); } catch (e) { e.message = `online.${what} in ${scene.logic}: ${e.message}`; throw e; } };
+/** scene: normalized. world: a sim of the same scene, for walls. rules: `online` of logic.js. tell(p, message): string or bytes to one player. wrong(error): a server goes on after a mistake in the rules; without it the mistake is thrown. */
+export function createRoom({ scene, world, rules = {}, tell, wrong = null }) {
+  const O = scene.online, P = scene.player, players = new Map(), beat = pace(O.players), teams = Object.keys(O.teams ?? {}), taken = new Set(), safe = [...scene.things.filter((t) => t.kind === 'checkpoint').map((t) => [t.at[0], t.at[1] - (t.box?.[1] ?? 0) / 2, t.at[2]])], coins = new Set(scene.things.filter((t) => t.kind === 'coin').map((t) => t.id)), fast = O.speed ?? Math.max(12, P.speed * 2, ...scene.things.filter((t) => t.kind === 'car').map((t) => t.speed * 1.3));
+  const rate = O.fire ?? 15; let ticks = 0, last = 0, told = '{}', next = 1; const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]), line = (o) => JSON.stringify(o), all = (o, but) => { const s = line(o); for (const p of players.values()) if (p !== but) tell(p, s); };
+  const blame = (what, e) => { const x = e instanceof Error ? e : new Error(String(e)); x.message = `online.${what} in ${scene.logic}: ${x.message}`; if (!wrong) throw x; wrong(x); }, guard = (what, f) => { try { f()?.catch?.((e) => blame(what, e)); } catch (e) { blame(what, e); } };
   const card = (p) => ({ id: p.id, name: p.name, team: p.team, show: p.show, at: p.feet });
   const room = {
     players, /** Shared with everybody: change it, all get it. */ state: {}, time: 0, taken, beat,
@@ -36,25 +37,25 @@ export function createRoom({ scene, world, rules = {}, tell }) {
     get list() { return [...players.values()]; }, near: (at, radius) => [...players.values()].filter((p) => flat(p.feet, at) <= radius),
     join(name) {
       if (players.size >= O.players) return null; while (players.has(next)) next = next % 65000 + 1; const count = (t) => [...players.values()].filter((p) => p.team === t).length, team = teams.length ? teams.reduce((a, b) => (count(b) < count(a) ? b : a)) : null, base = O.teams?.[team] ?? P.at, turn = players.size * 2.4, r = teams.length || players.size ? 0.8 + 0.35 * Math.sqrt(count(team)) : 0;
-      const p = { id: next, name: String(name || `P${next}`).replace(/[\u0000-\u001f<>]/g, '').slice(0, 20), team, feet: [base[0] + Math.cos(turn) * r, base[1], base[2] + Math.sin(turn) * r], yaw: 0, pitch: 0, flags: 1, epoch: 0, data: {}, show: {}, past: [], time: room.time, room: fast, seen: room.time, shown: '{}', heavy: 0,
+      const p = { id: next, name: String(name || `P${next}`).replace(/[\u0000-\u001f<>]/g, '').slice(0, 20), team, feet: [base[0] + Math.cos(turn) * r, base[1], base[2] + Math.sin(turn) * r], yaw: 0, pitch: 0, flags: 1, epoch: 0, data: {}, show: {}, past: [], time: room.time, room: fast, seen: room.time, shown: '{}', heavy: 0, words: 80, shots: 5, rise: 8, jumped: -1e9, safe: [],
         /** Put somewhere else by the rules: start of a round, coming back to life. */
-        place(at) { p.feet = [...at]; p.home = [...at]; p.past = []; p.time++; p.epoch = (p.epoch + 1) & 255; tell(p, line({ k: 'place', at, epoch: p.epoch })); } };
+        place(at) { if (!(Array.isArray(at) && at.length === 3 && at.every(Number.isFinite))) throw new Error('p.place needs [x, y, z]'); p.feet = [...at]; p.home = [...at]; p.past = []; p.time++; p.epoch = (p.epoch + 1) & 255; tell(p, line({ k: 'place', at, epoch: p.epoch })); } };
       next = next % 65000 + 1; p.home = [...p.feet]; players.set(p.id, p); tell(p, line({ k: 'hello', id: p.id, time: room.time, state: room.state, taken: [...taken], players: [...players.values()].map(card), at: p.feet })); guard('join', () => rules.join?.(room, p)); p.shown = line(p.show); if (p.shown !== '{}') tell(p, line({ k: 'show', id: p.id, show: p.show })); all({ k: 'come', p: card(p) }, p); return p;
     },
     leave(p) { if (!players.delete(p.id)) return; guard('leave', () => rules.leave?.(room, p)); all({ k: 'go', id: p.id }); },
     /** Whatever a page sent. False: nonsense or far too much of it, the connection should be closed. */
     receive(p, m) {
-      p.heavy += 1; if (p.heavy > 400) return false;
+      p.heavy += 1; if (p.heavy > 600) return false;
       if (typeof m !== 'string') { const u = unpack(m); if (!u?.move) return false; report(p, u); return true; }
-      if (m.length > 4000) return false; let o; try { o = JSON.parse(m); } catch { return false; } if (!o || typeof o !== 'object') return false; p.heavy += 3;
+      if (m.length > 4000) return true; let o; try { o = JSON.parse(m); } catch { return false; } if (!o || typeof o !== 'object') return false; if (o.k !== 'take' && --p.words < 0) { p.words = 0; if (!p.told) { p.told = true; wrong?.(new Error(`${p.name} sends more than 40 messages a second: the rest is dropped`)); } return true; }
       if (o.k === 'say') { if (typeof o.type !== 'string') return false; guard('message', () => rules.message?.(room, p, o.type, o.data)); }
-      else if (o.k === 'shot') { const hit = shot(p, o); if (hit) guard('hit', () => rules.hit?.(room, p, hit.p, hit)); all({ k: 'shot', id: p.id, dir: o.dir }, p); }
+      else if (o.k === 'shot') { const l = Array.isArray(o.dir) && o.dir.length === 3 && o.dir.every(Number.isFinite) ? Math.hypot(...o.dir) : 0; if (!l || p.shots < 1) return true; /* nonsense, or faster than any weapon here */ p.shots--; o.dir = o.dir.map((v) => v / l); const hit = shot(p, o); if (hit) guard('hit', () => rules.hit?.(room, p, hit.p, hit)); all({ k: 'shot', id: p.id, dir: o.dir }, p); }
       else if (o.k === 'take' && coins.has(o.id) && !taken.has(o.id)) { const c = world?.position(o.id); if (c && flat(c, p.feet) < 3) { taken.add(o.id); all({ k: 'take', id: o.id, by: p.id }, p); guard('take', () => rules.take?.(room, p, o.id)); } }
       return true;
     },
     /** 60 times per second. now: milliseconds since the room began. */
     tick(now) {
-      const dt = Math.min(0.25, Math.max(0, now - last) / 1000); last = room.time = Math.round(now); ticks++; for (const p of players.values()) p.heavy = Math.max(0, p.heavy - 200 * dt); guard('tick', () => rules.tick?.(room, dt));
+      const dt = Math.min(0.25, Math.max(0, now - last) / 1000); last = room.time = Math.round(now); ticks++; for (const p of players.values()) { p.heavy = Math.max(0, p.heavy - 200 * dt); p.words = Math.min(80 + rate, p.words + (40 + rate) * dt) /* shots come on top */; p.shots = Math.min(Math.max(1, rate / 4), p.shots + rate * dt); p.rise = Math.min(8, p.rise + 24 * dt); } guard('tick', () => rules.tick?.(room, dt));
       const s = line(room.state); if (s !== told) { told = s; all({ k: 'state', state: room.state }); } for (const p of players.values()) { const c = line(p.show); if (c !== p.shown) { p.shown = c; all({ k: 'show', id: p.id, show: p.show }); } }
       for (const p of players.values()) { if ((ticks + p.id) % beat.send) continue; const l = chosen(p); if (l.length || (ticks + p.id) % 60 < beat.send) tell(p, packOthers(room.time, p.feet, l)); }
     },
@@ -64,9 +65,9 @@ export function createRoom({ scene, world, rules = {}, tell }) {
   const chosen = (p) => { const others = []; for (const o of players.values()) if (o !== p) others.push(o); const pick = (o) => ({ id: o.id, at: o.feet, yaw: o.yaw, pitch: o.pitch, flags: o.flags, time: o.time }); if (others.length <= NEAR) return others.map(pick); const turn = Math.floor(ticks / beat.send), d = new Map(others.map((o) => [o, flat(o.feet, p.feet)])); others.sort((a, b) => d.get(a) - d.get(b)); return others.filter((o, i) => i < NEAR || (i < NEAR * 2 ? (turn + o.id) % 2 === 0 : (turn + o.id) % 5 === 0)).map(pick); };
   /** Nobody moves faster than allowed. What was saved up covers a second of bad network, not a jump across the map. */
   function report(p, m) {
-    if (m.epoch !== p.epoch) return; const dt = Math.max(0, room.time - p.seen) / 1000; p.seen = room.time; p.room = Math.min(fast * 1.2 + 1, p.room + fast * dt); const d = flat(m.at, p.feet), up = m.at[1] - p.feet[1], home = [p.home, ...safe].some((s) => flat(s, m.at) < 3 && Math.abs(s[1] - m.at[1]) < 4);
-    if ((d > p.room || Math.abs(up) > 45 * Math.max(dt, 0.1) + 3) && !home) { p.epoch = (p.epoch + 1) & 255; p.refused = (p.refused ?? 0) + 1; tell(p, line({ k: 'place', at: p.feet, epoch: p.epoch })); return; }
-    if (!home) p.room -= d; p.time = Math.max(p.time + 1, Math.min(room.time, Math.max(m.time, room.time - 900))); Object.assign(p, { feet: m.at, yaw: m.yaw, pitch: m.pitch, flags: m.flags }); p.past.push([p.time, m.at]); while (p.past.length > 2 && p.past[0][0] < room.time - KEEP) p.past.shift();
+    if (m.epoch !== p.epoch) return; const dt = Math.max(0, room.time - p.seen) / 1000; p.seen = room.time; p.room = Math.min(fast * 1.2 + 1, p.room + fast * dt); const d = flat(m.at, p.feet), up = m.at[1] - p.feet[1], near = (s) => flat(s, m.at) < 3 && Math.abs(s[1] - m.at[1]) < 4, home = room.time - p.jumped > 1000 && [p.home, ...p.safe].some(near); /* back to the start or to a checkpoint already reached */
+    const far = d > p.room || up > p.rise || up < -60 * Math.max(dt, 0.1) - 3; if (far && !home) { p.epoch = (p.epoch + 1) & 255; p.refused = (p.refused ?? 0) + 1; tell(p, line({ k: 'place', at: p.feet, epoch: p.epoch })); return; }
+    if (far) p.jumped = room.time; else { p.room -= d; p.rise -= Math.max(0, up); const s = safe.find(near); if (s && !p.safe.includes(s)) p.safe.push(s); } p.time = Math.max(p.time + 1, Math.min(room.time, Math.max(m.time, room.time - 900))); Object.assign(p, { feet: m.at, yaw: m.yaw, pitch: m.pitch, flags: m.flags }); p.past.push([p.time, m.at]); while (p.past.length > 2 && p.past[0][0] < room.time - KEEP) p.past.shift();
   }
   /** Where somebody was at that time. */
   function rewind(p, time) { const l = p.past; if (!l.length || time >= l.at(-1)[0]) return p.feet; if (time <= l[0][0]) return l[0][1]; let i = l.length - 1; while (l[i][0] > time) i--; const [a, A] = l[i], [b, B] = l[i + 1], k = b > a ? (time - a) / (b - a) : 1; return A.map((v, n) => v + (B[n] - v) * k); }

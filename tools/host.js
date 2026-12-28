@@ -6,14 +6,14 @@ function frame(data) { const text = typeof data === 'string', b = text ? Buffer.
 export function accept(req, socket, head, { message, gone }) {
   const key = req.headers['sec-websocket-key']; if (!key || !/websocket/i.test(req.headers.upgrade ?? '')) { socket.destroy(); return null; } socket.setNoDelay(true);
   socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${createHash('sha1').update(key + MAGIC).digest('base64')}\r\n\r\n`);
-  let buf = head?.length ? Buffer.from(head) : Buffer.alloc(0), parts = [], kind = 0, over = false, alive = true, size = 0;
+  let buf = head?.length ? Buffer.from(head) : Buffer.alloc(0), parts = [], kind = 0, over = false, alive = true, size = 0, pieces = 0;
   const end = (code = 1000) => { if (over) return; over = true; clearInterval(beat); try { socket.end(Buffer.from([0x88, 2, code >> 8, code & 255])); } catch {} setTimeout(() => socket.destroy(), 500).unref(); gone(); };
   const beat = setInterval(() => { if (!alive) { socket.destroy(); return; } alive = false; socket.write(Buffer.from([0x89, 0])); }, 15000); beat.unref();
   const read = () => {
     while (!over && buf.length >= 2) {
       const fin = buf[0] & 128, op = buf[0] & 15; let n = buf[1] & 127, o = 2; if (!(buf[1] & 128) || buf[0] & 112) return end(1002); if (n === 126) { if (buf.length < 4) return; n = buf.readUInt16BE(2); o = 4; } else if (n === 127) return end(1009); if (n + size > LARGE) return end(1009); if (buf.length < o + 4 + n) return;
       const mask = buf.subarray(o, o + 4), d = Buffer.from(buf.subarray(o + 4, o + 4 + n)); for (let i = 0; i < n; i++) d[i] ^= mask[i & 3]; buf = buf.subarray(o + 4 + n); alive = true;
-      if (op === 8) return end(); if (op === 9) { if (n < 126) socket.write(Buffer.concat([Buffer.from([0x8a, n]), d])); continue; } if (op === 10) continue; if (op === 0 ? !kind : kind) return end(1002); if (op) kind = op; parts.push(d); size += n; if (!fin) continue; const all = Buffer.concat(parts), k = kind; parts = []; kind = 0; size = 0; if (message(k === 1 ? all.toString() : new Uint8Array(all)) === false) return end(1008);
+      if (op === 8) return end(); if (op === 9) { if (n < 126) socket.write(Buffer.concat([Buffer.from([0x8a, n]), d])); continue; } if (op === 10) continue; if (op === 0 ? !kind : kind) return end(1002); if (++pieces > 64) return end(1009); if (op) kind = op; parts.push(d); size += n; if (!fin) continue; const all = Buffer.concat(parts), k = kind; parts = []; kind = 0; size = pieces = 0; if (message(k === 1 ? all.toString() : new Uint8Array(all)) === false) return end(1008);
     }
   };
   socket.on('data', (d) => { buf = buf.length ? Buffer.concat([buf, d]) : d; if (buf.length > LARGE * 4) return end(1009); read(); }); socket.on('error', () => {}); socket.on('close', () => { if (!over) { over = true; clearInterval(beat); gone(); } }); setImmediate(read);
@@ -23,15 +23,17 @@ export function accept(req, socket, head, { message, gone }) {
 /** server: http server of the page. world(): a sim of the scene without rules, for walls. Address: /play?room=name&name=player. */
 export function host({ server, scene, world, rules, log = () => {}, fixed = false }) {
   const rooms = new Map(), stats = { in: 0, out: 0, busy: 0, ticks: 0 }, lines = new Map(), moves = scene.things.some((t) => t.move);
-  const open = (name) => { let r = rooms.get(name); if (!r) { const w = world(); r = { room: createRoom({ scene, world: w, rules, tell: (p, m) => { stats.out += lines.get(p)?.send(m) ?? 0; } }), w, born: performance.now(), empty: 0 }; rooms.set(name, r); } return r; };
-  const fail = (e) => { log(`ERROR ${e.message}`); };
-  server.on('upgrade', (req, socket, head) => {
-    const u = new URL(req.url, 'http://x'); if (u.pathname !== '/play' || rooms.size > 200) return socket.destroy(); let p = null, early = []; const name = (u.searchParams.get('room') ?? 'main').slice(0, 40), r = open(name);
+  const said = new Map(), fail = (e) => { const n = (said.get(e.message) ?? 0) + 1; if (said.size < 500 || n > 1) said.set(e.message, n); if (n === 1 || n === 1000) log(`ERROR ${e.message}${n > 1 ? ` (${n} times)` : ''}`); }, from = new Map();
+  const open = (name) => { let r = rooms.get(name); if (!r) { const w = world(); r = { room: createRoom({ scene, world: w, rules, wrong: fail, tell: (p, m) => { stats.out += lines.get(p)?.send(m) ?? 0; } }), w, born: performance.now(), empty: 0 }; rooms.set(name, r); } return r; };
+  server.on('upgrade', (req, socket, head) => { socket.on('error', () => {}); try { enter(req, socket, head); } catch (e) { fail(e); socket.destroy(); } });
+  const enter = (req, socket, head) => {
+    const u = URL.canParse(req.url, 'http://x') ? new URL(req.url, 'http://x') : null, name = (u?.searchParams.get('room') ?? 'main').slice(0, 40), who = socket.remoteAddress; if (u?.pathname !== '/play' || !req.headers['sec-websocket-key'] || (!rooms.has(name) && rooms.size >= 200) || (from.get(who) ?? 0) >= scene.online.players * 2 + 20) return socket.destroy();
+    from.set(who, (from.get(who) ?? 0) + 1); socket.once('close', () => { const n = from.get(who) - 1; if (n) from.set(who, n); else from.delete(who); }); let p = null, early = []; const r = open(name);
     const line = accept(req, socket, head, { message(m) { stats.in += m.length; try { return p ? r.room.receive(p, m) : (early.push(m), early.length < 50); } catch (e) { fail(e); return true; } }, gone() { if (p) try { r.room.leave(p); log(`- ${p.name} (${r.room.players.size})`); } catch (e) { fail(e); } if (p) lines.delete(p); } }); if (!line) return;
     const was = r.room.players.size; if (was >= scene.online.players) { line.send(JSON.stringify({ k: 'full' })); return line.end(1013); }
     // The greeting is sent while the player is made, so the line has to be known by then.
     const get = lines.get.bind(lines); lines.get = (q) => get(q) ?? line; try { p = r.room.join(u.searchParams.get('name')); if (p) { lines.set(p, line); log(`+ ${p.name}${p.team ? ` ${p.team}` : ''} (${r.room.players.size})`); } } catch (e) { fail(e); line.end(1011); } finally { lines.get = get; } for (const m of early) if (p) r.room.receive(p, m); early = [];
-  });
+  };
   let due = performance.now(); const turn = () => { const t0 = performance.now(); let n = 0; while (due <= t0 && n++ < 5) { due += 1000 / 60; for (const [name, r] of rooms) { try { if (moves) { r.w.state.frame = Math.round((t0 - r.born) * 0.06); r.w.step(); r.w.state.status = 'playing'; } r.room.tick(t0 - r.born); } catch (e) { fail(e); } if (r.room.players.size) r.empty = 0; else if (++r.empty > 1800) { r.w.world.free(); rooms.delete(name); } } stats.ticks++; } if (due < t0 - 250) due = t0; stats.busy += performance.now() - t0; timer = setTimeout(turn, Math.max(0, due - performance.now())); }; let timer = setTimeout(turn, 0);
   return { rooms, stats, stop() { clearTimeout(timer); for (const l of lines.values()) l.end(1001); } };
 }
