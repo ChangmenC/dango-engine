@@ -17,6 +17,8 @@
 
 When an agent writes plain Three.js, most of its tokens go into the same work every time: setting up the renderer, tuning lights, writing physics and cameras, then taking screenshot after screenshot to find out what went wrong. dango-engine has all of that ready. The agent writes only what is special about your game.
 
+It does not replace Three.js. It is a layer on top: the source of Three.js stays untouched, and you can write plain Three.js code wherever you need it.
+
 There are two ways to use it:
 
 - **Make a new game.** A level is one `scene.json`. The result packs into a single web page that opens with a double click, on phones too.
@@ -64,10 +66,10 @@ The two sides look about equally good. This is the courtyard, plain Three.js on 
 
 Changing an existing project, with the same five edits:
 
-| Project | No tool | threejs-devtools-mcp | dango-engine |
-|---|---|---|---|
-| Convenience store at night | 272,940 tokens | 233,561 | **184,822 (32% less)** |
-| Arena page in FF14 style | 242,532 tokens | 223,978 | **189,349 and 201,100 in two runs (17% to 22% less)** |
+| Project | No tool | dango-engine |
+|---|---|---|
+| Convenience store at night | 272,940 tokens | **184,822 (32% less)** |
+| Arena page in FF14 style | 242,532 tokens | **189,349 and 201,100 in two runs (17% to 22% less)** |
 
 Where it does not win:
 
