@@ -7,6 +7,10 @@ test('two hundred after the player: they arrive, keep apart and stay cheap', asy
   const sim = await make([{ id: 'wall', box: [30, 2, 0.6], at: [0, 1, -8] }, { id: 'foe', kind: 'walker', at: [-20, 0, -30], repeat: { count: [20, 1, 10], step: [2, 0, 1.5] }, speed: 5 }]); for (const id of sim.ids('foe')) sim.walk(id, 'player');
   const t = performance.now(); for (let i = 0; i < 900; i++) sim.step(); const ms = (performance.now() - t) / 900; assert.ok(ms < 12, `${ms.toFixed(1)} ms per step`); assert.ok(sim.near('player', 9, 'walker').length > 150, `${sim.near('player', 9, 'walker').length} arrived`);
 });
+test('somebody far away looks for a way in small pieces: no step casts thousands of rays', async () => {
+  const sim = await make([{ id: 'plain', box: [20, 1, 300], at: [0, -0.5, -120] }, { id: 'wall', box: [12, 3, 0.6], at: [0, 1.5, -130], repeat: { count: [1, 1, 4], step: [0, 0, 30] } }, { id: 'foe', kind: 'walker', at: [0, 0, -140], speed: 6 }]); let rays = 0, most = 0; const own = sim.world.castRay; sim.world.castRay = function (...a) { rays++; return own.apply(this, a); }; sim.walk('foe', 'player');
+  for (let i = 0; i < 1800; i++) { rays = 0; sim.step(); most = Math.max(most, rays); } assert.ok(most < 1200, `${most} rays in one step`); assert.ok(sim.near('player', 3, 'walker').length, 'arrives');
+});
 test('who was spawned and removed is forgotten after two seconds; who belongs to the scene stays known', async () => {
   const sim = await make([{ id: 'old', kind: 'walker', at: [3, 0, 0] }]); const id = sim.spawn({ kind: 'walker', at: [5, 0, 0] }), coin = sim.spawn({ kind: 'coin', at: [30, 1, 0] }), bodies = sim.world.bodies.len(); for (const x of [id, coin, 'old']) sim.remove(x); sim.step(); assert.ok(sim.things.has(id), 'has to fall over first');
   for (let i = 0; i < 125; i++) sim.step(); assert.equal(sim.things.has(id), false); assert.equal(sim.things.has(coin), false); assert.equal(sim.things.has('old'), true); assert.equal(sim.world.bodies.len(), bodies - 2); sim.spawn({ id, kind: 'walker', at: [5, 0, 0] }); for (let i = 0; i < 200; i++) sim.step(); assert.equal(sim.things.get(id).alive, true);
