@@ -1,0 +1,14 @@
+{"name": "valley", "sky": "day", "win": "all-coins", "timer": false, "backdrop": "mountains", "player": {"at": [6, -2]}, "camera": {"offset": [-10, 7, 9]},
+  "things": [
+    {"id": "land", "kind": "land", "size": [220, 180], "hills": 5, "edge": 14},
+    {"id": "road", "kind": "strip", "path": [[-46, 24], [-26, 22], [-12, 2], [6, -2], [22, 12], [44, 6], [44, -22], [6, -38], [-30, -32], [-50, 0]], "loop": true, "width": 7, "skin": "asphalt"},
+    {"id": "line", "kind": "strip", "along": "road", "width": 0.16, "thick": 0.03, "lift": 0.02, "dash": [2, 3], "color": "#f4f1e6", "solid": false},
+    {"id": "kerb", "kind": "strip", "along": "road", "side": [-3.7, 3.7], "width": 0.45, "thick": 0.4, "lift": 0.07, "color": ["#f4f1e6", "#c8262c"], "every": 1.2},
+    {"id": "rail", "kind": "strip", "along": "road", "side": 5, "lift": 0.85, "width": 0.1, "thick": 0.32, "finish": "steel"},
+    {"id": "post", "along": "road", "side": 5.1, "every": 4, "box": [0.12, 0.8, 0.12], "color": "#6d7480"},
+    {"id": "lamp", "kind": "decor", "model": "lamp", "along": "road", "side": -5, "every": 24, "solid": true},
+    {"id": "river", "kind": "strip", "path": [[-100, 60], [-40, 46], [10, 40], [50, 50], [105, 40]], "width": 11, "water": true, "thick": 0.05},
+    {"id": "forest", "kind": "decor", "model": "pine", "scatter": 260, "away": 3, "solid": true},
+    {"id": "rocks", "kind": "decor", "model": "rock", "scatter": 60, "solid": true},
+    {"id": "bushes", "kind": "decor", "model": "bush", "scatter": 90},
+    {"id": "coin", "kind": "coin", "along": "road", "from": 10, "to": 60, "every": 5} ] }

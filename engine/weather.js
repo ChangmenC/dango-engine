@@ -1,4 +1,5 @@
 // Weather: rain, snow, fog, petals, leaves, fireflies, dust, lightning, wet ground. Loaded only when a scene asks for it. Everything moves on the graphics card.
+import { curveOf } from './curve.js';
 import * as THREE from 'three/webgpu';
 import { Fn, uniform, texture, vec2, vec3, vec4, float, color, time, hash, instanceIndex, mod, floor, fract, sin, cos, exp, pow, mix, smoothstep, normalize, cross, length, dot, positionGeometry, positionWorld, positionView, cameraPosition, normalWorld, normalViewGeometry, diffuseColor, materialRoughness, materialEmissive, mx_noise_float, varying, reflector, rangeFogFactor, fog } from 'three/tsl';
 import { common } from './still.js';
@@ -6,18 +7,19 @@ import { common } from './still.js';
 /** Where rain and snow land: a small height picture of the level, made with rays. What is under a roof stays dry. */
 function groundMap(sim, scene) {
   const lo = [scene.player.at[0], scene.player.at[2]], hi = [...lo], N = 160;
-  for (const t of sim.things.values()) { const s = t.size ?? t.box ?? [1, 1, 1]; if (Math.max(...s) > 400) continue; for (const [i, a] of [0, 2].entries()) { lo[i] = Math.min(lo[i], t.at[a] - s[a] / 2); hi[i] = Math.max(hi[i], t.at[a] + s[a] / 2); } }
-  const size = [Math.max(4, hi[0] - lo[0]) + 2, Math.max(4, hi[1] - lo[1]) + 2], data = new Uint16Array(N * N), low = scene.killY; lo[0]--; lo[1]--;
+  for (const t of sim.things.values()) { const s = t.size ?? t.box ?? [1, 1, 1]; if (Math.max(...s) > (t.id === scene.land?.id ? 2000 : 400)) continue; for (const [i, a] of [0, 2].entries()) { lo[i] = Math.min(lo[i], t.at[a] - s[a] / 2); hi[i] = Math.max(hi[i], t.at[a] + s[a] / 2); } }
+  const size = [Math.max(4, hi[0] - lo[0]) + 2, Math.max(4, hi[1] - lo[1]) + 2], data = new Uint16Array(N * N), low = scene.killY, rivers = scene.strips.filter((s) => s.water && !s.hidden).map((s) => [curveOf(scene, s.id), s]); lo[0]--; lo[1]--;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = lo[0] + (i + 0.5) / N * size[0], z = lo[1] + (j + 0.5) / N * size[1]; let y = 80, top = low;
     for (let k = 0; k < 6; k++) { const h = sim.ray([x, y, z], [0, -1, 0], y - low); if (!h) break; const t = sim.things.get(h.id); y -= h.distance; if (t && !t.hidden && !t.move && !(t.mass > 0) && t.kind !== 'trigger') { top = y; break; } y -= 0.05; }
+    for (const [c, s] of rivers) { const n = c.near([x, top, z]), y = top + n.distance; if (Math.abs(n.side) < s.width / 2) top = Math.max(top, Math.min(y, c.at(n.s, 0, s.lift ?? 0).at[1])); } // the bed of a river stays free of snow
     data[j * N + i] = THREE.DataUtils.toHalfFloat(top);
   }
   // Beams and wires are no roof: only what is wider than 1.5 m keeps the ground dry.
   const cell = Math.max(size[0], size[1]) / N, R = cell > 0.8 ? 1 : Math.max(1, Math.round(0.75 / cell)), v = Float32Array.from(data, THREE.DataUtils.fromHalfFloat), sweep = (pick, dx, dz) => { const old = v.slice(); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let m = old[j * N + i]; for (let k = -R; k <= R; k++) { const x = i + k * dx, z = j + k * dz; if (x >= 0 && z >= 0 && x < N && z < N) m = pick(m, old[z * N + x]); } v[j * N + i] = m; } };
   sweep(Math.min, 1, 0); sweep(Math.min, 0, 1); sweep(Math.max, 1, 0); sweep(Math.max, 0, 1); for (let i = 0; i < N * N; i++) data[i] = THREE.DataUtils.toHalfFloat(Math.min(v[i], THREE.DataUtils.fromHalfFloat(data[i])));
   const map = new THREE.DataTexture(data, N, N, THREE.RedFormat, THREE.HalfFloatType); map.minFilter = map.magFilter = THREE.LinearFilter; map.needsUpdate = true;
-  return Object.assign((p) => texture(map, p.sub(vec2(...lo)).div(vec2(...size))).level(0).r, { free: () => map.dispose() });
+  return Object.assign((p) => texture(map, p.sub(vec2(...lo)).div(vec2(...size))).level(0).r, { slack: scene.land ? Math.max(...size) / N * 0.6 : 0 /* a coarse map is wrong by this much on a slope */, free: () => map.dispose() });
 }
 
 /** What a material was before it got wet: materials are kept when a scene is built again, and must not get a second coat. */
@@ -71,14 +73,14 @@ export function createWeather({ scene, sim, look }) {
   }
   const rings = (p) => { let sum = vec2(0); for (const [s, o] of [[1.3, 0], [2.1, 7.3]]) { const q = p.mul(s).add(o), c = floor(q), k = c.x.mul(127.1).add(c.y.mul(311.7)).abs(), t = fract(time.mul(1.1).add(hash(k))), off = q.sub(c).sub(vec2(hash(k.add(11)), hash(k.add(23))).mul(0.5).add(0.25)), d = length(off).max(0.001), w = d.sub(t.mul(0.42)); sum = sum.add(off.div(d).mul(sin(w.mul(60)).mul(smoothstep(0.07, 0, w.abs())).mul(t.oneMinus()))); } return sum; };
   const once = (make) => { let n; return () => n ??= make(); }; // one node, however often it is used: the shader works it out once
-  const open = once(() => { const p = positionWorld.xz, stray = vec2(mx_noise_float(p.mul(1.6)), mx_noise_float(p.mul(1.6).add(31))).mul(0.55).add(vec2(mx_noise_float(p.mul(7)), mx_noise_float(p.mul(7).add(31))).mul(0.12)); /* no ruler-straight edge under a roof */ return smoothstep(-0.45, -0.15, positionWorld.y.sub(top(p.add(stray)))); }), up = once(() => smoothstep(0.55, 0.85, normalWorld.y));
+  const open = once(() => { const p = positionWorld.xz, stray = vec2(mx_noise_float(p.mul(1.6)), mx_noise_float(p.mul(1.6).add(31))).mul(0.55).add(vec2(mx_noise_float(p.mul(7)), mx_noise_float(p.mul(7).add(31))).mul(0.12)); /* no ruler-straight edge under a roof */ return smoothstep(-0.45 - top.slack, -0.15 - top.slack, positionWorld.y.sub(top(p.add(stray)))); }), up = once(() => smoothstep(0.55, 0.85, normalWorld.y));
   const puddle = once(() => smoothstep(0.62, 0.78, mx_noise_float(positionWorld.xz.mul(0.38)).mul(0.5).add(u.wet.mul(0.2).add(0.42))).mul(up()).mul(open()).mul(live ? u.wet.mul(4).min(1) : 1));
   const N = THREE.NodeMaterial.prototype;
   /** Ground that lies on the mirror level gets its own copy of the material, with reflections. */
   const lay = (o) => { if (!mirror || o.isInstancedMesh || Array.isArray(o.material) || !o.material.isMeshStandardMaterial || o.material.transparent) return; o.updateWorldMatrix(true, false); box.setFromObject(o); if (Math.abs(box.max.y - level) > 0.06 || Math.min(box.max.x - box.min.x, box.max.z - box.min.z) < 1) return; if (!filmed.has(o.material)) { if (DRY.has(o.material) && !done.has(o.material)) dry(o.material); const m = o.material.clone(); for (const k of ['colorNode', 'roughnessNode', 'normalNode', 'aoNode']) if (o.material[k]) m[k] = o.material[k]; /* undefined would break the shader */ filmed.set(o.material, m); cover(m, true); } o.material = filmed.get(o.material); floors.push(o); o.userData.floor = true; };
   const cover = (m, film = false) => {
     if (done.has(m) || !m.isMeshStandardMaterial && !m.isMeshStandardNodeMaterial || m.transparent) return; const white = m.userData.sea ? 0 : W.white; /* snow melts in the sea */ done.add(m); dry(m); if (!wet && !white) return;
-    const snow = once(() => smoothstep(0.3, 0.46, normalWorld.y.add(mx_noise_float(positionWorld.mul(3.4)).mul(0.13))).mul(open()).mul(smoothstep(0, 0.25, u.white.mul(1.25).sub(mx_noise_float(positionWorld.xz.mul(0.8)).mul(0.6).add(0.5).clamp(0, 1))))); // it settles in patches that grow together
+    const snow = once(() => smoothstep(0.3, 0.46, normalWorld.y.add(mx_noise_float(positionWorld.mul(3.4)).mul(0.13))).mul(open()).mul(smoothstep(0, 0.25, u.white.mul(1.25).sub((scene.land ? mx_noise_float(positionWorld.xz.mul(0.8)).mul(0.25).add(mx_noise_float(positionWorld.xz.mul(0.07)).mul(0.5)) /* wide drifts, seen from afar */ : mx_noise_float(positionWorld.xz.mul(0.8)).mul(0.6)).add(0.5).clamp(0, 1))))); // it settles in patches that grow together
     m.setupDiffuseColor = function (b) { N.setupDiffuseColor.call(this, b); if (wet) diffuseColor.rgb.mulAssign(mix(1, mix(0.72, 0.5, puddle()), open().mul(damp))); if (white) diffuseColor.rgb.assign(mix(diffuseColor.rgb, vec3(0.8, 0.87, 0.96), snow())); };
     let rough = m.roughnessNode ?? materialRoughness; if (wet) rough = mix(rough, mix(rough.mul(0.5), 0.05, puddle()), open().mul(damp)); if (white) rough = mix(rough, 0.85, snow()); m.roughnessNode = rough;
     if (film) {

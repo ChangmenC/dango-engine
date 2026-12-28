@@ -1,8 +1,10 @@
 // The game simulation. Runs identically in Node (headless) and in the browser. Fixed 60 Hz, deterministic.
 import './same.js'; // first: the same Math everywhere
 import { readGlb, bounds, compose, yawQuat } from './glb.js';
-import { normalize, FINISHES, WAYS } from './schema.js';
+import { normalize, BODY, FINISHES, WAYS } from './schema.js';
 import { createWalkers } from './walk.js';
+import { curveOf, sweep } from './curve.js';
+import { landOf } from './land.js';
 export const DT = 1 / 60;
 const TOUCH = new Set(['coin', 'goal', 'hazard', 'checkpoint', 'spring', 'trigger']);
 const V = (a) => ({ x: a[0], y: a[1], z: a[2] });
@@ -53,6 +55,9 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
       add({ id: `${m.id}/${part.name}${n ? `#${n}` : ''}`, kind, at: b.center, size: b.size, mass: mode === 'mesh' ? 0 : h.mass ?? 0, power: h.power ?? 16, yaw: 0, model: m.id, part: part.name }, desc);
     }
   }
+  const field = landOf(scene); if (field) { const { nx, nz, heights } = field, L = scene.land, [w, d] = L.size, turned = new Float32Array(heights.length); let lo = Infinity, hi = -Infinity; for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const h = heights[j * (nx + 1) + i]; turned[i * (nz + 1) + j] = h; if (h < lo) lo = h; if (h > hi) hi = h; } add({ id: L.id, kind: 'solid', at: [field.mx, 0, field.mz], size: [w, Math.max(Math.abs(lo), Math.abs(hi)) * 2 || 0.1, d], mass: 0, yaw: 0, friction: L.friction, model: L.id, strip: true }, RAPIER.ColliderDesc.heightfield(nz, nx, turned, { x: w, y: 1, z: d })); }
+  for (const d of scene.decor) if (d.solid) { const b = BODY[d.model].map((v) => v * d.scale), q = yawQuat(d.yaw ?? 0), h = b[1]; byCollider.set(world.createCollider((b.length === 3 ? RAPIER.ColliderDesc.cuboid(b[0] / 2, h / 2, b[2] / 2) : RAPIER.ColliderDesc.cylinder(h / 2, b[0])).setTranslation(d.at[0], d.at[1] + h / 2, d.at[2]).setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] })).handle, d.id); } // only a body: nothing moves it, so it is no entry in `things`
+  for (const s of scene.strips) if (s.solid) { const m = sweep(curveOf(scene, s.id), s), b = bounds(m.positions), local = m.positions.map((v, i) => v - b.center[i % 3]); add({ id: s.id, kind: 'solid', at: b.center, size: b.size, mass: 0, yaw: 0, friction: s.friction, bounce: s.bounce, model: s.id, strip: true }, RAPIER.ColliderDesc.trimesh(new Float32Array(local), new Uint32Array(m.indices))); }
   for (const t of scene.things) add(t);
 
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(P.at[0], P.at[1] + P.height / 2, P.at[2]));
@@ -77,6 +82,10 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
     walk(id, goal, o) { walkers.set(id, goal, o); },
     /** The corners of the way from one place (id or [x, y, z]) to another; null when there is none. */
     path(from, to) { const p = walkers.ground.path(...[from, to].map((a) => (Array.isArray(a) ? a : api.position(a)))); return p.whole ? p.points : null; },
+    /** Height of the land at a place, or null beside it. */
+    ground(x, z) { return field && field.inside(x, z) ? field.height(x, z) : null; },
+    /** The path of a strip: { length, at(s, side, up) -> { at, dir, yaw, slope }, near(place, lastS) -> { s, side, up, distance } }. s: metres from the start, side: metres to the right. For laps, cars, rails, cameras. */
+    strip(id) { const c = curveOf(scene, id); if (!c) throw new Error(`strip "${id}" is not in the scene. It has: ${scene.strips.map((s) => s.id).join(', ') || 'none'}.`); return c; },
     /** Knock somebody (or a thing with mass) in a direction, metres per second; up is +y. */
     push(id, v) { real(v, `push "${id}"`); if (id === 'player') { vel = vel.map((n, i) => n + v[i]); if (v[1] > 0) grounded = false; return; } const t = things.get(id); if (!t) return; if (t.walk) { t.walk.vel = t.walk.vel.map((n, i) => n + v[i]); if (v[1] > 0) t.walk.grounded = false; } else if (t.mass > 0) { const l = t.body.linvel(); t.body.setLinvel({ x: l.x + v[0], y: l.y + v[1], z: l.z + v[2] }, true); } },
     /** Ids of what is within `radius` of an id or place, nearest first; of one kind if given: near('player', 3, 'walker') */

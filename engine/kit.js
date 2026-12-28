@@ -7,6 +7,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as art from './art.js';
 import { createCrowd, shelfLife } from './crowd.js';
 import { waterMaterial } from './look.js';
+import { curveOf, sweep } from './curve.js';
+import { landOf, mesh } from './land.js';
 import { relief, RELIEF } from './surfaces.js';
 
 export const DRESSED = (t) => ['coin', 'spring', 'checkpoint', 'goal'].includes(t.kind) && !t.model || (t.skin ?? (t.move && t.box ? 'planks' : 'plain')) !== 'plain' && t.box && !t.model;
@@ -42,6 +44,23 @@ function slab(t, kind, night, renderer) {
     const [w, h, d] = t.box, low = Math.min(w, h, d), r = { snow: 0.25, building: 0.03 }[kind] ?? 0.02, g = new THREE.Group(), m = cast(new THREE.Mesh(new RoundedBoxGeometry(w, h, d, kind === 'snow' ? 4 : 1, Math.min(r, low * 0.45)), surface[key])); if (kind === 'glass') { m.castShadow = false; m.renderOrder = 2; }
     if (kind === 'building') { const trim = surface.trim ??= new THREE.MeshStandardMaterial({ color: '#4a4d58', roughness: 0.8 }), top = cast(new THREE.Mesh(new RoundedBoxGeometry(w + 0.3, 0.35, d + 0.3, 1, 0.04), trim)); top.position.y = h / 2; g.add(top); }
     g.add(m); return g;
+  }
+}
+
+/** Roads, rivers, kerbs, rails and lines: every strip is one shape and one draw. */
+export function strips(stage, scene, { night, renderer, paint, pics }) {
+  if (scene.land) { // in tiles, so that what is out of view is not drawn; steep places show the earth below
+    const l = landOf(scene), { positions, normals } = mesh(l), at = new THREE.BufferAttribute(positions, 3), up = new THREE.BufferAttribute(normals, 3), kind = { grass: 'lawn', planks: 'wood', crate: 'wood' }[scene.land.skin] ?? scene.land.skin, key = `land${kind}${scene.land.color ?? ''}`;
+    const base = (k, tint) => { const m = new THREE.MeshStandardMaterial(); if (k === 'lawn' || RELIEF.includes(k)) relief(renderer, m, k, tint, false); else if (SKIN[k]) SKIN[k](m, tint, night); else { m.colorNode = color(tint ?? '#8fa3b8'); m.roughnessNode = float(0.8); } return m; };
+    const m = surface[key] ??= (() => { const a = base(kind, scene.land.color), b = base(kind === 'sand' ? 'sand' : 'dirt', kind === 'sand' ? undefined : kind === 'snow' ? '#77757a' : undefined), k = smoothstep(0.86, 0.72, normalWorldGeometry.y.add(mx_noise_float(positionWorld.mul(0.7)).mul(0.06))); a.colorNode = mix(a.colorNode, b.colorNode, k); if (b.roughnessNode && a.roughnessNode) a.roughnessNode = mix(a.roughnessNode, b.roughnessNode, k); return a; })();
+    const T = Math.max(16, Math.round(48 / Math.max(l.sx, l.sz))); for (let j = 0; j < l.nz; j += T) for (let i = 0; i < l.nx; i += T) { const w = Math.min(T, l.nx - i), d = Math.min(T, l.nz - j), index = new Uint32Array(w * d * 6), W = l.nx + 1; let q = 0, lo = Infinity, hi = -Infinity; for (let z = j; z < j + d; z++) for (let x = i; x < i + w; x++) { const k = z * W + x; index.set([k, k + W, k + 1, k + 1, k + W, k + W + 1], q); q += 6; lo = Math.min(lo, l.heights[k]); hi = Math.max(hi, l.heights[k]); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', at); g.setAttribute('normal', up); g.setIndex(new THREE.BufferAttribute(index, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(l.x0 + (i + w / 2) * l.sx, (lo + hi) / 2, l.z0 + (j + d / 2) * l.sz), Math.hypot(w * l.sx, hi - lo + 2, d * l.sz) / 2 + 1); g.boundingBox = new THREE.Box3(new THREE.Vector3(l.x0 + i * l.sx, lo, l.z0 + j * l.sz), new THREE.Vector3(l.x0 + (i + w) * l.sx, hi, l.z0 + (j + d) * l.sz)); const o = cast(new THREE.Mesh(g, m)); o.name = scene.land.id; stage.add(o); }
+  }
+  for (const s of scene.strips) {
+    if (s.hidden) continue; const skin = { grass: 'lawn', planks: 'wood', crate: 'wood' }[s.skin] ?? s.skin, { positions, normals, indices, tones } = sweep(curveOf(scene, s.id), s), g = new THREE.BufferGeometry(), tint = s.color[0] === '#8fa3b8' ? undefined : s.color[0], color = new THREE.Color(); g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3)); g.setIndex(indices);
+    let m; if (s.water) m = surface.river ??= waterMaterial(); else if (s.finish) m = paint().finish(s.finish, s.color[0] === '#8fa3b8' ? null : s.color[0]); else if (s.picture) m = paint().pictured(s.picture, s.color[0] === '#8fa3b8' ? '#ffffff' : s.color[0], pics(), false); else if (skin === 'lawn' || RELIEF.includes(skin)) m = surface[`${skin}${tint ?? ''}false`] ??= relief(renderer, new THREE.MeshStandardMaterial(), skin, tint, false); else if (SKIN[skin]) { const key = `${skin}${tint ?? ''}`; if (!surface[key]) SKIN[skin](surface[key] = new THREE.MeshStandardMaterial(), tint, night); m = surface[key]; }
+    else { m = surface.band ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }); const list = s.color.map((c) => color.set(c).toArray()); g.setAttribute('color', new THREE.Float32BufferAttribute(tones.flatMap((t) => list[t]), 3)); }
+    const o = cast(new THREE.Mesh(g, m)); o.name = s.id; o.castShadow = !s.water && s.thick > 0.05; stage.add(o);
   }
 }
 

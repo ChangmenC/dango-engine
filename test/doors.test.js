@@ -18,7 +18,7 @@ test('every example of THREE.md runs as printed and does something', { timeout: 
   const inline = await run({ 'view.js': "import { gaussianBlur } from 'three/addons/tsl/display/GaussianBlurNode.js';\nexport function start({ post }) { post((c, { scene }) => c.add(gaussianBlur(scene, null, 4).mul(0.3))); }" }); assert.equal(inline.error, undefined); assert.deepEqual(inline.logs, []); assert.ok(differ(plain.im, inline.im) > 0.1);
 });
 test('every code block of the manuals can be copied', () => {
-  for (const f of ['AGENTS.md', 'MORE.md', 'MOOD.md', 'THREE.md', 'README.md', 'README.en.md']) for (const [, kind, code] of readFileSync(join(HOME, f), 'utf8').matchAll(/```(js|json)\n([\s\S]*?)```/g)) {
+  for (const f of ['AGENTS.md', 'MORE.md', 'MOOD.md', 'LAND.md', 'THREE.md', 'README.md', 'README.en.md']) for (const [, kind, code] of readFileSync(join(HOME, f), 'utf8').matchAll(/```(js|json)\n([\s\S]*?)```/g)) {
     if (kind === 'js') { writeFileSync(join(dir, 'c.mjs'), code); const r = spawnSync(process.execPath, ['--check', join(dir, 'c.mjs')], { encoding: 'utf8' }); assert.equal(r.status, 0, `${f}:\n${code}\n${r.stderr.slice(0, 400)}`); continue; }
     let j; try { j = JSON.parse(code); } catch { try { j = JSON.parse(`{${code}}`); } catch (e) { assert.fail(`${f}: ${e.message}\n${code}`); } } if (j.things && j.name) assert.deepEqual(normalize(j).errors, [], f); }
 });

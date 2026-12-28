@@ -6,7 +6,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { normalize } from './schema.js';
 import { createSim, DT, parseInputs } from './sim.js';
 import { createLook, waterMaterial, seeThrough, player } from './look.js';
-import { dress, DRESSED } from './kit.js';
+import { dress, strips, DRESSED } from './kit.js';
 import * as art from './art.js';
 import { rehearse } from './warm.js';
 import { createStock } from './stock.js';
@@ -36,7 +36,7 @@ async function main() {
   let sim = createSim(RAPIER, scene, files, logic, saved);
   const look = await createLook(scene, document.body, files), { renderer, stage, camera } = look;
   // Extras are fetched only when the scene uses them; a plain scene never loads that code.
-  let paint = null; const loadPaint = async () => { if (!paint && (scene.logic || scene.view || /"(finish|picture)":/.test(JSON.stringify([scene.things, scene.models])))) paint = await import('./finish.js'); }; await loadPaint(); let pics = new Map(); const loadPictures = async () => { if (scene.files.some((f) => /\.(png|jpe?g|webp|avif)$/i.test(f))) pics = await (await import('./pictures.js')).pictures(scene, files); }; await loadPictures();
+  let paint = null; const loadPaint = async () => { if (!paint && (scene.logic || scene.view || /"(finish|picture)":/.test(JSON.stringify([scene.things, scene.models, scene.strips])))) paint = await import('./finish.js'); }; await loadPaint(); let pics = new Map(); const loadPictures = async () => { if (scene.files.some((f) => /\.(png|jpe?g|webp|avif)$/i.test(f))) pics = await (await import('./pictures.js')).pictures(scene, files); }; await loadPictures();
   let air = null, extras = null; const lively = [scene, ...Object.values(scene.moods)].some((m) => Object.values(m.weather ?? {}).some((v) => v > 0));
 
   // Positions between two 60 Hz steps, so motion is smooth on 120/144 Hz screens.
@@ -57,6 +57,7 @@ async function main() {
   };
   let props = createCrowd(stage); const shows = new Map(), roots = new Map(); let follow = [], content = [], moving = []; const build = async () => {
     const kept = new Set(stage.children); art.reseed(); roots.clear(); kit = dress(stage, sim, scene, { ...look.preset, dark: look.u.night }, renderer);
+    if (scene.strips.length || scene.land) strips(stage, scene, { night: look.u.night, renderer, paint: () => paint, pics: () => pics });
     extras = scene.effects.length || scene.lights.length ? (await import('./effects.js')).createEffects({ scene, look, pics }) : null;
     air = lively ? (await import('./weather.js')).createWeather({ scene, sim, look }) : null;
   // Models: drawn as authored. Parts that move or disappear follow their physics body.

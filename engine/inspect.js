@@ -1,5 +1,6 @@
 // Text answers about a level, so an agent does not need screenshots.
-const r = (n) => +n.toFixed(2), rv = (v) => `[${v.map(r).join(', ')}]`;
+import { curveOf } from './curve.js';
+const r = (n) => +n.toFixed(2), r2 = r, rv = (v) => `[${v.map(r).join(', ')}]`;
 export const sizeOf = (t) => t.size ?? t.box ?? (t.sphere ? [t.sphere * 2, t.sphere * 2, t.sphere * 2] : [t.capsule[0] * 2, t.capsule[1], t.capsule[0] * 2]);
 const aabb = (t, at = t.at) => {
   const s = sizeOf(t), a = (t.yaw ?? 0) * Math.PI / 180, c = Math.abs(Math.cos(a)), n = Math.abs(Math.sin(a));
@@ -36,6 +37,7 @@ export function check(sim) {
     for (const s of solids) { const o = aabb(s); if (!s.model && t.at.every((v, i) => v > o.min[i] && v < o.max[i])) notes.push(`ERROR ${t.id}: its center is inside solid "${s.id}"; raise it to y ${r(o.max[1] + (b.max[1] - b.min[1]) / 2 + 0.05)}.`); }
     if (b.max[1] < scene.killY) notes.push(`ERROR ${t.id}: is below killY ${scene.killY}.`);
   }
+  for (const o of scene.strips) if (o.path) { const [r, at] = curveOf(scene, o.id).bend(), reach = (x) => Math.max(...[x.side ?? 0].flat().map((v) => Math.abs(v) + x.width / 2)), s = scene.strips.filter((x) => x === o || x.along === o.id).sort((a, b) => reach(b) - reach(a))[0], need = reach(s); if (r < need) notes.push(`WARN ${o.id}: the bend at ${rv(at)} has a radius of ${r2(r)} m, but ${s === o ? 'it' : `"${s.id}" along it`} reaches ${r2(need)} m to the side, so its inner edge folds over. Move the points of the path near there apart, or make it narrower.`); }
   if (scene.win.includes('goal') && !all.some((t) => t.kind === 'goal')) notes.push('ERROR scene.win needs a goal, but no thing has kind "goal". Add one or set win to "all-coins"/"none".');
   if (scene.win.includes('coins') && !sim.state.totalCoins) notes.push('ERROR scene.win needs coins, but there are none.');
   // Estimated reachability over bounding boxes: walk + jump + springs. Optimistic; prove it with `play`.
