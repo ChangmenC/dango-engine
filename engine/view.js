@@ -49,7 +49,7 @@ async function main() {
 
   // Positions between two 60 Hz steps, so motion is smooth on 120/144 Hz screens.
   const before = new Map(), pa = new THREE.Vector3(), pb = new THREE.Vector3(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
-  const remember = () => { for (const t of sim.things.values()) if (t.mass > 0 || t.move || t.walk) before.set(t.id, [t.body.translation(), t.body.rotation()]); before.set('player', sim.player.feet); };
+  const remember = () => { for (const t of sim.things.values()) if (t.mass > 0 || t.move || t.walk) before.set(t.id, [t.body.translation(), t.body.rotation()]); before.set('player', sim.player.feet); if (before.size > sim.things.size + 500) for (const id of before.keys()) if (id !== 'player' && !sim.things.has(id)) before.delete(id); /* every shot of a long game would stay in here */ };
   const pose = (t, k) => { pb.copy(t.body.translation()); qb.copy(t.body.rotation()); const o = before.get(t.id); if (o && k < 1) { pa.copy(o[0]); if (pa.distanceTo(pb) < 2) { pb.lerpVectors(pa, pb, k); qa.copy(o[1]); qb.copy(qa.slerp(qb, k)); } } };
 
   // Automatic instancing: whatever can be drawn together is drawn together.
