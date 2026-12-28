@@ -58,3 +58,9 @@ test('a rainy scene can be changed again and again while it runs', { timeout: 90
   const r = await inPage(scene, async (G, H, raw) => { const l = []; for (let i = 0; i < 5; i++) { raw.things[1].at[1] += 0.01; if (!await G.apply(structuredClone(raw))) return 'refused'; await H.frames(2); const { shaders, ...c } = H.count(); l.push(c); } return l; }, scene);
   assert.deepEqual(r[4], r[1]);
 });
+
+test('without WebGPU: the same game, and shaders are built side by side instead of one after another', { timeout: 60000 }, async () => {
+  const f = `s${made.length}.json`; made.push(f); writeFileSync(join(dir, f), JSON.stringify({ ...many(['box', 'coin', 'decor oak', 'finish gold', 'stone', 'wood'], 3), backdrop: 'islands' })); const p = await b.newPage({ viewport: { width: 480, height: 270 } }), bad = []; p.on('pageerror', (e) => bad.push(e.message));
+  await p.addInitScript(() => { delete Navigator.prototype.gpu; const P = WebGL2RenderingContext.prototype, own = P.getProgramParameter, ready = new WeakSet(), n = window.__links = { waited: 0, ready: 0 }; P.getProgramParameter = function (x, what) { const r = own.call(this, x, what); if (what === 0x91b1) { if (r) ready.add(x); } else if (what === this.LINK_STATUS) n[ready.has(x) ? 'ready' : 'waited']++; return r; }; });
+  try { await p.goto(`http://127.0.0.1:${server.address().port}/engine/view.html?manual&scene=${dir.split(/[\\/]/).slice(-2).join('/')}/${f}`); await p.waitForFunction(() => window.__dango, null, { timeout: 50000 }); const r = await p.evaluate(() => ({ error: window.__dango.error, backend: window.__dango.info?.().backend, ...window.__links })); assert.equal(r.error, undefined); assert.equal(r.backend, 'WebGL2'); assert.ok(r.ready > r.waited * 2, JSON.stringify(r)); assert.deepEqual(bad, []); } finally { await p.close(); }
+});

@@ -1,8 +1,8 @@
 // Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // WebGPU builds shaders one after another when they are first drawn: about two thirds of the loading time. Here the first frame is only a rehearsal:
 // it notes which pipelines are needed, then all of them are built at the same time on all processor cores. Knows nothing about Three.js.
-export async function rehearse(device, draw) {
-  const D = window.GPUDevice?.prototype; if (!device || !D) return draw();
+export async function rehearse(backend, draw) {
+  const { device } = backend, D = window.GPUDevice?.prototype; if (!device || !D) return linked(backend, draw);
   const Pass = GPURenderPassEncoder.prototype, Bundle = GPURenderBundleEncoder.prototype, Enc = GPUCommandEncoder.prototype, Q = GPUQueue.prototype, jobs = [], dry = new WeakSet(), owner = new WeakMap(), kept = [];
   const patch = (P, k, make) => { const own = P[k]; P[k] = make(own); kept.push(() => { P[k] = own; }); };
   // A stand-in takes the place of each pipeline until the real one is ready. This one patch stays, because Three.js keeps the stand-ins.
@@ -13,6 +13,10 @@ export async function rehearse(device, draw) {
   patch(Q, 'submit', (own) => function (l) { const real = [...l].filter((b) => !owner.has(b)); return real.length ? own.call(this, real) : undefined; });
   try { draw(); } finally { for (const undo of kept.reverse()) undo(); }
   await Promise.all(jobs); return jobs.length;
+}
+/** The same without WebGPU: every program is handed to the driver at once and only then waited for. One after another a street took minutes. */
+async function linked(backend, draw) {
+  const own = backend.createRenderPipeline, jobs = []; backend.createRenderPipeline = function (r) { return own.call(this, r, jobs); }; try { draw(); } finally { backend.createRenderPipeline = own; } await Promise.all(jobs); return jobs.length;
 }
 /**
  * While playing: what is drawn for the first time gets its pipelines built in the background and appears when they are ready, a few frames late, instead of stopping the
