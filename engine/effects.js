@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTexturesLib.js';
 import { Fn, attribute, uniform, positionWorld, positionView, screenCoordinate, interleavedGradientNoise, texture, uv, vec2, vec3, vec4, float, color, time, hash, instanceIndex, fract, sin, cos, exp, pow, mix, smoothstep, normalize, cross, length, atan, positionGeometry, positionLocal, cameraPosition, mx_noise_float, varying, viewportLinearDepth, linearDepth, cameraNear, cameraFar, dot, normalView, positionViewDirection } from 'three/tsl';
 import { common } from './still.js';
-const POOL = 12;
+const FEW = 12;
 const fx = (o) => { o.userData.fx = true; o.castShadow = o.receiveShadow = false; return o; };
 /** 0 when something solid is right behind: hides the hard line where a soft card cuts through a wall. */
 /** `deep` marks materials that read the depth picture: they stay out of the photograph shiny things mirror, which has a depth of another kind. */
@@ -89,9 +89,9 @@ export function createEffects({ scene, look, pics }) {
   // A soft glow around each lamp; it grows with fog and rain.
   const halos = list.filter((l) => l.halo && !l.panel); let shine = null; if (halos.length) { const card = new THREE.PlaneGeometry(1, 1), here = each(card, 'source', 4, halos.map((l) => [...l.at, l.reach * 0.42 * l.halo])), tone = each(card, 'tone', 3, halos.map(() => [0, 0, 0])), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }), c = here.xyz, f = normalize(cameraPosition.sub(c)), right = normalize(cross(vec3(0, 1, 0), f)), g = positionGeometry, s = here.w; deep(m).positionNode = c.add(right.mul(g.x).add(cross(f, right).mul(g.y)).mul(s)).add(f.mul(0.15)); m.colorNode = varying(tone); m.opacityNode = pow(smoothstep(1, 0, length(g.xy.mul(2))), 3).mul(haze).mul(soft(0.5)); const o = fx(new THREE.Mesh(card, m)); o.count = halos.length; o.frustumCulled = false; o.renderOrder = 3; stage.add(o);
     const own = halos.map((l) => new THREE.Color(l.color)), data = card.attributes.tone; data; shine = () => { halos.forEach((l, i) => { const w = waves.get(l).value, c = own[i]; data.setXYZ(i, c.r * w, c.g * w, c.b * w); }); data.needsUpdate = true; }; }
-  // Real light sources cost time per pixel, so a fixed number of them serves the lamps nearest to the player.
+  // On phones real light sources cost too much time per pixel: a fixed number of them serves the lamps nearest to the player. Elsewhere every lamp is real (cells, see look.js).
   const special = list.filter((l) => l.to || l.shadow).slice(0, 8).map((l) => aimed(stage, l, waves.get(l))), many = list.filter((l) => !special.some((p) => p.lamp === l));
-  const pool = many.slice(0, POOL).map((l) => { const p = new THREE.PointLight(l.color, 0, l.reach, 1.6); fx(p); p.lamp = l; stage.add(p); return p; }), spot = new THREE.Vector3();
+  const POOL = look.renderer.lighting.maxLights ? Infinity : FEW, pool = many.slice(0, POOL).map((l) => { const p = new THREE.PointLight(l.color, 0, l.reach, 1.6); fx(p); p.lamp = l; stage.add(p); return p; }), spot = new THREE.Vector3();
   const far = (l) => spot.fromArray(l.at).distanceTo(look.focus) - l.reach;
   const signs = drawn; drawn = []; return { free() { for (const t of signs) t.dispose(); }, tick(clock, dt) { const night = 1.5 + 1.5 * now.night;
     list.forEach((l, i) => { waves.get(l).value = wobble(l.flicker, clock, i); }); shine?.();

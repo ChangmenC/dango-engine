@@ -8,11 +8,13 @@ import { createWalkers } from './walk.js';
 import { curveOf, sweep } from './curve.js';
 import { landOf } from './land.js';
 import { createAreas } from './areas.js';
+import { createAsk } from './ask.js';
 export const DT = 1 / 60;
 const TOUCH = new Set(['coin', 'goal', 'hazard', 'checkpoint', 'spring', 'trigger']);
 const V = (a) => ({ x: a[0], y: a[1], z: a[2] });
 const A = (v) => [v.x, v.y, v.z], add3 = (p, up) => [p[0], p[1] + up, p[2]];
 /** A place or speed that is not a number spreads silently and ends as a black picture, so it is refused where it comes in. */
+const within = (v, min, max, what) => { if (typeof v !== 'number' || !(v >= min && v <= max)) throw new Error(`${what}: needs a number from ${min} to ${max}, got ${v}.`); };
 const real = (v, what) => { if (!Array.isArray(v) || v.length !== 3 || !v.every(Number.isFinite)) throw new Error(`${what}: needs three numbers, got ${Array.isArray(v) ? `[${v.join(', ')}]` : v}.`); return v; };
 const wave = (t) => { const p = t - Math.floor(t), u = p < 0.5 ? p * 2 : 2 - p * 2; return u * u * (3 - 2 * u); }; // 0..1..0, eased, no Math.sin
 
@@ -20,19 +22,20 @@ const wave = (t) => { const p = t - Math.floor(t), u = p < 0.5 ? p * 2 : 2 - p *
 /** Names other engines use for the same thing: they would be ignored without a word. */
 const HOOKS = { start: ['init', 'setup', 'begin', 'create', 'onStart', 'ready', 'awake'], tick: ['update', 'step', 'loop', 'frame', 'onTick', 'onUpdate', 'fixedUpdate', 'process'] };
 export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
-  let luck = (scene.seed ?? 1) | 0; for (const [name, others] of Object.entries(HOOKS)) { const o = !logic?.[name] && others.find((k) => typeof logic?.[k] === 'function'); if (o) throw new Error(`${scene.logic} exports ${o}(), which nobody calls. The engine calls start(sim) once at the beginning and tick(sim, input) 60 times per second: rename it to ${name}.`); }
+  if (scene.seed === 'daily') scene.seed = 0; let luck = (scene.seed ?? 1) | 0; for (const [name, others] of Object.entries(HOOKS)) { const o = !logic?.[name] && others.find((k) => typeof logic?.[k] === 'function'); if (o) throw new Error(`${scene.logic} exports ${o}(), which nobody calls. The engine calls start(sim) once at the beginning and tick(sim, input) 60 times per second: rename it to ${name}.`); }
   const world = new RAPIER.World({ x: 0, y: scene.gravity, z: 0 }), recount = world.mapNewSoftBodies;
   // After every step Rapier's JavaScript looks at each body and collider again, in case a soft body was torn in two. Thousands of trees and no soft body: nothing to look for.
   if (recount) world.mapNewSoftBodies = function () { if (this.softBodies.len()) recount.call(this); };
   world.timestep = DT;
   const things = new Map(), byCollider = new Map(), events = [], modelStats = {};
   const P = scene.player, half = P.height / 2 - P.radius;
-  const state = { frame: 0, status: 'playing', coins: 0, deaths: 0, spawn: [...P.at], facing: [1, 0], hud: '', bars: {}, hums: {}, aim: null, vars: {} };
+  const state = { frame: 0, status: 'playing', tasks: [], coins: 0, deaths: 0, spawn: [...P.at], facing: [1, 0], hud: '', bars: {}, hums: {}, aim: null, vars: {} };
   let vel = [0, 0, 0], grounded = false, sinceGround = 9, sinceJump = 9, held = false, acted = false, was = {}, groundId = null, spawned = 0, changes = 0, driving = null, still = false /* areas come and go without everybody looking for a new way */, areas = null;
 
   let api = null; const walkers = createWalkers({ world, RAPIER, things, scene, mover: (handle) => (handle === null ? [0, 0, 0] : things.get(byCollider.get(handle))?.step ?? [0, 0, 0]), sim: () => api });
   const cars = createCars({ world, RAPIER, things, scene, sim: () => api, changes: () => changes });
   const emit = (type, id, extra) => events.push({ frame: state.frame, type, ...(id ? { id } : {}), ...extra });
+  const asking = createAsk(state, emit, () => { vel = [0, vel[1], 0]; }, files);
   const register = (t, body, collider) => { changes++; walkers?.wild(); things.set(t.id, { ...t, body, collider, alive: true, inside: false }); byCollider.set(collider.handle, t.id); if (t.kind === 'hazard') walkers.ground.danger(); if (t.kind === 'walker') walkers.init(things.get(t.id)); else if (t.kind === 'car') cars.init(things.get(t.id)); else if (!t.mass && !t.move && !still) walkers.changed(); };
 
   function add(t, descs) {
@@ -136,6 +139,17 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
     look(max = 100) { return api.ray(api.eye, api.aim, max); },
     /** A line of text: without an id in the middle of the screen, with one in a bubble over that head. */
     say(text, id) { emit('say', id, { text }); },
+    /** How a hit feels. Only what players see and feel changes, never the steps: tests and hashes stay the same.
+     *  shake(0..1, from): the picture shakes; weaker the farther away `from` (id or place) is. */
+    shake(k = 0.5, from) { within(k, 0, 1, 'shake: strength'); const p = from === undefined ? null : Array.isArray(from) ? from : api.position(from), f = feet(); if (p) k /= 1 + (Math.hypot(p[0] - f[0], p[1] - f[1], p[2] - f[2]) / 10) ** 2; if (k > 0.02) emit('feel', null, { shake: +k.toFixed(3) }); },
+    /** Everything stands still for a moment when a hit lands: freeze(0.07) */
+    freeze(seconds = 0.07) { within(seconds, 0, 2, 'freeze: seconds'); emit('feel', null, { freeze: seconds }); },
+    /** Slow motion for `seconds` of real time: slow(0.25, 1.5). Without seconds until slow(1). Above 1: faster, up to 4. */
+    slow(rate = 0.3, seconds = Infinity) { within(rate, 0.02, 4, 'slow: rate (0 stops: use freeze)'); within(seconds, 0, Infinity, 'slow: seconds'); emit('feel', null, { slow: rate, ...(seconds < Infinity ? { seconds } : {}) }); },
+    /** The controller, or the phone, shakes in the hand: rumble(0..1, seconds) */
+    rumble(k = 0.5, seconds = 0.2) { within(k, 0, 1, 'rumble: strength'); within(seconds, 0, 5, 'rumble: seconds'); emit('feel', null, { rumble: k, seconds }); },
+    /** Talk, choice, shop, bag: a window with lines to choose from. The world waits, except with live: true. ask('Buy it?', ['Yes', 'No'], (i) => ...) */
+    ask: asking.ask,
     /** A bar over somebody's head, 0 to 1; null takes it away. Bars of the player: sim.state.bars = { HP: 0.8 } */
     bar(id, part) { const t = things.get(id); if (t) t.bar = part; },
     /** Play a clip of an animated model once: act('foe', 'Attack'). The player is 'player'. */
@@ -175,6 +189,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
     /** input: { x: -1..1 (right +), z: -1..1 (back +), jump: boolean, action: boolean } */
     step(input = {}) {
       if (state.status !== 'playing') return;
+      if (input.choose !== undefined) asking.answer(input.choose); else if (state.panel) state.panel.idle = (state.panel.idle ?? 0) + 1; if (state.panel) { if (!state.panel.live) return; input = {}; } else if (input.choose !== undefined) return;
       const names = Object.keys(scene.keys); input = { x: 0, z: 0, jump: false, action: false, ...Object.fromEntries(names.map((k) => [k, false])), ...input };
       state.frame++; while (doomed[0]?.[0] <= state.frame) { const [, t] = doomed.shift(); if (things.get(t.id) === t) api.despawn(t.id); } const old = was; was = {}; for (const k of names) was[k] = !!input[k]; api.tapped = (k) => !!was[k] && !old[k]; if (input.mood) api.mood(input.mood); if (logic?.before) { input = logic.before(api, input) ?? input; if (Number.isNaN(input.x) || Number.isNaN(input.z)) throw new Error(`frame ${state.frame}: before() of ${scene.logic} gave input x ${input.x}, z ${input.z}.`); }
       if (input.look) { const to = Array.isArray(input.look) ? input.look : input.look === 'ahead' ? null : (() => { const t = things.get(input.look); return t ? A(t.body.translation()) : null; })(); if (to) input = { ...input, aim: to.map((v, i) => v - api.eye[i]) }; const [ax, , az] = input.aim ?? api.aim, l = Math.hypot(ax, az) || 1, fx = ax / l, fz = az / l, x = input.x ?? 0, f = -(input.z ?? 0); input = { ...input, x: fx * f - fz * x, z: fz * f + fx * x }; }
@@ -244,7 +259,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
       const put = (n) => { f32[0] = n; for (const b of u8) h = Math.imul(h ^ b, 16777619); };
       put(state.frame); put(state.coins); put(state.deaths); feet().forEach(put); vel.forEach(put);
       for (const t of things.values()) if (t.mass > 0 || t.move || t.walk) { const p = t.body.translation(); put(p.x); put(p.y); put(p.z); }
-      logic?.hash?.(api, put); return (h >>> 0).toString(16).padStart(8, '0');
+      if (state.panel) { put(state.panel.page); put(state.panel.options.length); } logic?.hash?.(api, put); return (h >>> 0).toString(16).padStart(8, '0');
     },
   };
   const totalCoins = [...things.values()].filter((t) => t.kind === 'coin').length; state.totalCoins = totalCoins;
@@ -263,12 +278,13 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
 
 /** "right 60; right+jump 20; wait 30" -> [{ x, z, jump }, ...] one entry per frame. After "look <id>" or "look x,y,z" forward means towards it. */
 export function parseInputs(text, keys = {}) {
-  const frames = [], KEYS = { right: ['x', 1], left: ['x', -1], back: ['z', 1], forward: ['z', -1], jump: ['jump', true], action: ['action', true], wait: null }; for (const k in keys) KEYS[k.toLowerCase()] = [k, true]; let look = null; // "restart" = the R key
+  const frames = [], KEYS = { right: ['x', 1], left: ['x', -1], back: ['z', 1], forward: ['z', -1], jump: ['jump', true], action: ['action', true], wait: null }; for (const k in keys) KEYS[k.toLowerCase()] = [k, true]; let look = null; // "restart" = the R key, "choose 2" = the answer to sim.ask
   for (const raw of text.split(/[;\n]/).map((s) => s.trim()).filter(Boolean)) {
     const l = /^look\s+(\S+)$/i.exec(raw); const md = /^mood(?:\s+(\S+))?$/i.exec(raw); if (md) { frames.push({ mood: md[1]?.split('+') ?? [], ...(look ? { look: 'ahead' } : {}) }); continue; } if (l) { const p = l[1].split(',').map(Number); look = p.length === 3 && p.every(Number.isFinite) ? p : l[1]; frames.push({ look }); continue; }
     if (/^restart$/i.test(raw)) { frames.push({ restart: true }); look = null; continue; }
+    const c = /^choose(?:\s+(\d+))?$/i.exec(raw); if (c) { frames.push({ choose: c[1] === undefined ? true : +c[1] }); continue; }
     const m = /^([a-z+]+)(?:\s+(\d+))?$/i.exec(raw);
-    if (!m) throw new Error(`input "${raw}": write "<keys> <frames>", e.g. "right+jump 20", "look <id>", "mood <name>" or "restart".`);
+    if (!m) throw new Error(`input "${raw}": write "<keys> <frames>", e.g. "right+jump 20", "look <id>", "choose 2", "mood <name>" or "restart".`);
     const one = {};
     for (const k of m[1].toLowerCase().split('+')) { if (!(k in KEYS)) throw new Error(`input "${raw}": unknown key "${k}". Keys: ${Object.keys(KEYS).join(', ')}.`); if (KEYS[k]) one[KEYS[k][0]] = KEYS[k][1]; }
     for (let i = 0; i < Number(m[2] ?? 1); i++) frames.push(look ? { ...one, look: 'ahead' } : one);

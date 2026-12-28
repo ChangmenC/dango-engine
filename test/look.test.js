@@ -11,6 +11,10 @@ test('every surface is drawn, still, turned, coloured and wet', () => {
   shot({ sky: 'night', backdrop: 'mountains', weather: 'storm', win: 'none', player: { at: [0, 0, 3] }, things: [ground, ...wall.map((t) => ({ ...t, yaw: 20, color: '#88aa66' })), { id: 'oak', kind: 'decor', model: 'oak', at: [8, 0, -6], color: '#c8502e' }] });
 });
 test('wet ground made of grass next to stone', () => shot({ sky: 'night', backdrop: 'none', weather: 'rain', win: 'none', player: { at: [0, 0, 3] }, things: [{ id: 'g', box: [12, 1, 12], at: [0, -0.5, 0], skin: 'grass' }, { id: 's', box: [12, 1, 12], at: [12, -0.5, 0], skin: 'stone' }, { id: 'p', box: [12, 1, 12], at: [-12, -0.5, 0] }] }));
+test('every one of many lamps lights the ground, also the far ones', () => {
+  const near = Array.from({ length: 14 }, (_, i) => ({ id: `n${i}`, kind: 'light', at: [i % 5 - 2, 2, Math.floor(i / 5)], power: 0.02, halo: 0 })), all = (power) => shot({ sky: 'night', backdrop: 'none', win: 'none', player: { at: [0, 0, 0] }, things: [ground, ...near, { id: 'far', kind: 'light', at: [0, 1.5, -13], color: '#ff2020', power, reach: 6, halo: 0 }] }), a = all(1), b = all(0.0001);
+  let lit = 0; for (let i = 0; i < a.d.length; i += 4) if (a.d[i] - b.d[i] > 40) lit++; assert.ok(lit > 3000, `${lit} pixels lit by the far lamp`);
+});
 test('clouds and air in every sky', () => { for (const sky of ['day', 'dusk', 'storm', 'city', '#88aacc']) shot({ sky, backdrop: 'none', win: 'none', look: sky === 'day' ? { clouds: 1 } : {}, player: { at: [0, 0, 0] }, camera: { first: true, look: [0, 8, -10] }, things: [ground, { id: 'oak', kind: 'decor', model: 'oak', at: [2, 0, -8] }] }); });
 test('a wall joined with others disappears when it is removed, and only that one', () => {
   writeFileSync(join(tmp, 'gone.js'), "export function tick(sim, input) { if (sim.pressed) sim.remove('b'); }\n");

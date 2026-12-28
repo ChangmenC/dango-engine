@@ -65,7 +65,7 @@ export async function createActors({ stage, files, pose, at, puffs, figures: loo
     draw(camera) {
       const { dt, clock, k } = now; now.dt = 0; if (!list.length) return; view.setFromProjectionMatrix(all.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem); const e = camera.matrixWorld.elements, tall = 2 / camera.projectionMatrix.elements[5];
       const seen = (p, y, r) => { if (everywhere || apart) return true; ball.center.set(p[0], p[1] + y, p[2]); ball.radius = r + SHADOW; return view.intersectsSphere(ball); };
-      const state = (t) => { const w = t.walk; pose(t, k); return { speed: Math.hypot(w.vel[0], w.vel[2]), face: Math.atan2(w.face[0], w.face[1]), grounded: w.grounded, vy: w.vel[1], won: false }; };
+      const state = (t) => { const w = t.walk; pose(t, k); return { speed: run.state.panel && !run.state.panel.live ? 0 : Math.hypot(w.vel[0], w.vel[2]), face: Math.atan2(w.face[0], w.face[1]), grounded: w.grounded, vy: w.vel[1], won: false }; };
       for (const K of kinds.values()) { if (!K.crew.size) continue; const { rig, parts, bodies, worn, blank, mid, reach } = K.now, n = [0, 0]; if (apart) { n[0] = K.top; for (let i = 0; i < K.top; i++) bodies[0].hide(i); }
         for (const c of K.crew.values()) { const f = fall(c, c.t, clock), p = c.at = at(c.t), size = c.t.capsule[1] / 1.5; if (f === null) continue; if (!seen(p, mid * size, reach * size)) { c.late += dt; continue; }
           const s = state(c.t); if (f) s.speed = 0; rig.swap(c.motion); rig.root.position.set(p[0], p[1] - 0.02, p[2]); rig.root.scale.setScalar(size); rig.update(Math.min(dt + c.late, c.late ? 0.5 : 0.05), clock + c.i * 0.7, s); c.late = 0; rig.root.rotation.x = -f; rig.root.updateMatrixWorld(true);

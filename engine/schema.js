@@ -7,7 +7,7 @@ export const SKINS = ['plain', 'grass', 'planks', 'crate', 'stone', 'tiles', 'as
 export const DECOR = ['tree', 'pine', 'bush', 'rock', 'flower', 'sign', 'crate', 'island', 'lamp', 'lantern', 'bench', 'plant', 'cabin', 'oak'];
 export const BACKDROPS = ['islands', 'sea', 'clouds', 'mountains', 'city', 'none'];
 const TOP = ['name', 'gravity', 'killY', 'player', 'camera', 'sky', 'weather', 'style', 'backdrop', 'hint', 'look', 'models', 'things', 'logic', 'view', 'keys', 'sound', 'win', 'next', 'assets', 'timer', 'labels', 'figures', 'moods', 'lang', 'track', 'map', 'area', 'seed'];
-const TAKEN = ['x', 'z', 'jump', 'action', 'right', 'left', 'forward', 'back', 'wait'];
+const TAKEN = ['x', 'z', 'jump', 'action', 'right', 'left', 'forward', 'back', 'wait', 'choose'];
 export const SKIES = ['day', 'sunset', 'overcast', 'dawn', 'dusk', 'night', 'city', 'storm', 'snow'];
 export const WEATHER = ['rain', 'snow', 'fog', 'petals', 'leaves', 'fireflies', 'dust', 'lightning', 'wet', 'cover', 'wind'], STORM = { rain: 1.5, lightning: 1, wind: 0.8 };
 export const STYLES = ['toon', 'ink', 'oil', 'pixel', 'comic', 'sketch', 'crt', 'film', 'noir', 'dream'];
@@ -52,7 +52,7 @@ export function normalize(raw, given = [], within = null) {
   const err = (where, msg) => errors.push(`${where}: ${msg}`);
   const keys = (obj, allowed, where) => { for (const k of Object.keys(obj)) if (!allowed.includes(k)) err(where, `unknown field "${k}".${near(k, allowed)}`); };
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { scene: null, errors: ['scene: must be a JSON object with "player" and "things".'] };
-  keys(raw, TOP, 'scene'); if (raw.seed !== undefined && !Number.isInteger(raw.seed)) err('scene.seed', 'must be a whole number: the same chance in every game. Without it every game is different, and tests always the same.'); if (raw.lang !== undefined) { if (raw.lang && typeof raw.lang === 'object') keys(raw.lang, Object.keys(WORDS.en), 'scene.lang'); else if (!WORDS[raw.lang]) err('scene.lang', `is ${Object.keys(WORDS).map((x) => `"${x}"`).join(' or ')}; for any other language give the words: { "code": "ja", "won": "..." }. Words: ${Object.keys(WORDS.en).join(', ')}.`); }
+  keys(raw, TOP, 'scene'); if (raw.seed !== undefined && raw.seed !== 'daily' && !Number.isInteger(raw.seed)) err('scene.seed', 'must be a whole number: the same chance in every game, or "daily": the same for everybody, another one every day. Without it every game is different, and tests always the same.'); if (raw.lang !== undefined) { if (raw.lang && typeof raw.lang === 'object') keys(raw.lang, Object.keys(WORDS.en), 'scene.lang'); else if (!WORDS[raw.lang]) err('scene.lang', `is ${Object.keys(WORDS).map((x) => `"${x}"`).join(' or ')}; for any other language give the words: { "code": "ja", "won": "..." }. Words: ${Object.keys(WORDS.en).join(', ')}.`); }
   const scene = {
     name: raw.name ?? 'untitled', gravity: raw.gravity ?? -22, killY: raw.killY ?? -12, sky: raw.sky ?? 'day', look: { ...LOOK, ...(raw.look === 'light' || raw.look?.light ? LEAN : {}), ...(raw.look === 'cinema' || raw.look?.cinema ? CINEMA : {}), ...(typeof raw.look === 'object' ? raw.look : {}) },
     win: raw.win ?? 'goal', hint: raw.hint ?? '', backdrop: raw.backdrop ?? (raw.models?.length ? 'clouds' : 'islands'), logic: raw.logic ?? null, view: raw.view ?? null, keys: {}, sound: raw.sound ?? false, next: raw.next ?? null, files: [], timer: raw.timer ?? true, seed: raw.seed, labels: raw.labels ?? {}, lang: raw.lang ?? 'zh', figures: { person: {}, ...(raw.figures ?? {}) },

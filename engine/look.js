@@ -39,6 +39,8 @@ export async function createLook(scene, container, files) {
   const rest = { sky: scene.sky, weather: scene.weather, style: scene.style }, now = weigh(scene, rest, shot), every = [weigh(scene, rest, shot), ...Object.values(scene.moods).map((m) => weigh(scene, { ...rest, ...m }, shot))], any = (k) => every.some((s) => s[k] > 0), most = (k) => Math.max(...every.map((s) => s[k])), styles = [...new Set([scene.style, ...Object.values(scene.moods).map((m) => m.style ?? null)])], drawn = styles.some(Boolean);
   const u = Object.fromEntries(Object.entries(now).map(([k, v]) => [k, common(v)])); if (!drawn && styles.length > 1) styles.length = 1;
   const renderer = new THREE.WebGPURenderer({ antialias: true, powerPreference: 'high-performance' });
+  // More lamps than can be counted for every pixel: the picture is divided into cells, and each cell knows its own few lamps.
+  if (scene.lights.length > 12 && !phone && look.ao) { const { ClusteredLighting } = await import('three/addons/lighting/ClusteredLighting.js'); renderer.lighting = new ClusteredLighting(scene.lights.length + 64, 40, 24, 48); }
   await renderer.init(); const calm = still(renderer);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = TONE[look.tone]; renderer.toneMappingExposure = now.exposure;
   container.appendChild(renderer.domElement);

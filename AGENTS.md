@@ -52,6 +52,7 @@ export function tick(sim, input) { // 60 times per second; chance: sim.rnd(from,
   // sim.ids('wall') -> ['wall.0', ...] made by repeat; sim.position(id) -> [x,y,z], null if gone
   // sim.player.feet/velocity/ground, sim.player.teleport([x,y,z]), sim.player.die('reason') (counts and respawns)
   // sim.state.hud = 'progress text next to the coins'; sim.win(); sim.emit(type, id); sim.events; sim.ray(from, dir, max)
+  // sim.ask('Buy?', ['Yes', 'No'], (i) => ...): talk, choice, shop, bag; sim.shake/freeze/slow/rumble: hits that feel (dango how ask, dango how shake)
 }
 ```
 

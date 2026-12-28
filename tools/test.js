@@ -28,7 +28,7 @@ export async function runTests(first, tests, drive) {
   const out = [], t0 = performance.now(); let good = 0;
   for (const t of tests) {
     let sim = first.again(), bad = null; try { for (const p of t.parts) { const r = await drive(sim, p.steps || 'wait 1'); sim = r.sim; if (r.never) { bad = `never came true: ${r.never} (${seen(sim, r.never)})`; break; } if (p.expect && !holds(sim, p.expect)) { bad = `${p.expect}  but ${seen(sim, p.expect)}`; break; } } } catch (e) { bad = e.message; }
-    if (!bad) { good++; continue; } const last = sim.events.slice(-3).map((e) => `${e.frame} ${e.type}${e.id ? ` ${e.id}` : ''}`).join('; '); out.push(`FAIL ${t.name}: ${bad}\n     frame ${sim.state.frame}, ${sim.state.status}, feet ${flat(sim.player.feet)}${last ? `, last: ${last}` : ''}`); if (sim !== first) sim.world.free();
+    if (!bad) { good++; continue; } const last = sim.events.slice(-3).map((e) => `${e.frame} ${e.type}${e.id ? ` ${e.id}` : ''}`).join('; '); out.push(`FAIL ${t.name}: ${bad}\n     frame ${sim.state.frame}, ${sim.state.status}, feet ${flat(sim.player.feet)}${sim.state.panel ? `, waiting for an answer ("choose 1"): ${sim.state.panel.title ?? sim.state.panel.text[0]}` : ''}${last ? `, last: ${last}` : ''}`); if (sim !== first) sim.world.free();
   }
   out.push(`${good} of ${tests.length} ok (${((performance.now() - t0) / 1000).toFixed(1)} s)`); return { text: out.join('\n'), ok: good === tests.length };
 }

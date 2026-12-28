@@ -9,8 +9,9 @@ before(async () => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir
 after(async () => { await Promise.race([b.close(), new Promise((r) => setTimeout(r, 2000))]); server.close(); for (const f of ['scene.json', 'rules.js']) unlinkSync(join(dir, f)); rmdirSync(dir); });
 const frame = () => p.evaluate(() => window.__dango.sim.state.frame), feet = () => p.evaluate(() => window.__dango.sim.player.feet), wait = (ms) => p.waitForTimeout(ms), text = (id) => p.evaluate((i) => document.getElementById(i).textContent, id);
 
+const menu = () => p.evaluate(() => document.querySelector('.ask:not([hidden]) header')?.textContent ?? '');
 test('P stops the time and starts it again', async () => {
-  await p.keyboard.press('KeyP'); await wait(120); const a = await frame(); await wait(300); assert.equal(await frame(), a); assert.match(await text('msg'), /暂停/); await p.keyboard.press('KeyP'); await wait(300); assert.ok(await frame() > a); assert.equal(await text('msg'), '');
+  await p.keyboard.press('KeyP'); await wait(120); const a = await frame(); await wait(300); assert.equal(await frame(), a); assert.match(await menu(), /暂停/); await p.keyboard.press('KeyP'); await wait(300); assert.ok(await frame() > a); assert.equal(await text('msg'), '');
 });
 test('- and = change the volume, M mutes, both are remembered; a hidden page is silent', async () => {
   await p.keyboard.press('Minus'); assert.equal(await p.evaluate(() => localStorage.dangoVolume), '0.9'); await wait(60); assert.equal(await text('toast'), '音量 90%'); await p.keyboard.press('KeyM'); assert.equal(await p.evaluate(() => localStorage.dangoMute), '1'); await p.keyboard.press('KeyM'); assert.equal(await p.evaluate(() => localStorage.dangoMute), '');

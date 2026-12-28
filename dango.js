@@ -91,7 +91,7 @@ async function drive(sim, text, each) {
   }
   return { sim, played, never };
 }
-const line = (e) => `${e.frame} ${e.type}${e.id ? ` ${e.id}` : ''}${e.at ? ` at [${e.at.join(', ')}]` : ''}${e.coins ? ` ${e.coins}` : ''}${e.seconds ? ` ${e.seconds}s` : ''}${e.text ? ` "${e.text}"` : ''}${e.clip ? ` ${e.clip}` : ''}`;
+const line = (e) => `${e.frame} ${e.type}${e.id ? ` ${e.id}` : ''}${e.at ? ` at [${e.at.join(', ')}]` : ''}${e.coins ? ` ${e.coins}` : ''}${e.seconds ? ` ${e.seconds}s` : ''}${e.text ? ` "${e.text}"` : ''}${e.choices ? ` -> ${e.choices}` : ''}${e.clip ? ` ${e.clip}` : ''}`;
 const commands = {
   async check() { const sim = await start(file), notes = check(sim); try { const t = sim.again(); for (let i = 0; i < 60; i++) t.step({}); const nan = lostNumber(t.state.vars); if (nan) notes.push(`ERROR ${nan} is NaN (not a number) within the first second.`); } catch (e) { notes.push(`ERROR ${e.message}${whose(e)}`); } console.log(notes.join('\n') || 'OK: no problems found'); if (notes.some((n) => n.startsWith('ERROR'))) process.exitCode = 1; },
   async describe() { console.log(describe(await start(file))); },
@@ -99,7 +99,7 @@ const commands = {
     let sim = await start(file), shown = 0; const every = Number(opt('trace')[0] ?? 0);
     const flush = () => { while (shown < sim.events.length) console.log(line(sim.events[shown++])); };
     const text = pos[0] ?? (opt('bot').length ? 'wait 3600' : 'wait 60'), more = /restart/i.test(text), { never } = await drive(sim, text, (now) => { if (now !== sim) { sim = now; shown = 0; console.log('restart'); } flush(); if (every && sim.state.frame % every === 0) console.log(`  ${ask(sim, 'state')}`); return more || sim.state.status === 'playing'; });
-    if (never) { console.log(`NEVER came true: ${never}`); process.exitCode = 1; } for (const q of opt('ask')) console.log(`${q} -> ${ask(sim, q)}`);
+    if (sim.state.panel?.idle) console.log(`WAITING for an answer since frame ${sim.state.frame} (${sim.state.panel.idle} steps did nothing). Steps: "choose 1", "choose" goes on reading, "choose 0" closes.`); if (never) { console.log(`NEVER came true: ${never}`); process.exitCode = 1; } for (const q of opt('ask')) console.log(`${q} -> ${ask(sim, q)}`);
     console.log(`${ask(sim, 'state')} hash ${sim.hash()}`);
   },
   async test() {
