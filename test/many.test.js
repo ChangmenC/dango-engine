@@ -15,7 +15,7 @@ const many = (names, n) => ({ name: 'many', sky: 'day', backdrop: 'none', player
 
 let server, b; const made = [];
 before(async () => { mkdirSync(dir, { recursive: true }); server = await start(20000 + process.pid % 20000); b = await chromium.launch({ executablePath: exe(), args: FLAGS }); });
-after(async () => { await Promise.race([b.close(), new Promise((r) => setTimeout(r, 2000))]); server.close(); for (const f of made) unlinkSync(join(dir, f)); rmdirSync(dir); });
+after(async () => { await Promise.race([b?.close(), new Promise((r) => setTimeout(r, 2000))]); server.close(); for (const f of made) unlinkSync(join(dir, f)); rmdirSync(dir); });
 /** Opens a scene and runs `work(G, helpers, arg)` in the page. */
 const inPage = async (scene, work, arg) => { const f = `s${made.length}.json`; made.push(f); writeFileSync(join(dir, f), JSON.stringify(scene));
   const p = await b.newPage({ viewport: { width: 480, height: 270 } }); await p.addInitScript(() => { window.__shaders = 0; const P = window.GPUDevice?.prototype; if (P) { const own = P.createShaderModule; P.createShaderModule = function (d) { window.__shaders++; return own.call(this, d); }; }

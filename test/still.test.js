@@ -3,7 +3,7 @@ import test, { after, before } from 'node:test'; import assert from 'node:assert
 import { chromium } from 'playwright-core'; import { chromium as exe, FLAGS } from '../tools/browser.js'; import { start } from '../showcase/serve.js'; import { decode } from '../tools/png.js';
 const HOME = dirname(dirname(fileURLToPath(import.meta.url))), dir = join(HOME, 'showcase', 'ours', `_still${process.pid}`); let server, b;
 before(async () => { mkdirSync(dir, { recursive: true }); server = await start(20000 + process.pid % 20000); b = await chromium.launch({ executablePath: exe(), args: FLAGS }); });
-after(async () => { await Promise.race([b.close(), new Promise((r) => setTimeout(r, 2000))]); server.close(); for (const f of readdirSync(dir)) unlinkSync(join(dir, f)); rmdirSync(dir); });
+after(async () => { await Promise.race([b?.close(), new Promise((r) => setTimeout(r, 2000))]); server.close(); for (const f of readdirSync(dir)) unlinkSync(join(dir, f)); rmdirSync(dir); });
 const VIEW = `import { uniform, color } from 'three/tsl';
 export function start({ THREE, stage }) {
   const put = (geo, mat, x, z, y = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; stage.add(m); return m; }, box = () => new THREE.BoxGeometry(1, 1, 1), std = (c) => new THREE.MeshStandardMaterial({ color: c }), pic = (c) => { const t = new THREE.DataTexture(new Uint8Array(c), 1, 1); t.needsUpdate = true; return t; };

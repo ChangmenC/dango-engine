@@ -44,7 +44,8 @@
   ],
   "scripts": {
     "test": "node --test --test-concurrency=1 \"test/*.test.js\"",
-    "showcase": "node showcase/serve.js --open"
+    "showcase": "node showcase/serve.js --open",
+    "test:light": "node --test --test-concurrency=1 --import ./test/light.js \"test/*.test.js\""
   },
   "dependencies": {
     "@dimforge/rapier3d-deterministic-compat": "^0.21.0",
