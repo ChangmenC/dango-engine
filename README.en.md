@@ -163,6 +163,7 @@ dango diff before                 # compare with the picture from before
 | **Live change** | The game keeps running: `sim.mood("rain")` changes sky, weather and art style, `sim.paint("car", "#c4122f")` changes colour and material |
 | **Weather** | Rain, snow, fog, petals, leaves, fireflies, lightning; rain wets the ground and roofs keep it off |
 | **Landscape** | Hills, roads and race tracks, rivers, guard rails, lamps along a road, forests of thousands of trees: one line each. Roads press their bed into the ground, enemies find their way over the hills (`dango land`) |
+| **Worlds without an end** | One function says what a square of the world holds; the engine lays the squares out around the player and clears them away. It stays as fast however far one goes, and what was taken stays taken |
 | **Driving** | Five car bodies or your own .glb; springs, grip, handbrake slides, tyre marks and engine sound are built in; rivals lap and overtake by themselves; laps, places, a small map and a chasing camera are one word each (`dango cars`) |
 | **Style** | One word: toon, ink, oil, pixel, comic, sketch, old TV, film, black and white, dream |
 | **Physics** | Rapier; crates to push, moving platforms, springs, switches. The same input always gives the same result, so an agent can check its work |
@@ -181,7 +182,11 @@ A valley with a race track, guard rail, street lamps, a river and 260 trees is 1
 
 ![A valley and a race track from a few lines of data](docs/media/valley.jpg)
 
-Six more lines make it a race over three laps: six rivals, places, a small map, engine sound, and no code (`showcase/ours/race`):
+With the size set to `"endless"` and a dozen lines of rules for what grows in each square, one can walk on for ever (`showcase/ours/wander`):
+
+![Hills and woods without an end](docs/media/wander.jpg)
+
+Six more lines turn the valley into a race over three laps: six rivals, places, a small map, engine sound, and no code (`showcase/ours/race`):
 
 ![A race written as data](docs/media/race.jpg)
 

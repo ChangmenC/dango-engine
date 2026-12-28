@@ -95,7 +95,7 @@ export function island(scene, { x0, x1, top, z = 3, straight = 1.2, deep = 6, cz
 export function scatter(scene, geo, mat, list, cast = true, far = null) {
   const m = shadow(new THREE.InstancedMesh(geo, mat, list.length), cast), o = new THREE.Object3D();
   list.forEach((l, i) => { o.position.set(l[0], l[1], l[2]); o.scale.setScalar(l[3] ?? 1); o.rotation.set(0, l[4] ?? rnd(0, 6.3), 0); o.updateMatrix(); m.setMatrixAt(i, o.matrix); if (l[5]) m.setColorAt(i, new THREE.Color(l[5])); });
-  m.computeBoundingSphere(); m.userData.loose = true; if (far && list.length > 60) m.userData.far = far; else far?.dispose(); scene.add(m); return m;
+  m.computeBoundingSphere(); m.userData.loose = true; if (far && (list.length > 60 || scene.userData.wide)) m.userData.far = far; else far?.dispose(); scene.add(m); return m;
 }
 const leafy = (color, o) => tone(color, { ...o, name: 'loose' }); // plants fade in front of the player, so they never share a material with walls
 export function dressing(scene, spots, trees, pines = [], extra = {}) { // spots: [x0, x1, top, zCentre, halfDepth]

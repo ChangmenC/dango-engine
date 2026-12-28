@@ -7,6 +7,7 @@ import { normalize, BODY, FINISHES, WAYS } from './schema.js';
 import { createWalkers } from './walk.js';
 import { curveOf, sweep } from './curve.js';
 import { landOf } from './land.js';
+import { createAreas } from './areas.js';
 export const DT = 1 / 60;
 const TOUCH = new Set(['coin', 'goal', 'hazard', 'checkpoint', 'spring', 'trigger']);
 const V = (a) => ({ x: a[0], y: a[1], z: a[2] });
@@ -24,12 +25,12 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
   const things = new Map(), byCollider = new Map(), events = [], modelStats = {};
   const P = scene.player, half = P.height / 2 - P.radius;
   const state = { frame: 0, status: 'playing', coins: 0, deaths: 0, spawn: [...P.at], facing: [1, 0], hud: '', bars: {}, hums: {}, aim: null, vars: {} };
-  let vel = [0, 0, 0], grounded = false, sinceGround = 9, sinceJump = 9, held = false, acted = false, was = {}, groundId = null, spawned = 0, changes = 0, driving = null;
+  let vel = [0, 0, 0], grounded = false, sinceGround = 9, sinceJump = 9, held = false, acted = false, was = {}, groundId = null, spawned = 0, changes = 0, driving = null, still = false /* areas come and go without everybody looking for a new way */, areas = null;
 
   let api = null; const walkers = createWalkers({ world, RAPIER, things, scene, mover: (handle) => (handle === null ? [0, 0, 0] : things.get(byCollider.get(handle))?.step ?? [0, 0, 0]), sim: () => api });
   const cars = createCars({ world, RAPIER, things, scene, sim: () => api, changes: () => changes });
   const emit = (type, id, extra) => events.push({ frame: state.frame, type, ...(id ? { id } : {}), ...extra });
-  const register = (t, body, collider) => { changes++; things.set(t.id, { ...t, body, collider, alive: true, inside: false }); byCollider.set(collider.handle, t.id); if (t.kind === 'walker') walkers.init(things.get(t.id)); else if (t.kind === 'car') cars.init(things.get(t.id)); else if (!t.mass && !t.move) walkers.changed(); };
+  const register = (t, body, collider) => { changes++; things.set(t.id, { ...t, body, collider, alive: true, inside: false }); byCollider.set(collider.handle, t.id); if (t.kind === 'walker') walkers.init(things.get(t.id)); else if (t.kind === 'car') cars.init(things.get(t.id)); else if (!t.mass && !t.move && !still) walkers.changed(); };
 
   function add(t, descs) {
     const touch = TOUCH.has(t.kind);
@@ -61,7 +62,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
       add({ id: `${m.id}/${part.name}${n ? `#${n}` : ''}`, kind, at: b.center, size: b.size, mass: mode === 'mesh' ? 0 : h.mass ?? 0, power: h.power ?? 16, yaw: 0, model: m.id, part: part.name }, desc);
     }
   }
-  const field = landOf(scene); if (field) { const { nx, nz, heights } = field, L = scene.land, [w, d] = L.size, turned = new Float32Array(heights.length); let lo = Infinity, hi = -Infinity; for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const h = heights[j * (nx + 1) + i]; turned[i * (nz + 1) + j] = h; if (h < lo) lo = h; if (h > hi) hi = h; } add({ id: L.id, kind: 'solid', at: [field.mx, 0, field.mz], size: [w, Math.max(Math.abs(lo), Math.abs(hi)) * 2 || 0.1, d], mass: 0, yaw: 0, friction: L.friction, model: L.id, strip: true }, RAPIER.ColliderDesc.heightfield(nz, nx, turned, { x: w, y: 1, z: d })); }
+  const field = landOf(scene); if (scene.land?.endless) { add({ id: scene.land.id, kind: 'solid', at: [0, -1e5, 0], size: [0.1, 0.1, 0.1], mass: 0, yaw: 0, model: scene.land.id, strip: true }, RAPIER.ColliderDesc.cuboid(0.05, 0.05, 0.05)); } else if (field) { const { nx, nz, heights } = field, L = scene.land, [w, d] = L.size, turned = new Float32Array(heights.length); let lo = Infinity, hi = -Infinity; for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const h = heights[j * (nx + 1) + i]; turned[i * (nz + 1) + j] = h; if (h < lo) lo = h; if (h > hi) hi = h; } add({ id: L.id, kind: 'solid', at: [field.mx, 0, field.mz], size: [w, Math.max(Math.abs(lo), Math.abs(hi)) * 2 || 0.1, d], mass: 0, yaw: 0, friction: L.friction, model: L.id, strip: true }, RAPIER.ColliderDesc.heightfield(nz, nx, turned, { x: w, y: 1, z: d })); }
   for (const d of scene.decor) if (d.solid) { const b = BODY[d.model].map((v) => v * d.scale), q = yawQuat(d.yaw ?? 0), h = b[1]; byCollider.set(world.createCollider((b.length === 3 ? RAPIER.ColliderDesc.cuboid(b[0] / 2, h / 2, b[2] / 2) : RAPIER.ColliderDesc.cylinder(h / 2, b[0])).setTranslation(d.at[0], d.at[1] + h / 2, d.at[2]).setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] })).handle, d.id); } // only a body: nothing moves it, so it is no entry in `things`
   for (const s of scene.strips) if (s.solid) { const m = sweep(curveOf(scene, s.id), s), b = bounds(m.positions), local = m.positions.map((v, i) => v - b.center[i % 3]); add({ id: s.id, kind: 'solid', at: b.center, size: b.size, mass: 0, yaw: 0, friction: s.friction, bounce: s.bounce, model: s.id, strip: true }, RAPIER.ColliderDesc.trimesh(new Float32Array(local), new Uint32Array(m.indices))); }
   for (const t of scene.things) add(t);
@@ -154,11 +155,11 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
       if (errors.length || things.has(t.id)) throw new Error(`spawn: ${errors[0] ?? `id "${t.id}" is already used`}`);
       add(t); if (velocity) things.get(t.id).body.setLinvel(V(velocity), true); return t.id;
     },
-    despawn(id) { const t = things.get(id); if (t) { changes++; walkers.changed(); byCollider.delete(t.collider.handle); world.removeRigidBody(t.body); things.delete(id); } },
-    /** First thing hit, walkers included; `walls` true: look through walkers. */
+    despawn(id) { const t = things.get(id); if (t) { changes++; if (!still) walkers.changed(); byCollider.delete(t.collider.handle); world.removeRigidBody(t.body); things.delete(id); } },
+    /** First thing hit, walkers included; `walls` true: look through walkers; 2: and past the ground of an endless land. */
     ray(from, dir, max = 100, walls = false) {
       const l = Math.hypot(...dir) || 1;
-      const hit = world.castRay(new RAPIER.Ray(V(from), V(dir.map((d) => d / l))), max, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, walls ? 0xfffffffd : undefined, hull());
+      const hit = world.castRay(new RAPIER.Ray(V(from), V(dir.map((d) => d / l))), max, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, walls ? (walls === 2 ? 0xfffffff5 : 0xfffffffd) : undefined, hull());
       return hit ? { id: byCollider.get(hit.collider.handle), distance: hit.timeOfImpact } : null;
     },
     /** ids("wall") -> every living "wall.0", "wall.1"... made by repeat */
@@ -177,7 +178,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
         t.step = step; if (t.id === groundId) ride = step;
         t.body.setLinvel(V(step.map((n) => n / DT)), true);
       }
-      cars.step(input, driving); world.step(); cars.after(); // platforms and crates move first, then the player reacts to where they are now
+      areas?.step(feet()); cars.step(input, driving); world.step(); cars.after(); // platforms and crates move first, then the player reacts to where they are now
       for (const t of things.values()) if (t.move) t.body.setLinvel({ x: 0, y: 0, z: 0 }, false); // or the controller would carry the rider a second time
       if (ride.some((n) => n)) { const p = body.translation(); body.setTranslation({ x: p.x + ride[0], y: p.y + ride[1], z: p.z + ride[2] }, true); world.propagateModifiedBodyPositionsToColliders(); }
       const walk = P.walk && !driving; let ix = input.x ?? 0, iz = input.z ?? 0; const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; } if (len > 0.1 && !driving) { const l = Math.hypot(ix, iz); state.facing = [ix / l, iz / l]; }
@@ -221,6 +222,8 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
     /** Same inputs => same hash, in Node and in the browser. */
     /** Counts up whenever things were added, taken away or painted: the picture looks through them only then. Not part of the game. */
     get changes() { return changes; },
+    /** The squares of a wide world that are there now: { live: Map of { i, j, at, decor, tile }, size, version }; null without. */
+    get areas() { return areas; },
     /** The same game from the beginning; `save` stays. */
     again() { return createSim(RAPIER, scene, files, logic, save); },
     /** What the hash is made of, with names: tells which value came out differently. */
@@ -241,6 +244,10 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
   const win = (id) => { if (state.status === 'playing') { state.status = 'won'; emit('won', id, { seconds: +(state.frame * DT).toFixed(2) }); } };
   api.win = (text) => { if (state.status === 'playing') { state.note = text; win(text); } }; api.lose = (why) => { if (state.status === 'playing') { state.note = why; state.status = 'lost'; emit('lost', why, { seconds: +(state.frame * DT).toFixed(2) }); } };
   if (scene.camera.first) { const to = scene.camera.look, d = to ? to.map((v, i) => v - api.eye[i]) : [0, 0, -1], l = Math.hypot(...d) || 1; state.aim = d.map((n) => n / l); }
+  if (field && scene.land.endless || logic?.area) {
+    if (logic?.area && scene.win.includes('all-coins')) throw new Error(`${scene.logic}: with area() there is always another coin, so scene.win cannot be "${scene.win}". Use "win": "none" or "goal", or call sim.win() in tick().`);
+    areas = createAreas({ scene, logic, field: scene.land?.endless ? field : null, ground: field, sim: () => api, files, world, RAPIER, byCollider, quat: yawQuat, add, despawn: (id) => api.despawn(id), part: (box) => walkers.part(box), quiet: (f) => { still = true; try { f(); } finally { still = false; } } }); areas.begin(feet()); state.totalCoins = 0;
+  }
   world.step(); // builds the query structures so frame 1 can already collide
   logic?.start?.(api);
   if (P.drive) drive(P.drive); track?.step(0);

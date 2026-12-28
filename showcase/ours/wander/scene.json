@@ -1,0 +1,8 @@
+{ "name": "走不到头", "logic": "logic.js", "win": "none", "sky": "day", "weather": { "leaves": 0.25, "wind": 0.4 }, "map": true, "timer": false,
+  "hint": "WASD 走路 · 空格跳 · 右键拖动转视角 · 想走多远走多远",
+  "look": { "view": 320 }, "camera": { "chase": true, "offset": [0, 2.8, 7], "orbit": true },
+  "player": { "at": [0, 0], "speed": 8, "jump": 9 },
+  "things": [
+    { "id": "land", "kind": "land", "size": "endless", "hills": 9, "wave": 95, "flat": [[0, 0, 9]] },
+    { "id": "road", "kind": "strip", "width": 5, "skin": "dirt", "path": [[-420, 60], [-260, -20], [-120, 30], [0, 14], [110, -40], [240, 10], [380, -60], [560, 20]] }
+  ] }

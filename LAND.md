@@ -1,4 +1,4 @@
-# dango land: hills, roads, rivers, fences, forests
+# dango land: hills, roads, rivers, fences, forests, worlds without an end
 
 ```json
 { "name": "Valley", "backdrop": "mountains", "win": "none", "player": { "at": [0, -8] },
@@ -21,5 +21,23 @@
 - Decor lets everybody walk through it; `"solid": true` gives trees, rocks, lamps, benches... a body (the trunk, not the leaves).
 
 - `"look": { "view": 800 }`: how many metres one can see before everything fades into the air (260). More for flying, racing and views from mountains, less for fog and weak devices. Haze, drawing distance and far shapes follow by themselves.
+
+## A world without an end
+
+`"size": "endless"` in the land, and in logic.js one function that says what a square of the world holds:
+```js
+export function area(sim, a) {            // a.x, a.z: which square (0, 0 is the start). a.size: metres. a.at: [x, z] of its middle
+  const list = [{ id: 'pine', kind: 'decor', model: 'pine', scatter: 20, solid: true }, { id: 'coin', kind: 'coin', scatter: 1 }];
+  if (a.rnd() < 0.1) list.push({ id: 'hut', kind: 'decor', model: 'cabin', at: [a.rnd(-10, 10), 0], yaw: a.rnd(0, 360) }, { id: 'wolf', kind: 'walker', at: [6, 6] });
+  return list;                            // things as in scene.json; "at" in metres from the MIDDLE OF THE SQUARE, [x, z] stands on the ground
+}
+```
+- Squares appear and vanish around the player by themselves, a little per frame. Speed and memory do not depend on how far one goes. Example: `showcase/ours/wander`.
+- `a.rnd(from, to)` gives the same numbers for the same square every time: use it instead of Math.random, and decide only by `a`, because a square is made again whenever somebody comes back. For woods, deserts, villages: a smooth formula of a.x and a.z.
+- Ids get the square added: `coin.3.-2`. `sim.ids('coin')` lists all that are there now. What was taken or removed stays gone; what moved starts again at its place; who follows the player stays with them.
+- `scatter` without `in` fills the square. Squares are 48 to 160 m, larger with a larger `view`; `"area": 60` in scene.json fixes it, so that woods stay as dense when `view` changes. Without a land it works too: boxes over the sea, a city, space.
+- Roads and rivers (`strip`), lights, effects and models belong in scene.json; a road may be kilometres long. .glb files of walkers go into `"assets"`. lamp and lantern glow in a square but light nothing.
+- `win`: "none", "goal", or `sim.win()` in tick(); there is no "all-coins". `"map": true` shows 120 m around the player. `dango check` also tries 200 squares far away.
+- Up to some 20 km from the start everything is exact; much farther out movement starts to tremble.
 
 In logic.js: `sim.ground(x, z)` height or null; `sim.strip('road')`: `.length`, `.at(s, side, up)` -> { at, dir, yaw, slope }, `.near(place, lastS)` -> { s, side, up, distance }. s = metres from the start. Laps, wrong way, off the road, trains and camera rides need nothing else; pass the last `s` when a road comes near itself.

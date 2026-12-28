@@ -6,20 +6,33 @@ import { common } from './still.js';
 
 /** Where rain and snow land: a small height picture of the level, made with rays. What is under a roof stays dry. */
 function groundMap(sim, scene) {
-  const lo = [scene.player.at[0], scene.player.at[2]], hi = [...lo], N = 160;
+  if (sim.areas) return travelling(sim, scene); const lo = [scene.player.at[0], scene.player.at[2]], hi = [...lo], N = 160;
   for (const t of sim.things.values()) { const s = t.size ?? t.box ?? [1, 1, 1]; if (Math.max(...s) > (t.id === scene.land?.id ? 2000 : 400)) continue; for (const [i, a] of [0, 2].entries()) { lo[i] = Math.min(lo[i], t.at[a] - s[a] / 2); hi[i] = Math.max(hi[i], t.at[a] + s[a] / 2); } }
-  const size = [Math.max(4, hi[0] - lo[0]) + 2, Math.max(4, hi[1] - lo[1]) + 2], data = new Uint16Array(N * N), low = scene.killY, rivers = scene.strips.filter((s) => s.water && !s.hidden).map((s) => [curveOf(scene, s.id), s]); lo[0]--; lo[1]--;
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const x = lo[0] + (i + 0.5) / N * size[0], z = lo[1] + (j + 0.5) / N * size[1]; let y = 80, top = low;
-    for (let k = 0; k < 6; k++) { const h = sim.ray([x, y, z], [0, -1, 0], y - low); if (!h) break; const t = sim.things.get(h.id); y -= h.distance; if (t && !t.hidden && !t.move && !(t.mass > 0) && t.kind !== 'trigger') { top = y; break; } y -= 0.05; }
+  const size = [Math.max(4, hi[0] - lo[0]) + 2, Math.max(4, hi[1] - lo[1]) + 2], data = new Uint16Array(N * N); lo[0]--; lo[1]--; const row = rows(() => sim, scene, N, lo, size, data); for (let j = 0; j < N; j++) row(j); for (const _ of dryUnder(data, N, size)); const map = picture(data, N);
+  return Object.assign((p) => texture(map, p.sub(vec2(...lo)).div(vec2(...size))).level(0).r, { slack: scene.land ? Math.max(...size) / N * 0.6 : 0 /* a coarse map is wrong by this much on a slope */, free: () => map.dispose() });
+}
+const picture = (data, N) => { const map = new THREE.DataTexture(data, N, N, THREE.RedFormat, THREE.HalfFloatType); map.minFilter = map.magFilter = THREE.LinearFilter; map.needsUpdate = true; return map; };
+/** In a world without an end the picture covers what is around the player and is made anew, a few rows per frame, when they have gone some way. */
+function travelling(sim, scene) {
+  const N = 160, W = 176, size = [W, W], at = (p) => p.map((v) => Math.round(v / 8) * 8 - W / 2), data = new Uint16Array(N * N), next = new Uint16Array(N * N), map = picture(data, N), from = common(new THREE.Vector2()), f = sim.player.feet; let lo = at([f[0], f[2]]), now = lo, line = N, world = sim, job = null, dry = null;
+  const start = () => { job = rows(() => world, scene, N, lo, size, next); line = 0; dry = null; }, some = (n) => { if (line < N) { for (let k = n; k-- && line < N; line++) job(line); if (n < N) return; for (const _ of dryUnder(next, N, size)); } else if (!(dry ??= dryUnder(next, N, size)).next().done) return; dry = null; data.set(next); map.needsUpdate = true; from.value.set(...lo); now = lo; job = null; }; start(); some(N);
+  return Object.assign((p) => { const q = p.sub(from).div(W), out = q.x.lessThan(0).or(q.x.greaterThan(1)).or(q.y.lessThan(0)).or(q.y.greaterThan(1)); return out.select(float(-1e4), texture(map, q).level(0).r); }, { slack: W / N * 0.6, free: () => map.dispose(),
+    tick(sim) { world = sim; if (job) return some(3); const f = sim.player.feet, c = at([f[0], f[2]]); if (Math.max(Math.abs(c[0] - now[0]), Math.abs(c[1] - now[1])) >= 32) { const far = Math.abs(c[0] - now[0]) + Math.abs(c[1] - now[1]) > W; lo = c; start(); if (far) some(N); } } });
+}
+/** One row of the picture: rays from above. */
+function rows(world, scene, N, lo, size, data) {
+  const low = scene.killY, high = 80 + (scene.land ? scene.land.at[1] + scene.land.hills * 1.6 : 0), rivers = scene.strips.filter((s) => s.water && !s.hidden).map((s) => [curveOf(scene, s.id), s]).filter(([c, s]) => c.box[0] - s.width < lo[0] + size[0] && c.box[2] + s.width > lo[0] && c.box[1] - s.width < lo[1] + size[1] && c.box[3] + s.width > lo[1]);
+  return (j) => { const sim = world(); for (let i = 0; i < N; i++) {
+    const x = lo[0] + (i + 0.5) / N * size[0], z = lo[1] + (j + 0.5) / N * size[1]; let y = high, top = low; const end = world().areas && scene.land?.endless ? (top = sim.ground(x, z)) : low;
+    for (let k = 0; k < 6; k++) { const h = sim.ray([x, y, z], [0, -1, 0], y - end, end === low ? false : 2); if (!h) break; const t = sim.things.get(h.id); y -= h.distance; if (t && !t.hidden && !t.move && !(t.mass > 0) && t.kind !== 'trigger') { top = y; break; } y -= 0.05; }
     for (const [c, s] of rivers) { const n = c.near([x, top, z]), y = top + n.distance; if (Math.abs(n.side) < s.width / 2) top = Math.max(top, Math.min(y, c.at(n.s, 0, s.lift ?? 0).at[1])); } // the bed of a river stays free of snow
     data[j * N + i] = THREE.DataUtils.toHalfFloat(top);
-  }
-  // Beams and wires are no roof: only what is wider than 1.5 m keeps the ground dry.
+  } };
+}
+/** Beams and wires are no roof: only what is wider than 1.5 m keeps the ground dry. */
+function* dryUnder(data, N, size) {
   const cell = Math.max(size[0], size[1]) / N, R = cell > 0.8 ? 1 : Math.max(1, Math.round(0.75 / cell)), v = Float32Array.from(data, THREE.DataUtils.fromHalfFloat), sweep = (pick, dx, dz) => { const old = v.slice(); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let m = old[j * N + i]; for (let k = -R; k <= R; k++) { const x = i + k * dx, z = j + k * dz; if (x >= 0 && z >= 0 && x < N && z < N) m = pick(m, old[z * N + x]); } v[j * N + i] = m; } };
-  sweep(Math.min, 1, 0); sweep(Math.min, 0, 1); sweep(Math.max, 1, 0); sweep(Math.max, 0, 1); for (let i = 0; i < N * N; i++) data[i] = THREE.DataUtils.toHalfFloat(Math.min(v[i], THREE.DataUtils.fromHalfFloat(data[i])));
-  const map = new THREE.DataTexture(data, N, N, THREE.RedFormat, THREE.HalfFloatType); map.minFilter = map.magFilter = THREE.LinearFilter; map.needsUpdate = true;
-  return Object.assign((p) => texture(map, p.sub(vec2(...lo)).div(vec2(...size))).level(0).r, { slack: scene.land ? Math.max(...size) / N * 0.6 : 0 /* a coarse map is wrong by this much on a slope */, free: () => map.dispose() });
+  for (const s of [[Math.min, 1, 0], [Math.min, 0, 1], [Math.max, 1, 0], [Math.max, 0, 1]]) { yield; sweep(...s); } yield; for (let i = 0; i < N * N; i++) data[i] = THREE.DataUtils.toHalfFloat(Math.min(v[i], THREE.DataUtils.fromHalfFloat(data[i])));
 }
 
 /** What a material was before it got wet: materials are kept when a scene is built again, and must not get a second coat. */
@@ -77,12 +90,13 @@ export function createWeather({ scene, sim, look }) {
   const puddle = once(() => smoothstep(0.62, 0.78, mx_noise_float(positionWorld.xz.mul(0.38)).mul(0.5).add(u.wet.mul(0.2).add(0.42))).mul(up()).mul(open()).mul(live ? u.wet.mul(4).min(1) : 1));
   const N = THREE.NodeMaterial.prototype;
   /** Ground that lies on the mirror level gets its own copy of the material, with reflections. */
-  const lay = (o) => { if (!mirror || o.isInstancedMesh || Array.isArray(o.material) || !o.material.isMeshStandardMaterial || o.material.transparent) return; o.updateWorldMatrix(true, false); box.setFromObject(o); if (Math.abs(box.max.y - level) > 0.06 || Math.min(box.max.x - box.min.x, box.max.z - box.min.z) < 1) return; if (!filmed.has(o.material)) { if (DRY.has(o.material) && !done.has(o.material)) dry(o.material); const m = o.material.clone(); for (const k of ['colorNode', 'roughnessNode', 'normalNode', 'aoNode']) if (o.material[k]) m[k] = o.material[k]; /* undefined would break the shader */ filmed.set(o.material, m); cover(m, true); } o.material = filmed.get(o.material); floors.push(o); o.userData.floor = true; };
-  const cover = (m, film = false) => {
-    if (done.has(m) || !m.isMeshStandardMaterial && !m.isMeshStandardNodeMaterial || m.transparent) return; const white = m.userData.sea ? 0 : W.white; /* snow melts in the sea */ done.add(m); dry(m); if (!wet && !white) return;
+  const lay = (o) => { if (!mirror || o.isInstancedMesh || o.userData.tile || Array.isArray(o.material) || !o.material.isMeshStandardMaterial || o.material.transparent) return; o.updateWorldMatrix(true, false); box.setFromObject(o); if (Math.abs(box.max.y - level) > 0.06 || Math.min(box.max.x - box.min.x, box.max.z - box.min.z) < 1) return; if (!filmed.has(o.material)) { if (DRY.has(o.material) && !done.has(o.material)) dry(o.material); const m = o.material.clone(); for (const k of ['colorNode', 'roughnessNode', 'normalNode', 'aoNode']) if (o.material[k]) m[k] = o.material[k]; /* undefined would break the shader */ filmed.set(o.material, m); cover(m, true); } o.material = filmed.get(o.material); floors.push(o); o.userData.floor = true; };
+  /** moves: a car carries the pattern of the place it drives through; snow on it would crawl over the bonnet. */
+  const cover = (m, film = false, moves = false) => {
+    if (done.has(m) || !m.isMeshStandardMaterial && !m.isMeshStandardNodeMaterial || m.transparent) return; const white = m.userData.sea || moves ? 0 : W.white; /* snow melts in the sea */ done.add(m); dry(m); if (!wet && !white) return;
     const snow = once(() => smoothstep(0.3, 0.46, normalWorld.y.add(mx_noise_float(positionWorld.mul(3.4)).mul(0.13))).mul(open()).mul(smoothstep(0, 0.25, u.white.mul(1.25).sub((scene.land ? mx_noise_float(positionWorld.xz.mul(0.8)).mul(0.25).add(mx_noise_float(positionWorld.xz.mul(0.07)).mul(0.5)) /* wide drifts, seen from afar */ : mx_noise_float(positionWorld.xz.mul(0.8)).mul(0.6)).add(0.5).clamp(0, 1))))); // it settles in patches that grow together
-    m.setupDiffuseColor = function (b) { N.setupDiffuseColor.call(this, b); if (wet) diffuseColor.rgb.mulAssign(mix(1, mix(0.72, 0.5, puddle()), open().mul(damp))); if (white) diffuseColor.rgb.assign(mix(diffuseColor.rgb, vec3(0.8, 0.87, 0.96), snow())); };
-    let rough = m.roughnessNode ?? materialRoughness; if (wet) rough = mix(rough, mix(rough.mul(0.5), 0.05, puddle()), open().mul(damp)); if (white) rough = mix(rough, 0.85, snow()); m.roughnessNode = rough;
+    m.setupDiffuseColor = function (b) { N.setupDiffuseColor.call(this, b); if (wet) diffuseColor.rgb.mulAssign(mix(1, moves ? 0.85 : mix(0.72, 0.5, puddle()), open().mul(damp))); if (white) diffuseColor.rgb.assign(mix(diffuseColor.rgb, vec3(0.8, 0.87, 0.96), snow())); };
+    let rough = m.roughnessNode ?? materialRoughness; if (wet) rough = mix(rough, moves ? rough.mul(0.5) : mix(rough.mul(0.5), 0.05, puddle()), open().mul(damp)); if (white) rough = mix(rough, 0.85, snow()); m.roughnessNode = rough;
     if (film) {
       if (m.normalNode) m.normalNode = mix(m.normalNode, normalViewGeometry, puddle()).normalize(); // water lies flat
       const shine = Fn(() => {
@@ -100,7 +114,7 @@ export function createWeather({ scene, sim, look }) {
   function strike(n) { let s = n * 7919 + 13; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647), v = [], line = (x, y, z, w, steps, lean) => { for (let i = 0; i < steps; i++) { const nx = x + (rnd() - 0.5) * 7 + lean, ny = y - 5 - rnd() * 3; v.push(x - w, y, z, x + w, y, z, nx + w, ny, z, x - w, y, z, nx + w, ny, z, nx - w, ny, z); if (w > 0.2 && rnd() < 0.35) line(nx, ny, z, w * 0.45, 4, (rnd() - 0.5) * 8); x = nx; y = ny; } }; line(eye.value.x + (rnd() - 0.5) * 90, 62, eye.value.z - 95, 0.28, 13, 0); bolt.geometry.dispose(); bolt.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); }
   let last = 0;
   return { cover, lay, parts, free() { mirror?.reflector.dispose(); top.free?.(); },
-    tick(clock) {
+    tick(clock, sim) { top.tick?.(sim);
       if (live) { for (const [k, o] of parts) o.visible = now[k] > 0; gust.value.set(now.wind * 6, now.wind * 1.5); } eye.value.copy(camera.position).lerp(look.focus, 0.55);
       if (mirror) mirror.target.position.set(eye.value.x, level, eye.value.z);
       if (bolt) { const gap = 6.5 / W.lightning, n = Math.floor(clock / gap), a = clock - n * gap - 2.4, on = a > 0 && a < 1; if (on && n !== last) strike(last = n); const f = on ? Math.exp(-a * 7) + (a > 0.16 ? Math.exp(-(a - 0.16) * 6) * 0.8 : 0) : 0; const g = f * Math.min(1, now.lightning); bolt.visible = g > 0.35; look.flash.value = g; look.hemi.intensity = now.fill * look.open * (1 + g * 5); }

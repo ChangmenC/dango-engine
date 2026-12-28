@@ -1,5 +1,5 @@
 // Everybody who walks besides the player: finds a way around walls, climbs steps, falls, keeps a distance. Same result in Node and in the browser.
-const CELL = 0.4, STEP = 0.35, DROP = 2.2, LIMIT = 4000, DT = 1 / 60;
+const CELL = 0.4, STEP = 0.35, DROP = 2.2, LIMIT = 4000, PART = 40, DT = 1 / 60;
 const V = (a) => ({ x: a[0], y: a[1], z: a[2] }), flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
 
 /** The walkable ground, looked up when it is needed and remembered. All places are FEET positions. */
@@ -14,7 +14,7 @@ export function createGround(world, RAPIER, things) {
     for (const t of things.values()) if (t.kind === 'hazard' && t.alive && Math.abs(x - t.at[0]) < (t.box?.[0] ?? 1) / 2 + r && Math.abs(z - t.at[2]) < (t.box?.[2] ?? 1) / 2 + r && Math.abs(floor - t.at[1]) < 1.5) return null;
     return floor;
   };
-  const cell = (i, k, y, r, h) => { const key = `${i},${k},${Math.round(y * 4)},${r},${h}`; let v = known.get(key); if (v === undefined) fresh++, known.set(key, v = stand(i * CELL, k * CELL, y, r, h)); return v; };
+  const cell = (i, k, y, r, h) => { const part = `${Math.floor(i / PART)},${Math.floor(k / PART)}`, key = `${i},${k},${Math.round(y * 4)},${r},${h}`; let m = known.get(part); if (!m) known.set(part, m = new Map()); let v = m.get(key); if (v === undefined) fresh++, m.set(key, v = stand(i * CELL, k * CELL, y, r, h)); return v; };
   /** Can one walk straight from a to b? */
   const clear = (a, b, r, h) => { const d = flat(a, b), n = Math.max(1, Math.ceil(d / 0.25)); let y = a[1]; for (let i = 1; i <= n; i++) { const f = stand(a[0] + (b[0] - a[0]) * i / n, a[2] + (b[2] - a[2]) * i / n, y, r, h); if (f === null || f - y > STEP) return false; y = f; } return Math.abs(y - b[1]) < 0.8; };
   /** Corners to walk along, the last one is the goal. `whole` is false when the goal cannot be reached: then it ends at the nearest place. */
@@ -36,20 +36,23 @@ export function createGround(world, RAPIER, things) {
     const points = []; let at = from; for (let i = 0; i < list.length;) { let j = i, far = list.length - 1; while (j < far) { const m = Math.ceil((j + far) / 2); if (clear(at, list[m], r, h)) j = m; else far = m - 1; } yield; /* the farthest place in a straight line */ points.push(list[j]); at = list[j]; i = j + 1; } return { points, whole: !!end };
   };
   const path = (...a) => { const s = search(...a); for (;;) { const n = s.next(); if (n.done) return n.value; } };
-  return { path, search, clear, stand, forget: () => { known = new Map(); avoid.clear(); }, block: (x, z) => { avoid.add(`${Math.round(x / CELL)},${Math.round(z / CELL)}`); known = new Map(); } };
+  return { path, search, clear, stand, forget: (box) => { if (!box) { known = new Map(); avoid.clear(); return; } const [a, b, c, d] = box.map((v) => Math.floor(v / CELL / PART)); for (let i = a; i <= c; i++) for (let k = b; k <= d; k++) known.delete(`${i},${k}`); }, block: (x, z) => { avoid.add(`${Math.round(x / CELL)},${Math.round(z / CELL)}`); known = new Map(); } };
 }
 
 export function createWalkers({ world, RAPIER, things, sim, scene, mover }) {
-  const ground = createGround(world, RAPIER, things), ctl = world.createCharacterController(0.02), solid = 0xfffffffd /* everything but walkers */, F = RAPIER.QueryFilterFlags; let list = [], stale = true, moved = false;
+  const ground = createGround(world, RAPIER, things), ctl = world.createCharacterController(0.02), solid = 0xfffffffd /* everything but walkers */, F = RAPIER.QueryFilterFlags; let list = [], stale = true, moved = false, parts = [];
   ctl.setUp({ x: 0, y: 1, z: 0 }); ctl.enableAutostep(STEP, 0.15, false); ctl.enableSnapToGround(0.3); ctl.setMaxSlopeClimbAngle(50 * Math.PI / 180); ctl.setApplyImpulsesToDynamicBodies(true); ctl.setCharacterMass(60);
   const all = () => { if (stale) { list = [...things.values()].filter((t) => t.kind === 'walker'); stale = false; } return list; };
   const feet = (t) => { const p = t.body.translation(); return [p.x, p.y - t.capsule[1] / 2, p.z]; };
   const set = (id, goal, o = {}) => { const t = things.get(id); if (t?.kind !== 'walker') throw new Error(`walk: "${id}" is not a walker.`); if (typeof goal === 'string' && goal !== 'player' && !things.has(goal)) throw new Error(`walk: no thing called "${goal}".`); const w = t.walk, key = JSON.stringify(goal ?? null); if (o.speed !== undefined) w.speed = o.speed; w.stop = o.stop ?? (typeof goal === 'string' ? 1.2 : 0.15); w.fixed = true; if (key !== w.key) { w.key = key; w.goal = goal ?? null; w.route = []; w.job = null; w.again = 0; w.until = 0; w.there = false; } };
   const harm = (t, at, hero, r, h) => t.harm && flat(at, hero) < r + scene.player.radius + 0.05 && Math.abs(at[1] - hero[1]) < Math.min(h, scene.player.height) * 0.8 && (sim().player.die(t.id), true);
   return {
-    ground, feet, set, changed: () => { stale = moved = true; ground.forget(); }, all,
+    ground, feet, set, all, changed: () => { stale = moved = true; ground.forget(); },
+    /** A square of a wide world came or went: [x from, z from, x to, z to]. Nobody has to think again about a way elsewhere. */
+    part(box) { stale = true; ground.forget(box); parts.push(box); },
     init(t) { const a = (t.yaw ?? 0) * Math.PI / 180; t.walk = { vel: [0, 0, 0], face: [Math.sin(a), Math.cos(a)], goal: null, key: 'null', route: [], again: 0, speed: t.speed, stop: 0.15, grounded: false, there: false, leg: 0, fixed: false, on: null }; stale = true; },
     step(frame) {
+      if (parts.length) { for (const b of parts) ground.forget(b); parts = []; }
       if (moved) { ground.forget(); moved = false; for (const t of all()) t.walk.until = 0; } // physics notices a change only at its next step
       const crew = all(); if (!crew.length) return; const hero = sim().player.feet, spots = crew.map(feet); let ways = 3; // work per step, so that a new wave or a big crowd causes no hitch
       for (const [n, t] of crew.entries()) {

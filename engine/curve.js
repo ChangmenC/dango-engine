@@ -12,7 +12,8 @@ export function curve(points, loop = false) {
   const length = cum.at(-1), N = Math.max(2, Math.ceil(length * 2)), step = length / N, P = [], D = []; for (let i = 0, j = 0; i <= N; i++) { const s = i * step; while (j < cum.length - 2 && cum[j + 1] < s) j++; const t = Math.min(1, (s - cum[j]) / (cum[j + 1] - cum[j] || 1)); P.push(raw[j].map((v, k) => lerp(v, raw[j + 1][k], t))); }
   const clip = (i) => (loop ? ((i % N) + N) % N : Math.max(0, Math.min(N, i))); for (let i = 0; i <= N; i++) { const a = P[clip(i - 1)], b = P[clip(i + 1)], x = b[0] - a[0], z = b[2] - a[2], l = Math.sqrt(x * x + z * z) || 1; D.push([x / l, (b[1] - a[1]) / l, z / l]); }
   const wrap = (s) => (loop ? ((s % length) + length) % length : Math.max(0, Math.min(length, s)));
-  return { length, loop,
+  const box = [Infinity, Infinity, -Infinity, -Infinity]; for (const q of P) { box[0] = Math.min(box[0], q[0]); box[1] = Math.min(box[1], q[2]); box[2] = Math.max(box[2], q[0]); box[3] = Math.max(box[3], q[2]); }
+  return { length, loop, box,
     /** The place `s` metres from the start, `side` metres to the right, `up` metres higher. dir: along the path, level; slope: rise per metre; yaw: degrees, so that a thing's depth follows the path. */
     at(s, side = 0, up = 0) { const f = wrap(s) / step, i = Math.min(N - 1, Math.floor(f)), t = f - i, a = P[i], b = P[i + 1], c = D[i], d = D[i + 1], x = lerp(c[0], d[0], t), z = lerp(c[2], d[2], t), l = Math.sqrt(x * x + z * z) || 1, dir = [x / l, 0, z / l]; return { at: [lerp(a[0], b[0], t) - dir[2] * side, lerp(a[1], b[1], t) + up, lerp(a[2], b[2], t) + dir[0] * side], dir, slope: lerp(c[1], d[1], t), get yaw() { return Math.atan2(dir[0], dir[2]) * 180 / Math.PI; } }; },
     /** Where on the path a place is: s metres from the start, side (+ right), up, distance to the middle line. `from`: the last s; looks only `reach` metres around it, which tells crossing roads apart. */

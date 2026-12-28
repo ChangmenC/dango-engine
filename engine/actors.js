@@ -31,7 +31,7 @@ export async function character(stage, { file, bytes, height, turn = 0 }) {
 }
 
 /** All walkers. pose(t, k): where a thing is between two steps. figures: the ones made of parts, from scene.figures. */
-export async function createActors({ stage, files, pose, at, puffs, figures: looks = {}, apart = false }) {
+export async function createActors({ stage, files, pose, at, puffs, figures: looks = {}, apart = false, more = 0 /* seats kept ready for those who come while playing */ }) {
   const FIG = await import('./figure.js'), kinds = new Map(); let seen = -1, run = null, list = [], figures = new Map(), waiting = 0;
   /** Everybody with the same look: one rig poses them in turn, one instanced mesh per part draws them. Each has a seat for as long as he is there. */
   const kind = (name) => { if (!kinds.has(name)) kinds.set(name, { name, rig: null, rigs: new Map(), parts: [], crew: new Map(), spare: [], top: 0, room: 0, body: null, fine: 0, blank: null }); return kinds.get(name); };
@@ -42,7 +42,7 @@ export async function createActors({ stage, files, pose, at, puffs, figures: loo
     const fresh = new Map(); for (const t of list) if (!t.file) { const K = kind(t.figure ?? ''); if (K.crew.has(t.id)) continue; const i = K.spare.length ? K.spare.splice(K.spare.indexOf(Math.min(...K.spare)), 1)[0] : K.top++, c = { t, i }; K.crew.set(t.id, c); fresh.has(K) ? fresh.get(K).push(c) : fresh.set(K, [c]); }
     for (const K of kinds.values()) { const n = K.crew.size; if (!n) continue; const other = model(K, n > (K.fine === 0.5 ? 16 : 24) ? 0.5 : 1);
       for (const c of fresh.get(K) ?? []) c.motion = { ...K.blank, yaw: Math.atan2(c.t.walk.face[0], c.t.walk.face[1]), ph: c.i * 1.7 };
-      const grown = K.top > K.room; if (grown) { K.body?.free(); K.room = K.room && K.top > K.room ? Math.max(16, K.top, K.room * 2) : Math.max(K.top, K.room); K.body = troop(stage, K.parts, K.room, apart); for (let i = 0; i < K.room; i++) K.body.hide(i); Object.assign(K.now, { body: K.body, room: K.room }); } if (other || grown) for (const c of K.crew.values()) dye(K, c); else for (const c of fresh.get(K) ?? []) dye(K, c);
+      const grown = K.top > K.room; if (grown) { K.body?.free(); K.room = K.room ? Math.max(16, K.top, K.room * (more ? 4 : 2)) : Math.max(K.top, more); /* each new size is a new shader and a hitch: few and large steps */ K.body = troop(stage, K.parts, K.room, apart); for (let i = 0; i < K.room; i++) K.body.hide(i); Object.assign(K.now, { body: K.body, room: K.room }); } if (other || grown) for (const c of K.crew.values()) dye(K, c); else for (const c of fresh.get(K) ?? []) dye(K, c);
       K.body.count(K.top); }
     for (const [id, f] of figures) if (!list.some((t) => t.id === id)) { f.free(); figures.delete(id); }
     for (const t of list) if (t.file && !figures.has(t.id)) { const slot = { root: new THREE.Group(), update() {}, kick() {}, act() {}, free() {} }; figures.set(t.id, slot); if (!files[t.file]) throw new Error(`walker "${t.id}": list "${t.file}" in scene.assets so that it is loaded.`); waiting++; character(stage, { file: t.file, bytes: files[t.file], height: t.capsule[1], turn: t.turn }).then((f) => { waiting--; if (figures.get(t.id) === slot) figures.set(t.id, f); else f.free(); }); }
@@ -52,7 +52,7 @@ export async function createActors({ stage, files, pose, at, puffs, figures: loo
   return {
     get ready() { return !waiting; },
     /** Everybody who may turn up later is drawn once, unseen, while the game loads: no hitch when the first one arrives. */
-    warm() { const temp = []; for (const name of ['', ...Object.keys(looks)]) { const K = kind(name); model(K, 1); const b = troop(stage, K.parts, 1, apart); b.hide(0); temp.push(b); } return () => temp.forEach((b) => b.free()); },
+    warm() { const temp = []; for (const name of ['', ...Object.keys(looks)]) { const K = kind(name); model(K, 1); const b = troop(stage, K.parts, more || 1, apart); for (let i = 0; i < (more || 1); i++) b.hide(i); temp.push(b); } return () => temp.forEach((b) => b.free()); },
     /** Where the built-in figures are drawn, for tests. */
     get drawnAt() { const m = new THREE.Matrix4(); return [...kinds.values()].flatMap((K) => [...K.crew.values()].map((c) => { K.body.at(c.i, m); return [m.elements[12], m.elements[14]]; })); },
     tick(sim, dt, clock, k, events) {

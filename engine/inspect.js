@@ -40,8 +40,10 @@ export function check(sim) {
   for (const o of scene.strips) if (o.path) { const [r, at] = curveOf(scene, o.id).bend(), reach = (x) => Math.max(...[x.side ?? 0].flat().map((v) => Math.abs(v) + x.width / 2)), s = scene.strips.filter((x) => x === o || x.along === o.id).sort((a, b) => reach(b) - reach(a))[0], need = reach(s); if (r < need) notes.push(`WARN ${o.id}: the bend at ${rv(at)} has a radius of ${r2(r)} m, but ${s === o ? 'it' : `"${s.id}" along it`} reaches ${r2(need)} m to the side, so its inner edge folds over. Move the points of the path near there apart, or make it narrower.`); }
   if (scene.win.includes('goal') && !all.some((t) => t.kind === 'goal')) notes.push('ERROR scene.win needs a goal, but no thing has kind "goal". Add one or set win to "all-coins"/"none".');
   if (scene.win.includes('coins') && !sim.state.totalCoins) notes.push('ERROR scene.win needs coins, but there are none.');
+  if (sim.areas?.bare) notes.push('WARN the land has no end but is bare: `export function area(sim, a)` in logic.js says what stands on it.');
+  else if (sim.areas) try { const { things, decor } = sim.areas.trial(200); if (things > 60) notes.push(`WARN area(): ${Math.round(things)} things per square of ${sim.areas.size} m on average; physics looks after each. What nobody touches should be kind "decor".`); if (decor > 400) notes.push(`WARN area(): ${Math.round(decor)} pieces of decor per square; above some 400 the picture gets slow.`); } catch (e) { notes.push(`ERROR ${e.message}`); }
   // Estimated reachability over bounding boxes: walk + jump + springs. Optimistic; prove it with `play`.
-  const v0 = scene.player.jump, boxes = new Map(solids.map((s) => [s.id, swept(s)])), seen = new Set();
+  const v0 = scene.player.jump, boxes = new Map(solids.map((s) => [s.id, swept(s)])), seen = new Set(); if (scene.land?.endless) boxes.set(scene.land.id, { min: [-1e9, -1e9, -1e9], max: [1e9, scene.land.at[1] + scene.land.hills * 1.6, 1e9] });
   const first = under && boxes.has(under.id) ? under.id : null, queue = first ? [first] : [];
   if (first) seen.add(first);
   const launch = (id) => { const b = boxes.get(id); return Math.max(v0, ...springs.filter((s) => gap(swept(s), b) === 0 && Math.abs(swept(s).min[1] - b.max[1]) < 1).map((s) => s.power)); };

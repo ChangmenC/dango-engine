@@ -38,7 +38,7 @@ Enemies and people that find their way (kind "walker"), own characters made of p
 
 A rich picture costs only data: relief skins (stone, plaster, brick, roof, wood) instead of plain, oak trees, lanterns near the places that matter, sky dusk/sunset/night with weather, roofs and rims on walls, things of three sizes. Judge the first `--full` picture like an art director and improve what is empty, flat or toy-like.
 
-Hills, roads and race tracks, rivers, kerbs, fences, rows of things along a path, forests of thousands of trees: one line each, `dango land`. Cars to drive, traffic and rivals, laps and places, a camera that follows from behind (on foot too), a small map: `dango cars`.
+Hills, roads and race tracks, rivers, kerbs, fences, rows of things along a path, forests of thousands of trees: one line each; worlds without an end, made square by square as one goes: `dango land`. Cars to drive, traffic and rivals, laps and places, a camera that follows from behind (on foot too), a small map: `dango cars`.
 
 Weather, wet ground, lamps, spotlights, neon signs, posters and own textures, 24 materials by one word (car paint, glass, gold, marble, lava...), reflections, bounced light, depth of field (`"look": "cinema"`), fire/smoke/portal/sunbeams, art styles (toon, ink, pixel...), changing sky, weather, style or the colour of a thing live while the game runs (`sim.mood`, `sim.paint`), light and simulations worked out by Blender: `dango mood` prints how. Read it when the game wants any of these; do not build them yourself.
 

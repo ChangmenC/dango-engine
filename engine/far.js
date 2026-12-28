@@ -2,12 +2,14 @@
 // the ground instead of jumping in. Everything else that stands far beyond the haze is left out as a whole. Nobody has to ask for it; `look.view` says how far one sees.
 import * as THREE from 'three/webgpu';
 const CELL = 32, MANY = 64;
+/** A flower 15 cm across is smaller than a dot at 450 times its size: nobody sees that it is not drawn. */
+export const SMALL = 450;
 
 /** Of one InstancedMesh or BatchedMesh: keeps all places, shows those near `eye`. */
-function flock(mesh, reach, stage) {
+function flock(mesh, sight, stage) {
   const n = mesh.isBatchedMesh ? mesh.instanceCount : mesh.count, all = new Float32Array(n * 16), m = new THREE.Matrix4(), cells = new Map(), batch = mesh.isBatchedMesh, tint = !batch && mesh.instanceColor?.array.slice(), simple = mesh.userData.far; let twin = null;
   for (let i = 0; i < n; i++) { mesh.getMatrixAt(i, m); m.toArray(all, i * 16); const k = `${Math.floor(all[i * 16 + 12] / CELL)},${Math.floor(all[i * 16 + 14] / CELL)}`; cells.has(k) ? cells.get(k).push(i) : cells.set(k, [i]); }
-  const size = simple ? (mesh.geometry.boundingSphere ?? (mesh.geometry.computeBoundingSphere(), mesh.geometry.boundingSphere)).radius : 0, swap = size * 55; // metres at which nobody can tell the simple shape any more
+  const size = batch ? 0 : (mesh.geometry.boundingSphere ?? (mesh.geometry.computeBoundingSphere(), mesh.geometry.boundingSphere)).radius, swap = simple ? size * 55 : Infinity, reach = batch ? sight : Math.min(sight, Math.max(45, size * SMALL)); // metres at which nobody can tell the simple shape any more
   if (!batch) { mesh.frustumCulled = false; if (simple) { twin = new THREE.InstancedMesh(simple, mesh.material, n); if (tint) { twin.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); } Object.assign(twin, { castShadow: mesh.castShadow, receiveShadow: mesh.receiveShadow, renderOrder: mesh.renderOrder, frustumCulled: false, count: 0 }); twin.userData.loose = true; stage.add(twin); } }
   const put = (to, j, i, k) => { const a = to.instanceMatrix.array; for (let q = 0; q < 16; q++) a[j * 16 + q] = q < 12 ? all[i * 16 + q] * k : all[i * 16 + q]; if (tint) for (let q = 0; q < 3; q++) to.instanceColor.array[j * 3 + q] = tint[i * 3 + q]; };
   const sent = (to, c) => { to.count = c; to.visible = c > 0; if (!c) return; to.instanceMatrix.clearUpdateRanges(); to.instanceMatrix.addUpdateRange(0, c * 16); to.instanceMatrix.needsUpdate = true; if (tint) { to.instanceColor.clearUpdateRanges(); to.instanceColor.addUpdateRange(0, c * 3); to.instanceColor.needsUpdate = true; } };
