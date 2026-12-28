@@ -5,7 +5,7 @@ const HOME = dirname(dirname(fileURLToPath(import.meta.url))), make = async (thi
 
 test('two hundred after the player: they arrive, keep apart and stay cheap', async () => {
   const sim = await make([{ id: 'wall', box: [30, 2, 0.6], at: [0, 1, -8] }, { id: 'foe', kind: 'walker', at: [-20, 0, -30], repeat: { count: [20, 1, 10], step: [2, 0, 1.5] }, speed: 5 }]); for (const id of sim.ids('foe')) sim.walk(id, 'player');
-  const t = performance.now(); for (let i = 0; i < 900; i++) sim.step(); const ms = (performance.now() - t) / 900; assert.ok(ms < 12 * (process.env.DANGO_LIGHT ? 5 : 1) /* a rented computer of unknown speed */, `${ms.toFixed(1)} ms per step`); assert.ok(sim.near('player', 9, 'walker').length > 150, `${sim.near('player', 9, 'walker').length} arrived`);
+  const t = process.cpuUsage(); for (let i = 0; i < 900; i++) sim.step(); const { user, system } = process.cpuUsage(t), ms = (user + system) / 9e5; /* work, not waiting for a busy computer */ assert.ok(ms < 12 * (process.env.DANGO_LIGHT ? 5 : 1) /* a rented computer of unknown speed */, `${ms.toFixed(1)} ms per step`); assert.ok(sim.near('player', 9, 'walker').length > 150, `${sim.near('player', 9, 'walker').length} arrived`);
 });
 test('somebody far away looks for a way in small pieces: no step casts thousands of rays', async () => {
   const sim = await make([{ id: 'plain', box: [20, 1, 300], at: [0, -0.5, -120] }, { id: 'wall', box: [12, 3, 0.6], at: [0, 1.5, -130], repeat: { count: [1, 1, 4], step: [0, 0, 30] } }, { id: 'foe', kind: 'walker', at: [0, 0, -140], speed: 6 }]); let rays = 0, most = 0; const own = sim.world.castRay; sim.world.castRay = function (...a) { rays++; return own.apply(this, a); }; sim.walk('foe', 'player');

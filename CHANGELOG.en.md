@@ -50,6 +50,8 @@ Speed
 - `"look": "light"` for phones and old computers.
 
 Fixed
+- Posts, beams and single boards no longer show seams across them, and bark runs along trunk and branches.
+- A dotted hole in leaves when the camera looked away from the player.
 - Phones: own buttons on the left half did not answer, a third row of buttons lay off the screen, the map covered the laps.
 - Enemies never again took a way that a crate had once blocked; errors after minimising the window; blurred picture after moving to another screen.
 - Far oaks without leaves, no sound on touch phones, deep valleys taken for falling out of the world, snow patterns sliding over cars, a frozen white sea, results that differed between Node and the browser, and others: see the Chinese changelog.

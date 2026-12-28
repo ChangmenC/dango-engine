@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import { Fn, uv, vec2, vec3, float, mix, smoothstep, instance, attribute, positionLocal, positionWorld, normalLocal, sin, time, color, hash, instanceIndex, floor, fract, length, log2, fwidth, transformNormalToView, normalize, texture, varying } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rnd } from './art.js';
-import { relief } from './surfaces.js';
+import { grain, relief } from './surfaces.js';
 import { pile } from './crowd.js';
 
 const kept = {}; // materials are built once, also when the scene is built again
@@ -26,7 +26,7 @@ export function oaks(stage, list, renderer, wide = false /* for a world without 
   }
   const m = kept.leaf ?? new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.8, alphaTest: 0.45 }), map = texture(kept.bunch ??= bunch(), uv()), tone = attribute('tone', 'float');
   /* far away: every third bunch, drawn larger */ const few = leaves.filter((_, i) => i % 3 === 0).map((g) => { const f = g.clone(), p = f.attributes.position, c = new THREE.Vector3(); for (let k = 0; k < 4; k++) c.add(v.fromBufferAttribute(p, k)); c.multiplyScalar(0.25); for (let k = 0; k < 4; k++) { v.fromBufferAttribute(p, k).sub(c).multiplyScalar(1.6).add(c); p.setXYZ(k, v.x, v.y, v.z); } return f; });
-  const mesh = new THREE.InstancedMesh(mergeGeometries(leaves), m, list.length), stem = mergeGeometries(wood), bark = kept.bark ??= relief(renderer, new THREE.MeshStandardMaterial(), 'wood', '#6b5140', true), trunk = wide ? new THREE.InstancedMesh(stem, bark, list.length) : pile(list.map(() => stem), bark).mesh, o = new THREE.Object3D(), c = new THREE.Color();
+  const mesh = new THREE.InstancedMesh(mergeGeometries(leaves), m, list.length), stem = mergeGeometries(wood), _ = grain(stem) /* bark runs up the trunk and out along every branch */, bark = kept.bark ??= relief(renderer, new THREE.MeshStandardMaterial(), 'wood', '#6b5140', true), trunk = wide ? new THREE.InstancedMesh(stem, bark, list.length) : pile(list.map(() => stem), bark).mesh, o = new THREE.Object3D(), c = new THREE.Color();
   list.forEach(([x, y, z, s, tint], i) => { o.position.set(x, y, z); o.rotation.y = i * 2.4; o.scale.set(s * rnd(0.92, 1.08), s * rnd(0.92, 1.1), s * rnd(0.92, 1.08)); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); trunk.setMatrixAt(i, o.matrix); mesh.setColorAt(i, c.set(tint ?? '#5f9440')); });
   if (!kept.leaf) { const warm = mix(vec3(0.86, 0.95, 0.9), vec3(1.16, 1.04, 0.8), hash(floor(positionLocal.x.mul(9)).add(floor(positionLocal.z.mul(9)).mul(37)).add(900)));
   const green = map.r.div(map.a.max(0.2)).min(1); /* small versions of the picture have the black of the holes mixed in */ m.colorNode = vec3(green.mul(0.9).add(0.25)).mul(tone).mul(warm); m.opacityNode = map.a.mul(log2(fwidth(uv()).length().mul(256).max(1)).mul(0.2).add(1)); /* from afar the holes between the leaves would eat the tree */ m.emissiveNode = null;
