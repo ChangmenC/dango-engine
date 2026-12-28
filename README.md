@@ -183,6 +183,21 @@ dango diff before                 # 和改之前比，指出哪里变了
 
 ![十二人小战场](docs/media/frontier.webp)
 
+### 自己动手调
+
+开发时在游戏里按 F2，时间停住，点画面里的东西，拖滑块。位置、大小、颜色、跳力、天空和天气都是当场就变；点“确定”，改动只写回场景文件里的那几个数字。
+
+![按 F2 拖滑块，天气和天空当场变](docs/media/tune.webp)
+
+AI 拿不准的地方，也能反过来把几个滑块递给你：
+
+```
+dango knobs scene.json crate.box player.jump weather.rain sky     # 你按 F2 就看到这几项
+dango notes scene.json                                            # AI 读你调成了什么、写了什么话
+```
+
+打包出来的正式版里没有这套界面。
+
 ## 看演示
 
 ```bash

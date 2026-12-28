@@ -61,7 +61,7 @@ export function createWeather({ scene, sim, look }) {
   }
 
   // Surfaces: wet ground with puddles that mirror the scene, snow on everything that faces up.
-  const wet = W.wet, white = W.white, damp = u.wet.min(1), done = new WeakSet(), floors = [], filmed = new Map(), box = new THREE.Box3(); let mirror = null, level = 0;
+  const wet = W.wet, damp = u.wet.min(1), done = new WeakSet(), floors = [], filmed = new Map(), box = new THREE.Box3(); let mirror = null, level = 0;
   if (wet) {
     let area = 0; for (const t of sim.things.values()) if (t.box && !t.model && !t.hidden && t.kind === 'solid' && !t.move && t.box[0] * t.box[2] > area) { area = t.box[0] * t.box[2]; level = t.at[1] + t.box[1] / 2; }
     if (scene.models.length) { const p = scene.player.at, hit = sim.ray([p[0], p[1] + 0.5, p[2]], [0, -1, 0], 50, true); if (hit) level = p[1] + 0.5 - hit.distance; } // the ground may be part of a model
@@ -77,7 +77,7 @@ export function createWeather({ scene, sim, look }) {
   /** Ground that lies on the mirror level gets its own copy of the material, with reflections. */
   const lay = (o) => { if (!mirror || o.isInstancedMesh || Array.isArray(o.material) || !o.material.isMeshStandardMaterial || o.material.transparent) return; o.updateWorldMatrix(true, false); box.setFromObject(o); if (Math.abs(box.max.y - level) > 0.06 || Math.min(box.max.x - box.min.x, box.max.z - box.min.z) < 1) return; if (!filmed.has(o.material)) { if (DRY.has(o.material) && !done.has(o.material)) dry(o.material); const m = o.material.clone(); for (const k of ['colorNode', 'roughnessNode', 'normalNode', 'aoNode']) if (o.material[k]) m[k] = o.material[k]; /* undefined would break the shader */ filmed.set(o.material, m); cover(m, true); } o.material = filmed.get(o.material); floors.push(o); o.userData.floor = true; };
   const cover = (m, film = false) => {
-    if (done.has(m) || !m.isMeshStandardMaterial && !m.isMeshStandardNodeMaterial || m.transparent) return; done.add(m); dry(m); if (!wet && !white) return;
+    if (done.has(m) || !m.isMeshStandardMaterial && !m.isMeshStandardNodeMaterial || m.transparent) return; const white = m.userData.sea ? 0 : W.white; /* snow melts in the sea */ done.add(m); dry(m); if (!wet && !white) return;
     const snow = once(() => smoothstep(0.3, 0.46, normalWorld.y.add(mx_noise_float(positionWorld.mul(3.4)).mul(0.13))).mul(open()).mul(smoothstep(0, 0.25, u.white.mul(1.25).sub(mx_noise_float(positionWorld.xz.mul(0.8)).mul(0.6).add(0.5).clamp(0, 1))))); // it settles in patches that grow together
     m.setupDiffuseColor = function (b) { N.setupDiffuseColor.call(this, b); if (wet) diffuseColor.rgb.mulAssign(mix(1, mix(0.72, 0.5, puddle()), open().mul(damp))); if (white) diffuseColor.rgb.assign(mix(diffuseColor.rgb, vec3(0.8, 0.87, 0.96), snow())); };
     let rough = m.roughnessNode ?? materialRoughness; if (wet) rough = mix(rough, mix(rough.mul(0.5), 0.05, puddle()), open().mul(damp)); if (white) rough = mix(rough, 0.85, snow()); m.roughnessNode = rough;

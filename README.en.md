@@ -179,6 +179,21 @@ It can carry bigger things too. This small twelve-player battle, with capture po
 
 ![A small twelve-player battle](docs/media/frontier.webp)
 
+### Tune it by hand
+
+While you develop, press F2 in the game: time stands still, click a thing, drag the sliders. Place, size, colour, jump, sky and weather change at once; "Keep" writes back only those numbers of the scene file. The panel follows the scene's `"lang"`.
+
+![F2: weather and sky follow the sliders](docs/media/tune.webp)
+
+The agent can also hand you the sliders it is unsure about:
+
+```
+dango knobs scene.json crate.box player.jump weather.rain sky     # you see just these after F2
+dango notes scene.json                                            # the agent reads what you set and wrote
+```
+
+A packed game contains none of this.
+
 ## See it yourself
 
 ```bash

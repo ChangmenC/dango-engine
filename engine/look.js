@@ -70,7 +70,7 @@ export async function createLook(scene, container, files) {
     main.contextNode = builtinAOContext(mix(float(1), soft.getTextureNode().sample(screenUV).r, corners)); const others = drawn || costly; for (const n of [occ, soft, ...(others ? [] : [pre])]) { const own = n.updateBefore.bind(n); n.updateBefore = (f) => corners.value ? own(f) : undefined; } }
   }
   if (film) { optics = film.lens({ main, pre, look, camera, sunDir, tint: u.light }); out = optics.light(out); }
-  if (look.bloom) out = out.add(softGlow(main.getTextureNode()).mul(0.18 * look.bloom));
+  const glow = look.bloom ? uniform(0.18 * look.bloom) : null; if (glow) out = out.add(softGlow(main.getTextureNode()).mul(glow));
   if (optics) out = optics.camera(out);
   // One finished picture per art style the scene can have; only the one in use is drawn.
   const shows = new Map(); for (const style of styles) { const p = new THREE.RenderPipeline(renderer); let o = look.contrast && !style ? graded(out, u.contrast) : out; if (optics) o = optics.last(o); if (style) { p.outputColorTransform = false; o = (await import('./style.js')).restyle(style, o, pre, renderer); } p.outputNode = o; shows.set(style, p); }
@@ -85,7 +85,7 @@ export async function createLook(scene, container, files) {
   const settle = () => { for (const k in now) if (typeof now[k] === 'number') u[k].value = now[k]; sun.position.copy(now.sun); sun.intensity = now.power; hemi.intensity = now.fill * view.open; if (!taken) stage.environmentIntensity = now.env; renderer.toneMappingExposure = now.exposure; };
   /** What shiny things mirror and the light of the sky follow. */
   const reflectNow = () => { if (taken) surroundings(view.mirror, view.open); else if (!shot) lens0.fromScene(dome, 0.02, 0.1, 100, { renderTarget: around }); };
-  let turns = 0; const view = { shows, main, calm, open: 1, surroundings, renderer, stage, camera, sun, pipeline, preset, now, u, any, most, sunDir, hemi, flash, ambient: look.ambient, fogColor: air, thin, focus: new THREE.Vector3(), optics, fov(degrees) { lens = degrees; resize(); }, render: () => { if (thrift) sun.shadow.needsUpdate = ++turns % 2 === 0; pipeline.render(); }, tick() {}, turn() {}, rehearse() {},
+  let turns = 0; const view = { shows, main, calm, glow, open: 1, surroundings, renderer, stage, camera, sun, pipeline, preset, now, u, any, most, sunDir, hemi, flash, ambient: look.ambient, fogColor: air, thin, focus: new THREE.Vector3(), optics, fov(degrees) { lens = degrees; resize(); }, render: () => { if (thrift) sun.shadow.needsUpdate = ++turns % 2 === 0; pipeline.render(); }, tick() {}, turn() {}, rehearse() {},
     /** Weak PC: after 1.5 seconds below 50 fps, save on what is slow. Processor (busy: milliseconds our own code took): shadows every other frame, then no contact shadows. Graphics card: lower the resolution one step, at most twice. */
     pace(dt, busy = 0) { seen++; work += busy; since += dt; if (since < 1.5 || seen < 10) return; const rate = seen / since, own = work / seen > 9; /* our own code is what takes so long */ if (rate < (own ? 56 : 50) && document.hasFocus()) { if (own && thrift < 2) view.save(thrift + 1); else if (rate < 50 && quality > (phone ? 0.45 : 0.6)) { quality -= 0.2; resize(); } } seen = work = since = 0; },
     /** 0: everything. 1: shadows every other frame. 2: also no contact shadows, which leaves out a whole pass over the scene. */
@@ -106,7 +106,7 @@ function softGlow(src) {
 
 /** Animated sea: ripples, sky reflection, drifting light lines. With `shore`, water gets clear and foamy where the ground is close below. */
 export function waterMaterial(shore = true) {
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.12, metalness: 0, envMapIntensity: 0.9, transparent: shore, depthWrite: !shore });
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.12, metalness: 0, envMapIntensity: 0.9, transparent: shore, depthWrite: !shore }); m.userData.sea = true;
   const p = positionWorld.xz, h = (q) => mx_noise_float(vec3(q.x.mul(0.55), q.y.mul(0.8), time.mul(0.45))).mul(0.6).add(mx_noise_float(vec3(q.x.mul(1.9).add(time.mul(0.3)), q.y.mul(2.3), time.mul(0.7))).mul(0.22));
   const e = 0.12, near = smoothstep(90, 15, positionWorld.sub(cameraPosition).length()), a = h(p);
   const slope = vec2(h(p.add(vec2(e, 0))).sub(a), h(p.add(vec2(0, e))).sub(a)).div(e).mul(near.mul(0.16).add(0.02));

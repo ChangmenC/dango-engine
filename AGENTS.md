@@ -58,6 +58,6 @@ export function tick(sim, input) { // 60 times per second; no Math.random, no Da
 3. the object name, which works in every program: `-col -hull -box -nocol -water -rigid -colonly -convcolonly `-coin -goal -hazard -spring -checkpoint`, or in front of it `COL_ UCX_ UBX_` (invisible collision shapes); 4. otherwise the exact mesh.
 Part ids are `model/objectName`.
 
-Tuning with the person (needs the `debug` folder): `dango knobs scene.json crate.box player.jump` puts those sliders into the game (they press F2); `dango notes scene.json` prints what they set or wrote.
+Tuning with the person (needs the `debug` folder): `dango knobs scene.json crate.box player.jump weather.rain sky style` puts those sliders into the game (they press F2); `dango notes scene.json` prints what they set or wrote.
 
 Finished: `dango pack scene.json game.html` makes one file that plays with a double click and on phones, without debug code.
