@@ -66,8 +66,8 @@ export async function createLook(scene, container, files) {
   const film = costly ? await import('./lens.js') : null; let pre = null, optics = null; const corners = uniform(1); if (look.ao || drawn || costly) {
     pre = pass(stage, camera, { samples: 0 }); pre.transparent = false; pre.setResolutionScale(drawn || costly ? 1 : 0.5); pre.setMRT(film ? film.notes(look) : mrt({ output: normalView }));
     if (look.ao) {
-    const n = pre.getTextureNode(), d = pre.getTextureNode('depth'), occ = ao(d, n, camera); occ.radius.value = 0.6; occ.samples.value = 10; const soft = bilateralBlur(occ.getTextureNode(), null, 3, 0.25);
-    main.contextNode = builtinAOContext(mix(float(1), soft.getTextureNode().sample(screenUV).r, corners)); const others = drawn || costly; for (const n of [occ, soft, ...(others ? [] : [pre])]) { const own = n.updateBefore.bind(n); n.updateBefore = (f) => corners.value ? own(f) : undefined; } }
+    const n = pre.getTextureNode(), d = pre.getTextureNode('depth'), occ = ao(d, n, camera); occ.radius.value = 0.6; occ.samples.value = 10; const soft = bilateralBlur(occ.getTextureNode(), null, 3, 0.8);
+    main.contextNode = builtinAOContext(mix(float(1), soft.getTextureNode().sample(screenUV).r, corners)); const others = drawn || costly; for (const n of [occ, soft]) { const own = n.setup.bind(n); let made = null; n.setup = (b) => made ??= own(b); } /* every new material asks for it again, and Three.js would build both shaders anew each time */ for (const n of [occ, soft, ...(others ? [] : [pre])]) { const own = n.updateBefore.bind(n); n.updateBefore = (f) => corners.value ? own(f) : undefined; } }
   }
   if (film) { optics = film.lens({ main, pre, look, camera, sunDir, tint: u.light }); out = optics.light(out); }
   const glow = look.bloom ? uniform(0.18 * look.bloom) : null; if (glow) out = out.add(softGlow(main.getTextureNode()).mul(glow));
@@ -80,7 +80,7 @@ export async function createLook(scene, container, files) {
   let lens = 50; const resize = () => { renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.25 : 1.5) * look.resolution * quality); renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? Math.min(90, lens + 16) : lens; /* upright phone: show more to the sides */ camera.updateProjectionMatrix(); };
   addEventListener('resize', resize); resize();
   /** Looks around once from a point; everything shiny then mirrors the real place instead of only the sky. */
-  const mirrorEye = new THREE.PMREMGenerator(renderer); let taken = null; const surroundings = (at, open = 1) => { view.open = open; view.mirror = at; const rain = []; stage.traverse((o) => { if (o.visible && (o.isPoints || o.isSprite || o.userData.fx && o.isInstancedMesh)) { rain.push(o); o.visible = false; } }); stage.environment = around.texture; stage.environmentIntensity = now.env; const made = mirrorEye.fromScene(stage, 0, 0.25, 150, { size: 512, position: new THREE.Vector3(...at), renderTarget: taken }); taken = made; for (const o of rain) o.visible = true; stage.environment = made.texture; stage.environmentIntensity = 0.7 + 0.3 * look.ambient; hemi.intensity = now.fill * open; /* under a roof the sky gives no light */ };
+  const mirrorEye = new THREE.PMREMGenerator(renderer); let taken = null; const surroundings = (at, open = 1) => { view.open = open; view.mirror = at; const rain = []; stage.traverse((o) => { if (o.visible && (o.isPoints || o.isSprite || o.userData.fx && o.isInstancedMesh || renderer.samples && [o.material].flat().some((m) => m?.userData.deep))) { rain.push(o); o.visible = false; } }); stage.environment = around.texture; stage.environmentIntensity = now.env; const made = mirrorEye.fromScene(stage, 0, 0.25, 150, { size: 512, position: new THREE.Vector3(...at), renderTarget: taken }); taken = made; for (const o of rain) o.visible = true; stage.environment = made.texture; stage.environmentIntensity = 0.7 + 0.3 * look.ambient; hemi.intensity = now.fill * open; /* under a roof the sky gives no light */ };
   /** The numbers of `now` take effect. */
   const settle = () => { for (const k in now) if (typeof now[k] === 'number') u[k].value = now[k]; sun.position.copy(now.sun); sun.intensity = now.power; hemi.intensity = now.fill * view.open; if (!taken) stage.environmentIntensity = now.env; renderer.toneMappingExposure = now.exposure; };
   /** What shiny things mirror and the light of the sky follow. */
@@ -113,7 +113,7 @@ export function waterMaterial(shore = true) {
   m.normalNode = transformNormalToView(normalize(vec3(slope.x.negate(), 1, slope.y.negate())));
   const cell = mx_worley_noise_vec2(vec3(p.x.mul(0.3), p.y.mul(0.3), time.mul(0.12))), line = smoothstep(0.09, 0.02, cell.y.sub(cell.x)).mul(near).mul(0.3);
   const lines = shore ? line.mul(0.35) : line, open = mix(mix(color('#0f74b8'), color('#35b4d6'), mx_noise_float(p.mul(0.09)).mul(0.5).add(0.4)), color('#d8f6ff'), lines);
-  if (!shore) { m.colorNode = open; return m; }
+  if (!shore) { m.colorNode = open; return m; } m.userData.deep = true;
   const gap = viewportLinearDepth.sub(linearDepth()).mul(cameraFar.sub(cameraNear)), thick = gap.lessThan(0).select(float(50), gap), /* below 0: edge pixel of something in front, not shallow water */ foam = smoothstep(0.34, 0.12, thick.add(a.mul(0.22)));
   m.colorNode = mix(mix(color('#4fd8cc'), open, smoothstep(0.3, 5, thick)), color('#ffffff'), foam.mul(0.9));
   m.opacityNode = mix(smoothstep(0, 5, thick).mul(0.56).add(0.4), float(0.9), foam);

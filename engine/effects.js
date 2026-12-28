@@ -6,7 +6,8 @@ import { common } from './still.js';
 const POOL = 12;
 const fx = (o) => { o.userData.fx = true; o.castShadow = o.receiveShadow = false; return o; };
 /** 0 when something solid is right behind: hides the hard line where a soft card cuts through a wall. */
-const soft = (d) => smoothstep(0, d, viewportLinearDepth.sub(linearDepth()).mul(cameraFar.sub(cameraNear)));
+/** `deep` marks materials that read the depth picture: they stay out of the photograph shiny things mirror, which has a depth of another kind. */
+const deep = (m) => { m.userData.deep = true; return m; }, soft = (d) => smoothstep(0, d, viewportLinearDepth.sub(linearDepth()).mul(cameraFar.sub(cameraNear)));
 
 /** Data for each copy in one draw call. */
 const each = (g, name, size, rows) => { g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(rows.flat()), size)); return attribute(name, size === 4 ? 'vec4' : 'vec3'); };
@@ -15,7 +16,7 @@ function plume(stage, list, { n, life, rise, spread, size, tint, alpha, add, wob
   const cards = new THREE.PlaneGeometry(1, 1), here = each(cards, 'source', 4, list.flatMap((t) => Array(n).fill([...t.at, t.size]))), s = here.w, m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending }), id = instanceIndex.mod(n), r = vec4(hash(id), hash(id.add(70001)), hash(id.add(140009)), hash(id.add(210011)));
   const k = fract(time.div(life).mul(r.w.mul(0.5).add(0.75)).add(r.x)), a = r.y.mul(6.283), out = r.z.sqrt().mul(s.mul(spread)), sway = vec2(mx_noise_float(vec3(r.x.mul(90), time.mul(0.9), k.mul(2))), mx_noise_float(vec3(r.y.mul(90), time.mul(0.9), k.mul(2).add(9)))).mul(s.mul(wobble)).mul(k);
   const at = here.xyz.add(vec3(cos(a).mul(out).add(sway.x), k.mul(s.mul(rise)), sin(a).mul(out).add(sway.y))), f = normalize(cameraPosition.sub(at)), right = normalize(cross(vec3(0, 1, 0), f)), up = cross(f, right), turn = tall ? sway.x.mul(0.8) : r.z.mul(6.283).add(time.mul(r.x.sub(0.5))), w = size(k, r).mul(s), g = positionGeometry, q = vec2(g.x.mul(cos(turn)).sub(g.y.mul(sin(turn))), g.x.mul(sin(turn)).add(g.y.mul(cos(turn))));
-  m.positionNode = at.add(right.mul(q.x).mul(w)).add(up.mul(tall ? q.y.mul(tall) : q.y).mul(w)); const K = varying(k), R = varying(r.x), p = g.xy.mul(2); m.colorNode = tint(K, R); m.opacityNode = (shape ?? ((p) => pow(smoothstep(1, 0, length(p)), 1.5)))(p, K, R).mul(alpha(K, R)).mul(soft(varying(s.mul(0.3))));
+  deep(m).positionNode = at.add(right.mul(q.x).mul(w)).add(up.mul(tall ? q.y.mul(tall) : q.y).mul(w)); const K = varying(k), R = varying(r.x), p = g.xy.mul(2); m.colorNode = tint(K, R); m.opacityNode = (shape ?? ((p) => pow(smoothstep(1, 0, length(p)), 1.5)))(p, K, R).mul(alpha(K, R)).mul(soft(varying(s.mul(0.3))));
   const mesh = fx(new THREE.Mesh(cards, m)); mesh.count = n * list.length; mesh.frustumCulled = false; mesh.renderOrder = 4; stage.add(mesh); return mesh;
 }
 const cloudy = (p, K, R) => smoothstep(1, 0.2, length(p)).mul(mx_noise_float(vec3(p.mul(1.6), R.mul(50).add(K.mul(2)))).mul(0.6).add(0.6));
@@ -48,7 +49,7 @@ const MAKE = {
       for (let i = 0; i < 12; i++) { const p = cameraPosition.add(d.mul(from.add(step.mul(j.add(i))))), q = o.add(v.mul(from.add(step.mul(j.add(i))))), rim = smoothstep(0.5, 0.36, q.x.abs()).mul(smoothstep(0.5, 0.36, q.y.abs())); sum.addAssign(rim.mul(q.z.oneMinus().max(0)).mul(mx_noise_float(vec3(p.x.mul(0.9), p.y.mul(0.9).sub(time.mul(0.08)), p.z.mul(0.9))).mul(0.4).add(0.8))); }
       return vec4((t.color ? color(t.color) : look.u.light).mul(sum.mul(step).mul(0.55 * t.size)), 1);
     })();
-    const o = fx(new THREE.Mesh(g, m)); o.matrixAutoUpdate = false; o.matrix.copy(M); o.renderOrder = 4; o.frustumCulled = false; stage.add(o);
+    const o = fx(new THREE.Mesh(g, deep(m))); o.matrixAutoUpdate = false; o.matrix.copy(M); o.renderOrder = 4; o.frustumCulled = false; stage.add(o);
   } },
 };
 
@@ -74,7 +75,7 @@ function aimed(stage, l, wave) {
   else if (l.to) { p = new THREE.SpotLight(l.color, 0, l.reach, Math.min(80, l.angle) * Math.PI / 180, 0.45, 1.4); p.target.position.fromArray(l.to); stage.add(p.target); } else p = new THREE.PointLight(l.color, 0, l.reach, 1.6);
   p.position.fromArray(l.at); if (l.panel) p.lookAt(...l.to); if (l.shadow && !l.panel) { p.castShadow = true; p.shadow.mapSize.set(1024, 1024); p.shadow.camera.near = 0.08; p.shadow.camera.far = l.reach; p.shadow.bias = -0.0006; p.shadow.normalBias = 0.03; p.shadow.radius = 3; } p.lamp = l; stage.add(p);
   if (l.beam && !l.panel) { // the air inside the cone
-    const len = l.reach * 0.85, r = Math.tan(Math.min(80, l.angle) * Math.PI / 180) * len, m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }), k = varying(positionGeometry.y.negate().div(len)); m.colorNode = color(l.color).mul(wave); m.opacityNode = pow(dot(normalView, positionViewDirection).abs(), 2.2).mul(pow(k.oneMinus().max(0), 1.6)).mul(mx_noise_float(positionWorld.mul(1.3).add(vec3(0, time.mul(-0.12), 0))).mul(0.3).add(0.85)).mul(0.3 * l.beam).mul(soft(0.6));
+    const len = l.reach * 0.85, r = Math.tan(Math.min(80, l.angle) * Math.PI / 180) * len, m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }), k = varying(positionGeometry.y.negate().div(len)); deep(m).colorNode = color(l.color).mul(wave); m.opacityNode = pow(dot(normalView, positionViewDirection).abs(), 2.2).mul(pow(k.oneMinus().max(0), 1.6)).mul(mx_noise_float(positionWorld.mul(1.3).add(vec3(0, time.mul(-0.12), 0))).mul(0.3).add(0.85)).mul(0.3 * l.beam).mul(soft(0.6));
     const o = fx(new THREE.Mesh(new THREE.ConeGeometry(r, len, 48, 1, true).translate(0, -len / 2, 0), m)); o.position.fromArray(l.at); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), new THREE.Vector3(...l.to).sub(o.position).normalize()); o.renderOrder = 4; stage.add(o);
   } return p;
 }
@@ -86,7 +87,7 @@ export function createEffects({ scene, look, pics }) {
   const sorts = new Map(); for (const t of scene.effects) if (t.kind === 'picture') poster(stage, t, pics.get(t.file)); else if (t.kind === 'neon') neonSign(stage, t, waves.get(list.find((l) => l.id === t.id)) ?? float(1)); else if (t.kind === 'effect') { const k = `${t.effect}|${t.color ?? ''}`; sorts.has(k) ? sorts.get(k).push(t) : sorts.set(k, [t]); }
   for (const l of sorts.values()) MAKE[l[0].effect](stage, l, look);
   // A soft glow around each lamp; it grows with fog and rain.
-  const halos = list.filter((l) => l.halo && !l.panel); let shine = null; if (halos.length) { const card = new THREE.PlaneGeometry(1, 1), here = each(card, 'source', 4, halos.map((l) => [...l.at, l.reach * 0.42 * l.halo])), tone = each(card, 'tone', 3, halos.map(() => [0, 0, 0])), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }), c = here.xyz, f = normalize(cameraPosition.sub(c)), right = normalize(cross(vec3(0, 1, 0), f)), g = positionGeometry, s = here.w; m.positionNode = c.add(right.mul(g.x).add(cross(f, right).mul(g.y)).mul(s)).add(f.mul(0.15)); m.colorNode = varying(tone); m.opacityNode = pow(smoothstep(1, 0, length(g.xy.mul(2))), 3).mul(haze).mul(soft(0.5)); const o = fx(new THREE.Mesh(card, m)); o.count = halos.length; o.frustumCulled = false; o.renderOrder = 3; stage.add(o);
+  const halos = list.filter((l) => l.halo && !l.panel); let shine = null; if (halos.length) { const card = new THREE.PlaneGeometry(1, 1), here = each(card, 'source', 4, halos.map((l) => [...l.at, l.reach * 0.42 * l.halo])), tone = each(card, 'tone', 3, halos.map(() => [0, 0, 0])), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }), c = here.xyz, f = normalize(cameraPosition.sub(c)), right = normalize(cross(vec3(0, 1, 0), f)), g = positionGeometry, s = here.w; deep(m).positionNode = c.add(right.mul(g.x).add(cross(f, right).mul(g.y)).mul(s)).add(f.mul(0.15)); m.colorNode = varying(tone); m.opacityNode = pow(smoothstep(1, 0, length(g.xy.mul(2))), 3).mul(haze).mul(soft(0.5)); const o = fx(new THREE.Mesh(card, m)); o.count = halos.length; o.frustumCulled = false; o.renderOrder = 3; stage.add(o);
     const own = halos.map((l) => new THREE.Color(l.color)), data = card.attributes.tone; data.setUsage(THREE.DynamicDrawUsage); shine = () => { halos.forEach((l, i) => { const w = waves.get(l).value, c = own[i]; data.setXYZ(i, c.r * w, c.g * w, c.b * w); }); data.needsUpdate = true; }; }
   // Real light sources cost time per pixel, so a fixed number of them serves the lamps nearest to the player.
   const special = list.filter((l) => l.to || l.shadow).slice(0, 8).map((l) => aimed(stage, l, waves.get(l))), many = list.filter((l) => !special.some((p) => p.lamp === l));

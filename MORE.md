@@ -23,7 +23,7 @@ First person: `"player": { "hold": [ { "box": [0.06,0.1,0.5], "at": [0.22,-0.2,-
 `"player": { "model": "hero.glb", "turn": 0 }` or `"color": "#4f8df5"` for the built-in one. `height` 1.5 (eyes at 88 %; first person looks better with 1.9).
 `"camera"`: `"orbit": true` right mouse button, Q/E or swipe turns the view; `"fov": 50`; `"first": true, "look": [x,y,z]` first person with mouse look and a dot, starts looking at that place. `sim.aim` direction, `sim.eye` place, `sim.look(50)` -> { id, distance } of what is aimed at. In `play`/`shot`: `"look foe.0; action 1; forward 30"` (look also takes x,y,z; forward then means towards it).
 
-`"walk": false`: no built-in walking, gravity or walls; the player goes only where logic.js puts it (`sim.player.velocity = [..]` each frame, or teleport): cars, ships, planes, board games. `"hidden": true`: not drawn.
+`"walk": false`: no built-in walking, gravity or walls; the player goes only where logic.js puts it (`sim.player.velocity = [..]` each frame, or teleport): ships, planes, board games (cars: `dango cars`). `"hidden": true`: not drawn.
 
 ## Rules
 - `input` in tick/before: `{ x: -1..1 (right +), z: -1..1 (forward is -1), jump, action, <own keys> }`, always complete.

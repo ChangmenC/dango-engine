@@ -2,11 +2,11 @@
 import { curveOf } from './curve.js';
 import { hills, landOf } from './land.js';
 import { WORDS } from './words.js';
-export const KINDS = ['solid', 'coin', 'goal', 'hazard', 'checkpoint', 'spring', 'trigger', 'decor', 'light', 'neon', 'effect', 'picture', 'walker', 'strip', 'land'];
+export const KINDS = ['solid', 'coin', 'goal', 'hazard', 'checkpoint', 'spring', 'trigger', 'decor', 'light', 'neon', 'effect', 'picture', 'walker', 'car', 'strip', 'land'];
 export const SKINS = ['plain', 'grass', 'planks', 'crate', 'stone', 'tiles', 'asphalt', 'brick', 'wood', 'plaster', 'tatami', 'snow', 'glass', 'building', 'cobble', 'concrete', 'metal', 'roof', 'dirt', 'sand'];
 export const DECOR = ['tree', 'pine', 'bush', 'rock', 'flower', 'sign', 'crate', 'island', 'lamp', 'lantern', 'bench', 'plant', 'cabin', 'oak'];
 export const BACKDROPS = ['islands', 'sea', 'clouds', 'mountains', 'city', 'none'];
-const TOP = ['name', 'gravity', 'killY', 'player', 'camera', 'sky', 'weather', 'style', 'backdrop', 'hint', 'look', 'models', 'things', 'logic', 'view', 'keys', 'sound', 'win', 'next', 'assets', 'timer', 'labels', 'figures', 'moods', 'lang'];
+const TOP = ['name', 'gravity', 'killY', 'player', 'camera', 'sky', 'weather', 'style', 'backdrop', 'hint', 'look', 'models', 'things', 'logic', 'view', 'keys', 'sound', 'win', 'next', 'assets', 'timer', 'labels', 'figures', 'moods', 'lang', 'track', 'map'];
 const TAKEN = ['x', 'z', 'jump', 'action', 'right', 'left', 'forward', 'back', 'wait'];
 export const SKIES = ['day', 'sunset', 'overcast', 'dawn', 'dusk', 'night', 'city', 'storm', 'snow'];
 export const WEATHER = ['rain', 'snow', 'fog', 'petals', 'leaves', 'fireflies', 'dust', 'lightning', 'wet', 'cover', 'wind'], STORM = { rain: 1.5, lightning: 1, wind: 0.8 };
@@ -26,8 +26,10 @@ export const BODY = { tree: [0.22, 2], pine: [0.22, 2.4], oak: [0.3, 3], lamp: [
 const STRIP = ['id', 'kind', 'path', 'loop', 'along', 'width', 'thick', 'side', 'lift', 'from', 'to', 'every', 'dash', 'color', 'skin', 'finish', 'picture', 'water', 'solid', 'hidden', 'friction', 'bounce'], ROW = ['along', 'every', 'side', 'lift', 'from', 'to', 'spread', 'scatter', 'in', 'away'], LAND = ['id', 'kind', 'size', 'at', 'hills', 'wave', 'seed', 'edge', 'flat', 'blend', 'cell', 'skin', 'color', 'friction'];
 const LIGHT = ['id', 'kind', 'at', 'color', 'power', 'reach', 'flicker', 'halo', 'repeat'], EXTRA = { light: [...LIGHT, 'to', 'angle', 'shadow', 'panel', 'beam'], picture: ['id', 'kind', 'at', 'repeat', 'file', 'size', 'yaw', 'pitch', 'glow'], neon: [...LIGHT, 'text', 'size', 'yaw', 'down', 'board'], effect: [...LIGHT, 'effect', 'size', 'yaw', 'box'] };
 const MODEL = ['id', 'file', 'from', 'at', 'yaw', 'scale', 'collider', 'play', 'finish'], WALKER = ['id', 'kind', 'at', 'yaw', 'color', 'repeat', 'model', 'turn', 'height', 'radius', 'speed', 'harm', 'path', 'figure'];
+const CAR = ['id', 'kind', 'at', 'yaw', 'color', 'finish', 'body', 'model', 'turn', 'size', 'mass', 'speed', 'power', 'grip', 'follow', 'side', 'repeat'];
+export const CARS = { sport: [1.84, 1.22, 4.3], hatch: [1.72, 1.5, 3.7], suv: [1.92, 1.78, 4.6], pickup: [1.94, 1.75, 5.1], van: [1.95, 2.1, 4.9] };
 const FIGURE = ['skin', 'hair', 'cloth', 'legs', 'boots', 'body', 'stance', 'parts'], SHAPE = { box: 3, sphere: 1, capsule: 2, cylinder: 3, cone: 2, torus: 2 }, PART = [...Object.keys(SHAPE), 'on', 'at', 'rot', 'scale', 'color', 'round', 'rough', 'metal', 'glow', 'mirror'], JOINTS = ['hips', 'torso', 'head', 'armL', 'armR', 'handL', 'handR', 'legL', 'legR', 'footL', 'footR'];
-const PLAYER = { at: [0, 1, 0], speed: 6, jump: 9, radius: 0.35, height: 1.5, coyote: 0.1, buffer: 0.12, model: null, figure: null, hold: null, turn: 0, color: '#ff7d3b', walk: true, hidden: false };
+const PLAYER = { at: [0, 1, 0], speed: 6, jump: 9, radius: 0.35, height: 1.5, coyote: 0.1, buffer: 0.12, model: null, figure: null, hold: null, turn: 0, color: '#ff7d3b', walk: true, hidden: false, drive: null };
 
 const dist = (a, b) => {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
@@ -38,13 +40,14 @@ const dist = (a, b) => {
 };
 const near = (word, list) => {
   const best = [...list].sort((a, b) => dist(word, a) - dist(word, b))[0];
-  return best && dist(word, best) <= 3 ? ` Did you mean "${best}"?` : ` Allowed: ${list.join(', ')}.`;
+  return best && dist(word, best) <= 3 ? ` Did you mean "${best}"?` : list.length ? ` Allowed: ${list.join(', ')}.` : ' This scene has none yet.';
 };
 const vec = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
 const glbName = (f) => typeof f !== 'string' || !/\.glb$/i.test(f) ? 'must be a .glb file next to the scene file. Convert other formats first: dango import <file>.' : /(^|[\\/])\.\.([\\/]|$)|^[\\/]|^\w:/.test(f) ? `"${f}" is outside the game folder; copy the file next to scene.json and use its name.` : null;
 
 /** Returns { scene, errors }. `scene` has every default filled in. */
-export function normalize(raw) {
+/** given: ids of strips that exist already, for what comes while playing. */
+export function normalize(raw, given = []) {
   const errors = [];
   const err = (where, msg) => errors.push(`${where}: ${msg}`);
   const keys = (obj, allowed, where) => { for (const k of Object.keys(obj)) if (!allowed.includes(k)) err(where, `unknown field "${k}".${near(k, allowed)}`); };
@@ -53,7 +56,7 @@ export function normalize(raw) {
   const scene = {
     name: raw.name ?? 'untitled', gravity: raw.gravity ?? -22, killY: raw.killY ?? -12, sky: raw.sky ?? 'day', look: { ...LOOK, ...(raw.look === 'light' || raw.look?.light ? LEAN : {}), ...(raw.look === 'cinema' || raw.look?.cinema ? CINEMA : {}), ...(typeof raw.look === 'object' ? raw.look : {}) },
     win: raw.win ?? 'goal', hint: raw.hint ?? '', backdrop: raw.backdrop ?? (raw.models?.length ? 'clouds' : 'islands'), logic: raw.logic ?? null, view: raw.view ?? null, keys: {}, sound: raw.sound ?? false, next: raw.next ?? null, files: [], timer: raw.timer ?? true, labels: raw.labels ?? {}, lang: raw.lang ?? 'zh', figures: { person: {}, ...(raw.figures ?? {}) },
-    camera: { offset: [0, 4.5, 10], ...(raw.camera ?? {}) }, player: { ...PLAYER, ...(raw.player ?? {}) }, models: [], things: [], strips: [], land: null, lights: [], effects: [], style: raw.style ?? null, moods: {},
+    camera: { offset: [0, 4.5, 10], ...(raw.camera ?? {}) }, player: { ...PLAYER, ...(raw.player ?? {}) }, models: [], things: [], strips: [], land: null, track: null, map: raw.map ?? null, lights: [], effects: [], style: raw.style ?? null, moods: {},
   };
   /** Weather as amounts, rain wets the ground. */
   const weather = (w, where) => { const all = w === 'storm' ? { ...STORM } : typeof w === 'string' ? { [w]: 1 } : { ...(w ?? {}) }; keys(all, WEATHER, where); for (const [k, v] of Object.entries(all)) if (!(v >= 0 && v <= 3)) err(`${where}.${k}`, 'must be an amount: 0 off, 1 normal, up to 3.'); if (all.rain) all.wet ??= 1; return all; };
@@ -66,8 +69,8 @@ export function normalize(raw) {
     if (m.exposure !== undefined && !(m.exposure > 0 && m.exposure <= 4)) err(`${where}.exposure`, 'must be a number above 0, 1 = as it is.'); if (m.seconds !== undefined && !(m.seconds >= 0)) err(`${where}.seconds`, 'must be 0 or more.'); if (m.how !== undefined && !WAYS.includes(m.how)) err(`${where}.how`, `use ${WAYS.join(', ')}.`);
   }
   if (!Number.isFinite(scene.gravity)) err('scene.gravity', 'must be one number, e.g. -22 (Y axis only).');
-  if (!['goal', 'all-coins', 'goal+all-coins', 'none'].includes(scene.win)) err('scene.win', 'use "goal", "all-coins", "goal+all-coins" or "none".');
-  keys(scene.camera, ['offset', 'orbit', 'fov', 'first', 'look'], 'scene.camera'); if (scene.camera.look && !vec(scene.camera.look)) err('scene.camera.look', 'must be [x, y, z], the place a first person player looks at first.'); if (scene.camera.first) scene.camera.fov ??= 75;
+  if (!['goal', 'all-coins', 'goal+all-coins', 'track', 'none'].includes(scene.win)) err('scene.win', 'use "goal", "all-coins", "goal+all-coins", "track" (all laps of "track" done) or "none".');
+  keys(scene.camera, ['offset', 'orbit', 'fov', 'first', 'look', 'chase'], 'scene.camera'); if (scene.camera.chase && scene.camera.first) err('scene.camera', 'use either "first" or "chase".'); if (![undefined, true, false].includes(scene.camera.chase)) err('scene.camera.chase', 'must be true or false; "offset" [aside, up, behind] says from where.'); if (scene.camera.look && !vec(scene.camera.look)) err('scene.camera.look', 'must be [x, y, z], the place a first person player looks at first.'); if (scene.camera.first) scene.camera.fov ??= 75;
   if (scene.next && (typeof scene.next !== 'string' || !/^[^\\/:]+\.json$/.test(scene.next))) err('scene.next', 'must be the name of the next level\'s .json file in the same folder.');
   const need = (f, where) => { const bad = glbName(f); if (bad) err(where, bad); else if (!scene.files.includes(f)) scene.files.push(f); };
   if (scene.camera.fov !== undefined && !(scene.camera.fov >= 15 && scene.camera.fov <= 110)) err('scene.camera.fov', 'must be degrees from 15 to 110.');
@@ -83,6 +86,7 @@ export function normalize(raw) {
   for (const k of ['gi', 'reflect', 'rays', 'blur', 'motion', 'flare', 'fringe', 'grain', 'vivid']) if (!(scene.look[k] >= 0 && scene.look[k] <= 3)) err(`scene.look.${k}`, 'must be an amount: 0 off, 1 normal, up to 3.'); if (!(Math.abs(scene.look.warm) <= 1)) err('scene.look.warm', 'must be from -1 (cold) to 1 (warm).'); if (!TONES.includes(scene.look.tone)) err('scene.look.tone', `use ${TONES.join(', ')}.`);
   if (!BACKDROPS.includes(scene.backdrop)) err('scene.backdrop', `use ${BACKDROPS.join(', ')}.`);
   style(scene.style, 'scene.style');
+  scene.camera.behind = raw.camera?.chase && vec(raw.camera.offset) ? raw.camera.offset : [0, 2.3, scene.player.drive || raw.things?.some?.((t) => t?.kind === 'car') ? 6.2 : 4.6]; // where a chasing camera is: aside, up, behind
   if (!vec(scene.camera.offset)) err('scene.camera.offset', 'must be [x, y, z].');
   keys(scene.player, Object.keys(PLAYER), 'scene.player');
   const onLand = (raw.things ?? []).some?.((t) => t?.kind === 'land'), flat2 = (v) => onLand && Array.isArray(v) && v.length === 2 && v.every(Number.isFinite); if (!vec(scene.player.at) && !flat2(scene.player.at)) err('scene.player.at', 'must be [x, y, z] of the FEET.');
@@ -134,7 +138,7 @@ export function normalize(raw) {
   const list = [], hash = (n) => { let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
   let ground = null; try { ground = errors.length ? null : landOf(scene); } catch { /* the reason is in errors */ }
   /** How far the "at" of a thing is above the ground it stands on. */
-  const up = (t) => (t.lift ?? 0) + (['decor', 'walker', 'effect'].includes(t.kind) ? 0 : t.box ? t.box[1] / 2 : t.sphere ?? (t.capsule ? t.capsule[1] / 2 : { coin: 0.9, goal: 1, checkpoint: 1, spring: 0.15 }[t.kind] ?? 0));
+  const up = (t) => (t.lift ?? 0) + (['decor', 'walker', 'effect', 'car'].includes(t.kind) ? 0 : t.box ? t.box[1] / 2 : t.sphere ?? (t.capsule ? t.capsule[1] / 2 : { coin: 0.9, goal: 1, checkpoint: 1, spring: 0.15 }[t.kind] ?? 0));
   const taken = (x, z, room) => scene.strips.some((s) => { if (!s.path || s.hidden) return false; try { const p = curveOf(scene, s.id).near([x, 0, z].map((v, a) => (a === 1 ? s.path[0][1] : v))), c = curveOf(scene, s.id).at(p.s).at; return Math.sqrt((c[0] - x) ** 2 + (c[2] - z) ** 2) < s.width / 2 + room; } catch { return false; } });
   if (two(raw.player?.at)) { if (ground) scene.player.at = [raw.player.at[0], +(ground.height(...raw.player.at) + 0.05).toFixed(3), raw.player.at[1]]; else if (!scene.land) err('scene.player.at', noLand); } for (const m of scene.models) if (two(m.at) && ground) m.at = [m.at[0], +ground.height(...m.at).toFixed(3), m.at[1]];
   for (let [i, t] of (raw.things ?? []).entries()) {
@@ -148,10 +152,10 @@ export function normalize(raw) {
       continue;
     }
     if (t.along !== undefined) { // a row of things along a strip: they stand on it, face along it, and on the left they look the other way
-      if (!scene.strips.some((o) => o.id === t.along)) { err(where, `"along" must name a strip.${near(String(t.along), scene.strips.map((o) => o.id))}`); continue; } const was = errors.length; span(t, where); if (t.at || r) err(where, 'use either "along" or "at" with "repeat"; "side" and "lift" move the row.'); if (t.spread !== undefined && !(t.spread >= 0)) err(where, '"spread" must be metres.'); if (errors.length > was) continue; let c = null; try { c = curveOf(scene, t.along); } catch { continue; }
-      const one = { ...t }, from = t.from ?? 0, to = Math.min(c.length, t.to ?? c.length), every = t.every ?? 5, ring = c.loop && t.from === undefined && t.to === undefined, count = ring ? Math.max(1, Math.round(c.length / every)) : Math.floor((to - from) / every + 1e-6) + 1, sides = [t.side ?? 0].flat(), spread = t.spread ?? 0; for (const k of ROW) delete one[k]; if (count * sides.length > 2000) { err(where, `would be ${count * sides.length} things (at most 2000); a larger "every" makes fewer.`); continue; }
+      if (!scene.strips.some((o) => o.id === t.along)) { err(where, `"along" must name a strip.${near(String(t.along), scene.strips.map((o) => o.id))}`); continue; } const was = errors.length, solo = Number.isFinite(t.at); span(t, where); if (t.at !== undefined && !solo || r) err(where, 'with "along", "at" is one number: metres from the start, for a single thing. Without it a row begins, and "side" and "lift" move it.'); if (t.spread !== undefined && !(t.spread >= 0)) err(where, '"spread" must be metres.'); if (errors.length > was) continue; let c = null; try { c = curveOf(scene, t.along); } catch { continue; }
+      const one = { ...t }, from = solo ? t.at : t.from ?? 0, to = solo ? t.at : Math.min(c.length, t.to ?? c.length), every = t.every ?? 5, ring = !solo && c.loop && t.from === undefined && t.to === undefined, count = ring ? Math.max(1, Math.round(c.length / every)) : Math.floor((to - from) / every + 1e-6) + 1, sides = [t.side ?? 0].flat(), spread = t.spread ?? 0; for (const k of ROW) delete one[k]; if (count * sides.length > 2000) { err(where, `would be ${count * sides.length} things (at most 2000); a larger "every" makes fewer.`); continue; }
       const top = up(t), half = Math.max(...scene.strips.filter((o) => o.id === t.along || o.along === t.along).flatMap((o) => [o.side ?? 0].flat().map((x) => Math.abs(x) + o.width / 2))), own = scene.strips.find((o) => o.id === t.along); let n = 0;
-      for (let k = 0; k < count; k++) for (const side of sides) { const j = (q) => (hash(n * 3 + q) - 0.5) * 2 * spread, p = c.at(from + k * (ring ? c.length / count : every) + j(0), side + j(1), top), turn = EXTRA[t.kind] && !EXTRA[t.kind].includes('yaw') ? {} : { yaw: +(p.yaw + (side < 0 ? 180 : 0) + (t.yaw ?? 0) + (spread && t.yaw === undefined && t.kind === 'decor' ? hash(n * 3 + 2) * 360 : 0)).toFixed(2) }; if (Math.abs(side) > half && taken(p.at[0], p.at[2], own.along ? 0 : 0.8)) { n++; continue; } /* another bend of the road runs there */ if (ground && Math.abs(side) > half + 0.6) p.at[1] = ground.height(p.at[0], p.at[2]) + top; list.push([where, { ...one, ...turn, id: `${t.id}.${n}`, at: p.at.map((v) => +v.toFixed(4)), ...(Array.isArray(t.color) ? { color: t.color[k % t.color.length] } : {}) }]); n++; }
+      for (let k = 0; k < count; k++) for (const side of sides) { const j = (q) => (hash(n * 3 + q) - 0.5) * 2 * spread, p = c.at(from + k * (ring ? c.length / count : every) + j(0), side + j(1), top), turn = EXTRA[t.kind] && !EXTRA[t.kind].includes('yaw') ? {} : { yaw: +(p.yaw + (side < 0 && t.kind !== 'car' ? 180 : 0) + (t.yaw ?? 0) + (spread && t.yaw === undefined && t.kind === 'decor' ? hash(n * 3 + 2) * 360 : 0)).toFixed(2) }; if (Math.abs(side) > half && taken(p.at[0], p.at[2], own.along ? 0 : 0.8)) { n++; continue; } /* another bend of the road runs there */ if (ground && Math.abs(side) > half + 0.6) p.at[1] = ground.height(p.at[0], p.at[2]) + top; list.push([where, { ...one, ...turn, id: solo && sides.length === 1 ? t.id : `${t.id}.${n}`, at: p.at.map((v) => +v.toFixed(4)), ...(t.kind === 'car' ? { side } : {}), ...(Array.isArray(t.color) ? { color: t.color[k % t.color.length] } : {}) }]); n++; }
       continue;
     }
     if (!r) { list.push([where, Array.isArray(t.color) ? { ...t, color: t.color[0] } : t]); continue; }
@@ -179,6 +183,12 @@ export function normalize(raw) {
       for (const k of ['height', 'radius', 'speed']) if (!(x[k] > 0)) err(where, `"${k}" must be a number above 0.`); if (x.height < x.radius * 2) err(where, `"height" must be at least 2 x radius (${x.radius * 2}).`); if (x.model) need(x.model, `${where} "model"`); known(x.figure, `${where} "figure"`);
       if (x.path && !(Array.isArray(x.path) && x.path.every(vec))) err(where, '"path" must be a list of places [[x, y, z], ...] to walk to in turn, for ever.');
       scene.things.push({ ...x, file: x.model ?? null, model: undefined, mass: 0, friction: 0, bounce: 0, hidden: false, capsule: [x.radius, x.height], at: [x.at[0], x.at[1] + x.height / 2, x.at[2]] }); continue;
+    }
+    if (t.kind === 'car') { // `at` is the ground under its middle
+      keys(t, CAR, where); claim(t.id, where); if (!vec(t.at)) { err(where, 'needs "at": [x, y, z] of the GROUND under its middle (or "along" a strip).'); continue; } const body = t.body ?? 'sport'; if (!CARS[body]) { err(where, `unknown "body" "${body}".${near(String(body), Object.keys(CARS))} There is ${Object.keys(CARS).join(', ')}; or give a "model".`); continue; }
+      const x = { yaw: 0, color: null, finish: 'carpaint', speed: 30, power: 9, grip: 1, mass: 1200, turn: 0, side: 0, ...t, body }, size = t.size ?? CARS[body]; if (!vec(size) || !size.every((v) => v > 0.3)) { err(where, '"size" must be [width, height, length].'); continue; } for (const k of ['speed', 'power', 'grip', 'mass']) if (!(x[k] > 0)) err(where, `"${k}" must be a number above 0.`); finished(x.finish, where); if (x.model) need(x.model, `${where} "model"`);
+      if (x.follow !== undefined && !given.includes(x.follow) && !scene.strips.some((s) => s.id === x.follow)) err(where, `"follow" must name a strip.${near(String(x.follow), scene.strips.map((s) => s.id))}`); if (t.color === undefined) x.color = ['#c8202c', '#1f6fd6', '#f2b320', '#e9ecef', '#1f9d63', '#7a4fd0', '#ef7a22', '#22252b'][Math.floor(hash([...String(t.id)].reduce((q, c) => Math.imul(q, 31) + c.charCodeAt(0) | 0, 7)) * 8)];
+      scene.things.push({ ...x, form: body, file: x.model ?? null, model: undefined, friction: 0.12, bounce: 0.1, hidden: false, box: size, at: [x.at[0], x.at[1] + size[1] / 2, x.at[2]] }); continue;
     }
     keys(t, THING, where); claim(t.id, where);
     const kind = t.kind ?? 'solid';
@@ -209,6 +219,9 @@ export function normalize(raw) {
   for (const t of scene.things) if (t.kind === 'decor' && (t.model === 'lamp' || t.model === 'lantern')) { const a = t.yaw * Math.PI / 180, s = t.scale, o = t.model === 'lamp' ? [0.75, 3.35] : [0, -0.35]; scene.lights.push({ id: t.id, color: t.color === '#8fa3b8' ? (t.model === 'lamp' ? '#ffd9a0' : '#ff9a4a') : t.color, power: t.power ?? 1, reach: (t.model === 'lamp' ? 9 : 5) * s, flicker: 0, halo: 1, at: [t.at[0] + Math.cos(a) * o[0] * s, t.at[1] + o[1] * s, t.at[2] - Math.sin(a) * o[0] * s] }); }
   // Shiny materials need something to mirror: look around once from the eyes of the player.
   if (scene.look.mirror === null && (scene.look.reflect || scene.things.some((t) => t.finish) || scene.models.some((m) => m.finish)) && vec(scene.player.at)) scene.look.mirror = [scene.player.at[0], scene.player.at[1] + 1.6, scene.player.at[2]];
+  if (scene.player.drive && !scene.things.some((t) => t.kind === 'car' && t.id === scene.player.drive)) err('scene.player.drive', `must name a car.${near(String(scene.player.drive), scene.things.filter((t) => t.kind === 'car').map((t) => t.id))}`);
+  if (raw.track !== undefined) { const k = typeof raw.track === 'string' ? { path: raw.track } : raw.track ?? {}; keys(k, ['path', 'laps'], 'scene.track'); if (!scene.strips.some((s) => s.id === k.path)) err('scene.track', `must name a strip: "track": "road" or { "path": "road", "laps": 3 }.${near(String(k.path), scene.strips.map((s) => s.id))}`); else if (k.laps !== undefined && !(Number.isInteger(k.laps) && k.laps > 0)) err('scene.track.laps', 'must be a whole number above 0.'); else scene.track = { laps: 3, ...k }; } if (scene.win === 'track' && !raw.track) err('scene.win', '"track" needs "track": { "path": the id of a strip, "laps": 3 }.');
+  if (scene.map !== null) { if (scene.map === true) scene.map = {}; if (typeof scene.map !== 'object') err('scene.map', 'must be true or { "size": metres shown across, "turn": true }.'); else { keys(scene.map, ['size', 'turn', 'show'], 'scene.map'); if (scene.map.size !== undefined && !(scene.map.size > 5)) err('scene.map.size', 'must be metres shown across, above 5; without it the whole level is shown.'); if (scene.map.show && !(Array.isArray(scene.map.show) && scene.map.show.every((x) => typeof x === 'string'))) err('scene.map.show', 'must be a list of kinds or ids to mark: ["coin", "foe"].'); } }
   scene.decor = scene.things.filter((t) => t.kind === 'decor'); scene.things = scene.things.filter((t) => t.kind !== 'decor');
   return { scene, errors: [...new Set(errors)] }; // a wrong word in a row of 5000 is one mistake
 }

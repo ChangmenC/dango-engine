@@ -24,6 +24,7 @@ dango <command> <scene.json>
   mood                               how to add weather, lights, neon, effects, art styles
   more                               how to add enemies, animated characters, first person, keys, sound, levels, saves, own drawing
   land                               how to add hills, roads, rivers, fences, forests
+  cars                               how to add cars to drive, rivals, laps, a chasing camera, a small map
   three                              ways out: renderer, post-processing, physics world, pasted Three.js code, old GLSL shaders
   pack     scene game.html           the finished game as one file: double click to play, phones too
 With Blender (free; BLENDER_EXE overrides the path):
@@ -129,6 +130,7 @@ const commands = {
 function whose(e) { for (const l of String(e.stack ?? '').split('\n')) { const m = /file:\/\/\/(.+?\.m?js)[^:]*:(\d+)/.exec(l); if (m && !/\/(node_modules|engine|tools|attach|debug)\/|\/dango\.js/.test(m[1])) return ` (${basename(decodeURI(m[1]))} line ${m[2]})`; } return ''; }
 if (cmd === 'mood') console.log(await readFile(join(HOME, 'MOOD.md'), 'utf8'));
 else if (cmd === 'land') console.log(await readFile(join(HOME, 'LAND.md'), 'utf8'));
+else if (cmd === 'cars') console.log(await readFile(join(HOME, 'CARS.md'), 'utf8'));
 else if (cmd === 'three') console.log(await readFile(join(HOME, 'THREE.md'), 'utf8'));
 else if (cmd === 'more') console.log(await readFile(join(HOME, 'MORE.md'), 'utf8'));
 else if (!commands[cmd] || !file) { console.log(HELP); process.exitCode = cmd ? 1 : 0; }

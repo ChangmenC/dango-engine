@@ -163,6 +163,7 @@ dango diff before                 # compare with the picture from before
 | **Live change** | The game keeps running: `sim.mood("rain")` changes sky, weather and art style, `sim.paint("car", "#c4122f")` changes colour and material |
 | **Weather** | Rain, snow, fog, petals, leaves, fireflies, lightning; rain wets the ground and roofs keep it off |
 | **Landscape** | Hills, roads and race tracks, rivers, guard rails, lamps along a road, forests of thousands of trees: one line each. Roads press their bed into the ground, enemies find their way over the hills (`dango land`) |
+| **Driving** | Five car bodies or your own .glb; springs, grip, handbrake slides, tyre marks and engine sound are built in; rivals lap and overtake by themselves; laps, places, a small map and a chasing camera are one word each (`dango cars`) |
 | **Style** | One word: toon, ink, oil, pixel, comic, sketch, old TV, film, black and white, dream |
 | **Physics** | Rapier; crates to push, moving platforms, springs, switches. The same input always gives the same result, so an agent can check its work |
 | **Characters** | Path finding, following, health bars, speech bubbles, knockback; characters made of parts or an animated .glb |
@@ -179,6 +180,10 @@ dango diff before                 # compare with the picture from before
 A valley with a race track, guard rail, street lamps, a river and 260 trees is 12 lines of data (`showcase/ours/valley`):
 
 ![A valley and a race track from a few lines of data](docs/media/valley.jpg)
+
+Six more lines make it a race over three laps: six rivals, places, a small map, engine sound, and no code (`showcase/ours/race`):
+
+![A race written as data](docs/media/race.jpg)
 
 It can carry bigger things too. This small twelve-player battle, with capture points, skills and teammates, is made with it (shown as a demo, its code is not in this repository):
 

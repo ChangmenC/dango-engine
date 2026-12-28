@@ -1,6 +1,8 @@
 // The game simulation. Runs identically in Node (headless) and in the browser. Fixed 60 Hz, deterministic.
 import './same.js'; // first: the same Math everywhere
 import { readGlb, bounds, compose, yawQuat } from './glb.js';
+import { createCars } from './car.js';
+import { createTrack } from './track.js';
 import { normalize, BODY, FINISHES, WAYS } from './schema.js';
 import { createWalkers } from './walk.js';
 import { curveOf, sweep } from './curve.js';
@@ -8,7 +10,7 @@ import { landOf } from './land.js';
 export const DT = 1 / 60;
 const TOUCH = new Set(['coin', 'goal', 'hazard', 'checkpoint', 'spring', 'trigger']);
 const V = (a) => ({ x: a[0], y: a[1], z: a[2] });
-const A = (v) => [v.x, v.y, v.z];
+const A = (v) => [v.x, v.y, v.z], add3 = (p, up) => [p[0], p[1] + up, p[2]];
 /** A place or speed that is not a number spreads silently and ends as a black picture, so it is refused where it comes in. */
 const real = (v, what) => { if (!Array.isArray(v) || v.length !== 3 || !v.every(Number.isFinite)) throw new Error(`${what}: needs three numbers, got ${Array.isArray(v) ? `[${v.join(', ')}]` : v}.`); return v; };
 const wave = (t) => { const p = t - Math.floor(t), u = p < 0.5 ? p * 2 : 2 - p * 2; return u * u * (3 - 2 * u); }; // 0..1..0, eased, no Math.sin
@@ -19,21 +21,23 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
   world.timestep = DT;
   const things = new Map(), byCollider = new Map(), events = [], modelStats = {};
   const P = scene.player, half = P.height / 2 - P.radius;
-  const state = { frame: 0, status: 'playing', coins: 0, deaths: 0, spawn: [...P.at], facing: [1, 0], hud: '', bars: {}, aim: null, vars: {} };
-  let vel = [0, 0, 0], grounded = false, sinceGround = 9, sinceJump = 9, held = false, acted = false, was = {}, groundId = null, spawned = 0, changes = 0;
+  const state = { frame: 0, status: 'playing', coins: 0, deaths: 0, spawn: [...P.at], facing: [1, 0], hud: '', bars: {}, hums: {}, aim: null, vars: {} };
+  let vel = [0, 0, 0], grounded = false, sinceGround = 9, sinceJump = 9, held = false, acted = false, was = {}, groundId = null, spawned = 0, changes = 0, driving = null;
 
   let api = null; const walkers = createWalkers({ world, RAPIER, things, scene, mover: (handle) => (handle === null ? [0, 0, 0] : things.get(byCollider.get(handle))?.step ?? [0, 0, 0]), sim: () => api });
+  const cars = createCars({ world, RAPIER, things, scene, sim: () => api, changes: () => changes });
   const emit = (type, id, extra) => events.push({ frame: state.frame, type, ...(id ? { id } : {}), ...extra });
-  const register = (t, body, collider) => { changes++; things.set(t.id, { ...t, body, collider, alive: true, inside: false }); byCollider.set(collider.handle, t.id); if (t.kind === 'walker') walkers.init(things.get(t.id)); else if (!t.mass && !t.move) walkers.changed(); };
+  const register = (t, body, collider) => { changes++; things.set(t.id, { ...t, body, collider, alive: true, inside: false }); byCollider.set(collider.handle, t.id); if (t.kind === 'walker') walkers.init(things.get(t.id)); else if (t.kind === 'car') cars.init(things.get(t.id)); else if (!t.mass && !t.move) walkers.changed(); };
 
   function add(t, descs) {
     const touch = TOUCH.has(t.kind);
     const type = t.kind === 'walker' ? RAPIER.RigidBodyDesc.kinematicPositionBased() : t.move ? RAPIER.RigidBodyDesc.kinematicVelocityBased() : t.mass > 0 ? RAPIER.RigidBodyDesc.dynamic() : RAPIER.RigidBodyDesc.fixed();
     const q = yawQuat(t.yaw ?? 0);
+    if (t.kind === 'car') { const [w, h, l] = t.box, m = t.mass; type.setAdditionalMassProperties(m, { x: 0, y: -h * 0.24, z: 0 }, { x: m * (h * h + l * l) / 13, y: m * (w * w + l * l) / 12, z: m * (w * w + h * h) / 9 }, { x: 0, y: 0, z: 0, w: 1 }).setCcdEnabled(true).setAngularDamping(0.6).setCanSleep(false); descs = RAPIER.ColliderDesc.roundCuboid(w / 2 - 0.12, h * 0.36 - 0.12, l / 2 - 0.12, 0.12).setTranslation(0, h * 0.14, 0).setDensity(0).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min); t = { ...t, friction: 0.12, bounce: 0.1 }; }
     const body = world.createRigidBody(type.setTranslation(...t.at).setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] }));
     const desc = descs ?? (t.box ? RAPIER.ColliderDesc.cuboid(t.box[0] / 2, t.box[1] / 2, t.box[2] / 2) : t.sphere ? RAPIER.ColliderDesc.ball(t.sphere) : RAPIER.ColliderDesc.capsule(Math.max(0.01, t.capsule[1] / 2 - t.capsule[0]), t.capsule[0]));
     desc.setFriction(t.friction ?? 0.8).setRestitution(t.bounce ?? 0).setSensor(touch).setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.ALL);
-    if (t.mass > 0) desc.setMass(t.mass); if (t.kind === 'walker') desc.setCollisionGroups(0x0002ffff); // a group of its own: walkers and the player pass through each other instead of getting stuck
+    if (t.kind === 'car') desc.setCollisionGroups(0x0004fffd); else if (t.mass > 0) desc.setMass(t.mass); if (t.kind === 'walker') desc.setCollisionGroups(0x0002ffff); // a group of its own: walkers and the player pass through each other instead of getting stuck
     register(t, body, world.createCollider(desc, body));
   }
 
@@ -68,8 +72,19 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
 
   const feet = () => { const p = body.translation(); return [p.x, p.y - P.height / 2, p.z]; };
   const moveOffset = (t, frame) => { const k = wave((frame * DT) / t.move.seconds + (t.move.phase ?? 0)); return t.move.to.map((d) => d * k); };
-  const teleport = (at) => { body.setTranslation({ x: at[0], y: at[1] + P.height / 2, z: at[2] }, true); body.setNextKinematicTranslation({ x: at[0], y: at[1] + P.height / 2, z: at[2] }); vel = [0, 0, 0]; groundId = null; };
-  const die = (cause) => { state.deaths++; emit('died', cause, { at: feet().map((n) => +n.toFixed(2)) }); teleport(state.spawn); };
+  /** What touches coins, checkpoints and triggers: the player, or the car they sit in. */
+  const hull = () => (driving ? things.get(driving).collider : capsule);
+  const drive = (id) => {
+    const old = driving && things.get(driving); driving = null; if (old) { const f = cars.frame(old), low = -old.box[1] / 2 + 0.1, w = old.box[0] / 2 + P.radius + 0.25, l = old.box[2] / 2 + P.radius + 0.25; let to = null; for (const [x, z] of [[-w, 0.3], [w, 0.3], [0, -l], [0, l]]) { const p = [0, 1, 2].map((i) => f.p[i] + f.right[i] * x + f.ahead[i] * z + (i === 1 ? low : 0)); if (!world.intersectionWithShape(V([p[0], p[1] + P.height / 2, p[2]]), { x: 0, y: 0, z: 0, w: 1 }, new RAPIER.Capsule(half, P.radius), RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, capsule)) { to = p; break; } } capsule.setEnabled(true); teleport(to ?? [f.p[0], f.p[1] + old.box[1] / 2 + 0.1, f.p[2]]); emit('out', old.id); }
+    if (id) { if (things.get(id)?.kind !== 'car') throw new Error(`drive: "${id}" is not a car. There is: ${cars.all().map((t) => t.id).join(', ') || 'none'}.`); driving = id; capsule.setEnabled(false); sit(); emit('in', id); }
+    state.driving = driving;
+  };
+  /** The player is where the car is. */
+  const sit = () => { const t = things.get(driving), f = cars.frame(t), l = Math.sqrt(f.ahead[0] ** 2 + f.ahead[2] ** 2) || 1, at = f.p.map((n, i) => n - f.up[i] * t.box[1] / 2); body.setTranslation({ x: at[0], y: at[1] + P.height / 2, z: at[2] }, true); vel = f.v; state.facing = [f.ahead[0] / l, f.ahead[2] / l]; grounded = t.drive.on.some((x) => x); };
+  const teleport = (at) => { if (driving) { cars.put(things.get(driving), at, Math.atan2(state.facing[0], state.facing[1]) * 180 / Math.PI); return sit(); } body.setTranslation({ x: at[0], y: at[1] + P.height / 2, z: at[2] }, true); body.setNextKinematicTranslation({ x: at[0], y: at[1] + P.height / 2, z: at[2] }); vel = [0, 0, 0]; groundId = null; };
+  const die = (cause) => { state.deaths++; emit('died', cause, { at: feet().map((n) => +n.toFixed(2)) }); if (driving) recover(driving, track || state.spawnYaw === undefined ? null : state.spawn); else teleport(state.spawn); };
+  const track = scene.track ? createTrack({ scene, sim: () => api, runners: () => [['player', feet(), vel, 4], ...cars.all().filter((t) => t.id !== driving && t.follow === scene.track.path).map((t) => { const p = t.body.translation(), v = t.body.linvel(); return [t.id, [p.x, p.y, p.z], [v.x, v.y, v.z], 4]; })] }) : null;
+  const recover = (id, at) => { const t = things.get(id), me = id === driving ? 'player' : id, [p, yaw] = at ? [at, state.spawnYaw ?? t.yaw] : track?.of[me] ? track.back(me) : t.follow ? (() => { const c = curveOf(scene, t.follow), n = c.near(A(t.body.translation())), q = c.at(n.s, t.side ?? 0); return [q.at, q.yaw]; })() : [[t.at[0], t.at[1] - t.box[1] / 2, t.at[2]], t.yaw]; cars.put(t, add3(p, 0.15), yaw); if (id === driving) sit(); };
   const remove = (id) => { const t = things.get(id); if (t?.alive) { t.alive = false; t.collider.setEnabled(false); if (!t.mass && !t.move && t.kind !== 'walker' && !TOUCH.has(t.kind)) walkers.changed(); } };
 
   api = {
@@ -86,6 +101,21 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
     ground(x, z) { return field && field.inside(x, z) ? field.height(x, z) : null; },
     /** The path of a strip: { length, at(s, side, up) -> { at, dir, yaw, slope }, near(place, lastS) -> { s, side, up, distance } }. s: metres from the start, side: metres to the right. For laps, cars, rails, cameras. */
     strip(id) { const c = curveOf(scene, id); if (!c) throw new Error(`strip "${id}" is not in the scene. It has: ${scene.strips.map((s) => s.id).join(', ') || 'none'}.`); return c; },
+    /** Cars. drive('car'): the player gets in; drive(null): gets out beside it. sim.driving: the id or null. */
+    drive, get driving() { return driving; },
+    /** The car somebody drives, or one by id: { speed m/s (minus: backwards), steer, gas, brake, slip 0.., grounded, yaw }; null without one. */
+    car(id = driving) { const t = things.get(id); if (t?.kind !== 'car') return null; const d = t.drive, f = cars.frame(t); return { id, speed: d.speed, steer: d.steer, gas: d.gas, brake: d.brake, slip: Math.max(...d.slip), grounded: d.on.some((x) => x), yaw: Math.atan2(f.ahead[0], f.ahead[2]) * 180 / Math.PI }; },
+    /** Steer a car from the rules: steer('van', { gas: 0..1, brake: 0..1, turn: -1..1 (right +), hand: true }); it stays until the next call; null: by itself again. */
+    steer(id, order) { const t = things.get(id); if (t?.kind !== 'car') throw new Error(`steer: "${id}" is not a car.`); t.drive.order = order && { gas: 0, brake: 0, turn: 0, hand: false, ...order }; },
+    /** Back on the wheels, on the road where it was last (or at the start). */
+    recover: (id = driving) => { if (things.get(id)?.kind !== 'car') throw new Error(`recover: "${id}" is not a car.`); recover(id); },
+    /** Every living car as a thing: .id, .drive, .speed (its top speed)... */
+    get cars() { return cars.all(); },
+    get walkers() { return walkers.all().filter((t) => t.alive); },
+    /** A sound that lasts: hum('drill', { wave: 'sawtooth' | 'sine' | 'triangle' | 'square' | 'noise' | 'engine', pitch: Hz, gain: 0..1, at: id or place }) changes it, hum('drill', null) ends it. */
+    hum(name, how) { if (how === null) delete state.hums[name]; else { for (const k of ['pitch', 'gain']) if (how[k] !== undefined && !Number.isFinite(how[k])) throw new Error(`hum "${name}": ${k} is ${how[k]}.`); state.hums[name] = { ...state.hums[name], ...how }; } },
+    /** The race of scene.track: { of: { player: { lap, place, progress, off, wrong, times, done } }, order: [ids], length } */
+    get race() { return track; },
     /** Knock somebody (or a thing with mass) in a direction, metres per second; up is +y. */
     push(id, v) { real(v, `push "${id}"`); if (id === 'player') { vel = vel.map((n, i) => n + v[i]); if (v[1] > 0) grounded = false; return; } const t = things.get(id); if (!t) return; if (t.walk) { t.walk.vel = t.walk.vel.map((n, i) => n + v[i]); if (v[1] > 0) t.walk.grounded = false; } else if (t.mass > 0) { const l = t.body.linvel(); t.body.setLinvel({ x: l.x + v[0], y: l.y + v[1], z: l.z + v[2] }, true); } },
     /** Ids of what is within `radius` of an id or place, nearest first; of one kind if given: near('player', 3, 'walker') */
@@ -118,7 +148,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
     /** Adds a thing while playing: spawn({ sphere: 0.3, at: [0, 2, 0], mass: 8, velocity: [20, 2, 0] }) -> id */
     spawn({ velocity, ...raw }) {
       if (velocity) real(velocity, 'spawn: velocity');
-      const { scene: one, errors } = normalize({ things: [{ id: `spawn${++spawned}`, ...raw }], figures: scene.figures }), t = one?.things[0]; if (!errors.length && !t) throw new Error(`spawn: "${raw.kind}" is only for the scene file; while playing, spawn takes boxes, balls, capsules, coins, springs, hazards, checkpoints, triggers and walkers.`);
+      const { scene: one, errors } = normalize({ things: [{ id: `spawn${++spawned}`, ...raw }], figures: scene.figures }, scene.strips.map((s) => s.id)), t = one?.things[0]; if (!errors.length && !t) throw new Error(`spawn: "${raw.kind}" is only for the scene file; while playing, spawn takes boxes, balls, capsules, coins, springs, hazards, checkpoints, triggers and walkers.`);
       if (errors.length || things.has(t.id)) throw new Error(`spawn: ${errors[0] ?? `id "${t.id}" is already used`}`);
       add(t); if (velocity) things.get(t.id).body.setLinvel(V(velocity), true); return t.id;
     },
@@ -126,7 +156,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
     /** First thing hit, walkers included; `walls` true: look through walkers. */
     ray(from, dir, max = 100, walls = false) {
       const l = Math.hypot(...dir) || 1;
-      const hit = world.castRay(new RAPIER.Ray(V(from), V(dir.map((d) => d / l))), max, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, walls ? 0xfffffffd : undefined, capsule);
+      const hit = world.castRay(new RAPIER.Ray(V(from), V(dir.map((d) => d / l))), max, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, walls ? 0xfffffffd : undefined, hull());
       return hit ? { id: byCollider.get(hit.collider.handle), distance: hit.timeOfImpact } : null;
     },
     /** ids("wall") -> every living "wall.0", "wall.1"... made by repeat */
@@ -145,44 +175,45 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
         t.step = step; if (t.id === groundId) ride = step;
         t.body.setLinvel(V(step.map((n) => n / DT)), true);
       }
-      world.step(); // platforms and crates move first, then the player reacts to where they are now
+      cars.step(input, driving); world.step(); cars.after(); // platforms and crates move first, then the player reacts to where they are now
       for (const t of things.values()) if (t.move) t.body.setLinvel({ x: 0, y: 0, z: 0 }, false); // or the controller would carry the rider a second time
       if (ride.some((n) => n)) { const p = body.translation(); body.setTranslation({ x: p.x + ride[0], y: p.y + ride[1], z: p.z + ride[2] }, true); world.propagateModifiedBodyPositionsToColliders(); }
-      let ix = input.x ?? 0, iz = input.z ?? 0; const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; } if (len > 0.1) { const l = Math.hypot(ix, iz); state.facing = [ix / l, iz / l]; }
-      if (P.walk) { const ease = grounded ? 0.25 : 0.12; vel[0] += (ix * P.speed - vel[0]) * ease; vel[2] += (iz * P.speed - vel[2]) * ease; }
-      if (Math.abs(vel[0]) < 1e-3) vel[0] = 0; if (Math.abs(vel[2]) < 1e-3) vel[2] = 0; // player.walk false: no gravity, no walls, only what the rules set as velocity or by teleport
+      const walk = P.walk && !driving; let ix = input.x ?? 0, iz = input.z ?? 0; const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; } if (len > 0.1 && !driving) { const l = Math.hypot(ix, iz); state.facing = [ix / l, iz / l]; }
+      if (walk) { const ease = grounded ? 0.25 : 0.12; vel[0] += (ix * P.speed - vel[0]) * ease; vel[2] += (iz * P.speed - vel[2]) * ease; }
+      if (!driving && Math.abs(vel[0]) < 1e-3) vel[0] = 0; if (!driving && Math.abs(vel[2]) < 1e-3) vel[2] = 0; // player.walk false: no gravity, no walls, only what the rules set as velocity or by teleport
       sinceGround = grounded ? 0 : sinceGround + DT; sinceJump = input.jump && !held ? 0 : sinceJump + DT; held = !!input.jump;
       api.pressed = !!input.action && !acted; if (api.pressed) emit('action'); acted = !!input.action;
-      if (P.walk && sinceJump <= P.buffer && sinceGround <= P.coyote) { vel[1] = P.jump; sinceJump = sinceGround = 9; grounded = false; emit('jump'); }
-      else if (P.walk && grounded && vel[1] <= 0) vel[1] = -0.5;
-      if (P.walk) vel[1] = Math.max(vel[1] + scene.gravity * DT, -40);
+      if (walk && sinceJump <= P.buffer && sinceGround <= P.coyote) { vel[1] = P.jump; sinceJump = sinceGround = 9; grounded = false; emit('jump'); }
+      else if (walk && grounded && vel[1] <= 0) vel[1] = -0.5;
+      if (walk) vel[1] = Math.max(vel[1] + scene.gravity * DT, -40);
       if (vel[1] > 0) ctl.disableSnapToGround(); else ctl.enableSnapToGround(0.25);
       // On the ground, no downward push: snap-to-ground holds the player, and pushing causes one-frame hitches.
       // Rapier's controller swallows walking steps on kinematic bodies, so platforms count as fixed ground while it looks.
       for (const t of things.values()) if (t.move) t.body.setBodyType(RAPIER.RigidBodyType.Fixed, false);
-      if (P.walk) ctl.computeColliderMovement(capsule, { x: vel[0] * DT, y: grounded && vel[1] <= 0 ? 0 : vel[1] * DT, z: vel[2] * DT }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, 0xfffffffd);
+      if (walk) ctl.computeColliderMovement(capsule, { x: vel[0] * DT, y: grounded && vel[1] <= 0 ? 0 : vel[1] * DT, z: vel[2] * DT }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, 0xfffffffd);
       walkers.step(state.frame); for (const t of things.values()) if (t.move) t.body.setBodyType(RAPIER.RigidBodyType.KinematicVelocityBased, false);
-      const d = P.walk ? ctl.computedMovement() : V(vel.map((n) => n * DT)), p = body.translation(), stood = grounded;
-      grounded = P.walk && ctl.computedGrounded() && vel[1] <= 0;
-      if (P.walk && vel[1] > 0 && d.y < 1e-3) vel[1] = 0; // bumped the head
-      body.setNextKinematicTranslation({ x: p.x + d.x, y: p.y + d.y, z: p.z + d.z });
+      const d = walk ? ctl.computedMovement() : V(vel.map((n) => n * DT)), p = body.translation(), stood = grounded || !!driving;
+      if (!driving) grounded = walk && ctl.computedGrounded() && vel[1] <= 0;
+      if (walk && vel[1] > 0 && d.y < 1e-3) vel[1] = 0; // bumped the head
+      if (driving) sit(); else body.setNextKinematicTranslation({ x: p.x + d.x, y: p.y + d.y, z: p.z + d.z });
       const f = feet(); groundId = null;
       if (grounded) { const under = api.ray([f[0], f[1] + 0.3, f[2]], [0, -1, 0], 0.7, true); groundId = under?.id ?? null; if (!stood) emit('landed', groundId); }
       for (const t of things.values()) {
         if (!TOUCH.has(t.kind) || !t.alive) continue;
-        const touching = world.intersectionPair(capsule, t.collider);
+        const touching = world.intersectionPair(hull(), t.collider);
         if (touching && !t.inside) {
           if (t.kind === 'coin') { state.coins++; remove(t.id); emit('coin', t.id); }
           else if (t.kind === 'hazard') { die(t.id); break; }
           else if (t.kind === 'spring') { vel[1] = t.power; grounded = false; emit('spring', t.id); }
-          else if (t.kind === 'checkpoint') { const c = api.position(t.id); state.spawn = [c[0], c[1] - (t.box?.[1] ?? t.size?.[1] ?? 0) / 2 + 0.05, c[2]]; emit('checkpoint', t.id); }
+          else if (t.kind === 'checkpoint') { state.spawnYaw = Math.atan2(state.facing[0], state.facing[1]) * 180 / Math.PI; const c = api.position(t.id); state.spawn = [c[0], c[1] - (t.box?.[1] ?? t.size?.[1] ?? 0) / 2 + 0.05, c[2]]; emit('checkpoint', t.id); }
           else if (t.kind === 'goal') { if (scene.win === 'goal+all-coins' && state.coins < totalCoins) emit('goal-locked', t.id, { coins: `${state.coins}/${totalCoins}` }); else if (scene.win.startsWith('goal')) win(t.id); }
           else emit('trigger', t.id);
         }
         t.inside = touching;
       }
       if (scene.win === 'all-coins' && totalCoins && state.coins >= totalCoins) win();
-      if (feet()[1] < scene.killY) die('fell');
+      if (feet()[1] < scene.killY) die('fell'); for (const t of cars.all()) if (t.id !== driving && t.body.translation().y < scene.killY) recover(t.id);
+      if (track) { track.step(state.frame); const me = track.of.player; if (me.done && scene.win === 'track') win(); }
       logic?.tick?.(api, input);
     },
     /** Same inputs => same hash, in Node and in the browser. */
@@ -210,6 +241,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}) {
   if (scene.camera.first) { const to = scene.camera.look, d = to ? to.map((v, i) => v - api.eye[i]) : [0, 0, -1], l = Math.hypot(...d) || 1; state.aim = d.map((n) => n / l); }
   world.step(); // builds the query structures so frame 1 can already collide
   logic?.start?.(api);
+  if (P.drive) drive(P.drive); track?.step(0);
   return api;
 }
 
