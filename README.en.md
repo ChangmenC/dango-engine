@@ -73,7 +73,7 @@ Changing an existing project, with the same five edits:
 
 Where it does not win:
 
-- On the test machine (RTX 4070 Ti, 1080p, no frame limit) it keeps up with hand-written code: all four games run at about 300 fps on both sides. On a very slow processor it falls behind: slowed down four times, the platform game runs at about 50 fps (hand-written: 104) and the courtyard at 35 to 62 (hand-written: about 135), because physics, contact shadows, glow and sky are on by default. Not yet tested on a real low-end PC or phone.
+- On the test machine (RTX 4070 Ti, 1080p, no frame limit) it keeps up with hand-written code: all four games run at about 300 fps on both sides. On a very slow processor it falls behind, because it draws more by default (contact shadows, glow, two layers of shadows): slowed down four times, the platform game runs at 65 to 99 fps (hand-written 104), the island at 62 (173), the courtyard at about 55 (134 to 240). For old computers and phones, `"look": "light"` saves about another third of the processor time per frame. Not yet tested on a real low-end PC or phone.
 - The more there is in a scene, the better it compares, because equal things are drawn together automatically. With 2000 boxes it runs at 300 fps, plainly written Three.js at 202; 100 copies of one model take 81 draw calls in all.
 - Small scenes load 0.4 to 1 second slower. Effects are prepared up front so that play does not stutter.
 - For one very small thing, plain Three.js is enough. The bigger the project and the more you change it, the more you save.

@@ -11,9 +11,9 @@ export const WEATHER = ['rain', 'snow', 'fog', 'petals', 'leaves', 'fireflies', 
 export const STYLES = ['toon', 'ink', 'oil', 'pixel', 'comic', 'sketch', 'crt', 'film', 'noir', 'dream'];
 const MOOD = ['sky', 'style', 'weather', 'sun', 'exposure', 'seconds', 'how'];
 export const EFFECTS = ['fire', 'smoke', 'steam', 'sparks', 'mist', 'portal', 'shaft'];
-const LOOK = { exposure: 1, ao: true, bloom: 1, resolution: 1, sun: null, ambient: 1, clouds: null, contrast: 1, mirror: null, cinema: false, gi: 0, reflect: 0, rays: 0, blur: 0, focus: null, motion: 0, flare: 0, fringe: 0, grain: 0, warm: 0, vivid: 1, tone: 'neutral' };
-/** "cinema": a tested set of the costly effects at once. Single values next to it win. */
-const CINEMA = { gi: 0.8, reflect: 1, rays: 1, blur: 0.35, motion: 0.5, flare: 0.5, grain: 0.35 };
+const LOOK = { exposure: 1, ao: true, bloom: 1, resolution: 1, sun: null, ambient: 1, clouds: null, contrast: 1, mirror: null, light: false, cinema: false, gi: 0, reflect: 0, rays: 0, blur: 0, focus: null, motion: 0, flare: 0, fringe: 0, grain: 0, warm: 0, vivid: 1, tone: 'neutral' };
+/** "cinema": a tested set of the costly effects at once. "light": for weak machines. Single values next to them win. */
+const LEAN = { ao: false, bloom: 0 }, SETS = ['light', 'cinema'], CINEMA = { gi: 0.8, reflect: 1, rays: 1, blur: 0.35, motion: 0.5, flare: 0.5, grain: 0.35 };
 export const FINISHES = ['carpaint', 'chrome', 'gold', 'silver', 'copper', 'steel', 'plastic', 'rubber', 'porcelain', 'glass', 'frosted', 'crystal', 'ice', 'pearl', 'velvet', 'silk', 'leather', 'marble', 'jade', 'skin', 'carbon', 'lava', 'hologram', 'shield'], TONES = ['neutral', 'film', 'soft', 'plain'];
 /** How a new art style comes in. */
 export const WAYS = ['fade', 'wipe', 'circle', 'brush'];
@@ -46,7 +46,7 @@ export function normalize(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { scene: null, errors: ['scene: must be a JSON object with "player" and "things".'] };
   keys(raw, TOP, 'scene'); if (raw.lang !== undefined) { if (raw.lang && typeof raw.lang === 'object') keys(raw.lang, Object.keys(WORDS.en), 'scene.lang'); else if (!WORDS[raw.lang]) err('scene.lang', `is ${Object.keys(WORDS).map((x) => `"${x}"`).join(' or ')}; for any other language give the words: { "code": "ja", "won": "..." }. Words: ${Object.keys(WORDS.en).join(', ')}.`); }
   const scene = {
-    name: raw.name ?? 'untitled', gravity: raw.gravity ?? -22, killY: raw.killY ?? -12, sky: raw.sky ?? 'day', look: { ...LOOK, ...(raw.look === 'cinema' || raw.look?.cinema ? CINEMA : {}), ...(typeof raw.look === 'object' ? raw.look : {}) },
+    name: raw.name ?? 'untitled', gravity: raw.gravity ?? -22, killY: raw.killY ?? -12, sky: raw.sky ?? 'day', look: { ...LOOK, ...(raw.look === 'light' || raw.look?.light ? LEAN : {}), ...(raw.look === 'cinema' || raw.look?.cinema ? CINEMA : {}), ...(typeof raw.look === 'object' ? raw.look : {}) },
     win: raw.win ?? 'goal', hint: raw.hint ?? '', backdrop: raw.backdrop ?? (raw.models?.length ? 'clouds' : 'islands'), logic: raw.logic ?? null, view: raw.view ?? null, keys: {}, sound: raw.sound ?? false, next: raw.next ?? null, files: [], timer: raw.timer ?? true, labels: raw.labels ?? {}, lang: raw.lang ?? 'zh', figures: { person: {}, ...(raw.figures ?? {}) },
     camera: { offset: [0, 4.5, 10], ...(raw.camera ?? {}) }, player: { ...PLAYER, ...(raw.player ?? {}) }, models: [], things: [], lights: [], effects: [], style: raw.style ?? null, moods: {},
   };
@@ -71,7 +71,7 @@ export function normalize(raw) {
   for (const k of Object.keys(scene.labels)) if (!['jump', 'action'].includes(k) && !scene.keys[k]) err(`scene.labels.${k}`, 'is no key; use jump, action or a name from scene.keys.');
   if (photo.test(scene.sky)) { if (inside(scene.sky)) scene.files.push(scene.sky); else err('scene.sky', 'the picture must be in the game folder.'); }
   else sky(scene.sky, 'scene.sky');
-  if (raw.look !== undefined && raw.look !== 'cinema' && (typeof raw.look !== 'object' || !raw.look)) err('scene.look', 'must be "cinema" or an object.');
+  if (raw.look !== undefined && !SETS.includes(raw.look) && (typeof raw.look !== 'object' || !raw.look)) err('scene.look', 'must be "light", "cinema" or an object.');
   keys(scene.look, Object.keys(LOOK), 'scene.look');
   if (scene.look.sun && !vec(scene.look.sun)) err('scene.look.sun', 'must be [x, y, z], the direction the light comes FROM.');
   if (scene.look.mirror && scene.look.mirror !== true && !vec(scene.look.mirror)) err('scene.look.mirror', 'must be [x, y, z], the place from which the surroundings are photographed for reflections, or true (above the start).'); if (scene.look.mirror === true) scene.look.mirror = [scene.player.at[0], scene.player.at[1] + 1.6, scene.player.at[2]];

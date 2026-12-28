@@ -1,7 +1,7 @@
 // dango perf scene.json --why: switches the features of a scene off one at a time and measures what each really costs.
 /** The switches this scene uses: [name, the scene without it, what to do if it is too slow]. */
 export function switches(raw, scene) {
-  const out = [], cut = (name, tip, change) => { const c = structuredClone(raw); change(c); out.push([name, c, tip]); }, look = (k, v) => (c) => { c.look = { ...(c.look === 'cinema' ? { cinema: true } : c.look), [k]: v }; };
+  const out = [], cut = (name, tip, change) => { const c = structuredClone(raw); change(c); out.push([name, c, tip]); }, look = (k, v) => (c) => { c.look = { ...(typeof c.look === 'string' ? { [c.look]: true } : c.look), [k]: v }; };
   for (const [k, v] of Object.entries(scene.weather)) if (v > 0 && k !== 'wind') cut(`weather ${k}`, k === 'wet' ? 'wet ground mirrors the scene: a smaller ground box, or "wet": 0' : `a smaller amount, e.g. ${+(v / 2).toFixed(2)}`, (c) => { c.weather = { ...scene.weather, [k]: 0 }; });
   if (scene.style) cut(`style ${scene.style}`, 'another style, or none', (c) => { delete c.style; });
   if (scene.backdrop !== 'none') cut(`backdrop ${scene.backdrop}`, '"backdrop": "none" when it is never in view', (c) => { c.backdrop = 'none'; });

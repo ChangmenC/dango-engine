@@ -38,3 +38,6 @@ test('the words on the screen: both languages are complete, own ones are possibl
   assert.deepEqual(Object.keys(WORDS.en), Object.keys(WORDS.zh)); const e = (lang) => normalize({ name: 'x', lang, things: [] }).errors.join(); assert.equal(e('en'), ''); assert.equal(e({ code: 'ja', won: 'クリア' }), ''); assert.match(e('fr'), /give the words/); assert.match(e({ wonn: 'x' }), /won/);
   for (const f of ['view.js', 'view.html', 'touch.js', 'sound.js', 'gamepad.js']) for (const l of readFileSync(join(HOME, 'engine', f), 'utf8').split('\n')) assert.ok(!/[\u4e00-\u9fff]/.test(l), `${f}: put this text into words.js: ${l.slice(0, 120)}`);
 });
+test('"look": one word for weak machines, single values next to it win', () => {
+  const look = (l) => normalize({ look: l, things: [] }).scene.look, plain = look(undefined); assert.equal(plain.ao, true); assert.deepEqual([look('light').ao, look('light').bloom], [false, 0]); assert.deepEqual([look({ light: true, bloom: 0.5 }).ao, look({ light: true, bloom: 0.5 }).bloom], [false, 0.5]); assert.equal(look('cinema').ao, true);
+});

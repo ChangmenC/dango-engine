@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { RectAreaLightTexturesLib } from 'three/addons/lights/RectAreaLightTexturesLib.js';
 import { Fn, attribute, uniform, positionWorld, positionView, screenCoordinate, interleavedGradientNoise, texture, uv, vec2, vec3, vec4, float, color, time, hash, instanceIndex, fract, sin, cos, exp, pow, mix, smoothstep, normalize, cross, length, atan, positionGeometry, positionLocal, cameraPosition, mx_noise_float, varying, viewportLinearDepth, linearDepth, cameraNear, cameraFar, dot, normalView, positionViewDirection } from 'three/tsl';
+import { common } from './still.js';
 const POOL = 12;
 const fx = (o) => { o.userData.fx = true; o.castShadow = o.receiveShadow = false; return o; };
 /** 0 when something solid is right behind: hides the hard line where a soft card cuts through a wall. */
@@ -81,7 +82,7 @@ const wobble = (f, clock, i) => { if (!f) return 1; const n = Math.sin(clock * 1
 
 export function createEffects({ scene, look, pics }) {
   const { stage, u, now } = look, waves = new Map(), list = scene.lights, haze = u.night.mul(0.154).add(0.126).add(u.fog.add(u.rain.mul(0.4)).min(1).mul(0.5));
-  for (const l of list) waves.set(l, uniform(1));
+  for (const l of list) waves.set(l, common(1));
   const sorts = new Map(); for (const t of scene.effects) if (t.kind === 'picture') poster(stage, t, pics.get(t.file)); else if (t.kind === 'neon') neonSign(stage, t, waves.get(list.find((l) => l.id === t.id)) ?? float(1)); else if (t.kind === 'effect') { const k = `${t.effect}|${t.color ?? ''}`; sorts.has(k) ? sorts.get(k).push(t) : sorts.set(k, [t]); }
   for (const l of sorts.values()) MAKE[l[0].effect](stage, l, look);
   // A soft glow around each lamp; it grows with fog and rain.

@@ -1,6 +1,7 @@
 // Weather: rain, snow, fog, petals, leaves, fireflies, dust, lightning, wet ground. Loaded only when a scene asks for it. Everything moves on the graphics card.
 import * as THREE from 'three/webgpu';
 import { Fn, uniform, texture, vec2, vec3, vec4, float, color, time, hash, instanceIndex, mod, floor, fract, sin, cos, exp, pow, mix, smoothstep, normalize, cross, length, dot, positionGeometry, positionWorld, positionView, cameraPosition, normalWorld, normalViewGeometry, diffuseColor, materialRoughness, materialEmissive, mx_noise_float, varying, reflector, rangeFogFactor, fog } from 'three/tsl';
+import { common } from './still.js';
 
 /** Where rain and snow land: a small height picture of the level, made with rays. What is under a roof stays dry. */
 function groundMap(sim, scene) {
@@ -23,7 +24,7 @@ function groundMap(sim, scene) {
 const DRY = new WeakMap(), COAT = ['roughnessNode', 'emissiveNode', 'normalNode'];
 const dry = (m) => { const d = DRY.get(m); if (!d) { DRY.set(m, Object.fromEntries(COAT.map((k) => [k, m[k]]))); return; } for (const k of COAT) if (d[k]) m[k] = d[k]; else if (m.isNodeMaterial) m[k] = null; else delete m[k]; delete m.setupDiffuseColor; m.needsUpdate = true; };
 export function createWeather({ scene, sim, look }) {
-  const { stage, camera, u, now, most } = look, live = Object.keys(scene.moods).length > 0, eye = uniform(new THREE.Vector3()), gust = uniform(new THREE.Vector2(now.wind * 6, now.wind * 1.5)), W = Object.fromEntries(['rain', 'snow', 'fog', 'petals', 'leaves', 'fireflies', 'dust', 'lightning', 'wet', 'white'].map((k) => [k, most(k)])) /* the most of it the scene ever gets; u.* is how much there is at the moment */, top = groundMap(sim, scene), parts = [];
+  const { stage, camera, u, now, most } = look, live = Object.keys(scene.moods).length > 0, eye = common(new THREE.Vector3()), gust = common(new THREE.Vector2(now.wind * 6, now.wind * 1.5)), W = Object.fromEntries(['rain', 'snow', 'fog', 'petals', 'leaves', 'fireflies', 'dust', 'lightning', 'wet', 'white'].map((k) => [k, most(k)])) /* the most of it the scene ever gets; u.* is how much there is at the moment */, top = groundMap(sim, scene), parts = [];
   const lamps = scene.lights.slice(0, 10).map((l) => ({ at: vec3(...l.at), tint: color(l.color).mul(l.power), reach: l.reach }));
   /** Light that reaches a drop or flake: the sky plus the lamps close to it. */
   const lit = (p, base) => lamps.reduce((sum, l) => { const d = length(p.sub(l.at)); return sum.add(l.tint.mul(smoothstep(l.reach, 0, d).pow(2)).mul(1.6)); }, vec3(base));

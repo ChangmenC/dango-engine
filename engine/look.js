@@ -1,5 +1,6 @@
 // Default picture quality: physical sky, sky light, cascaded shadows, ambient occlusion, bloom, water. All from Three.js, wired once.
 import * as THREE from 'three/webgpu';
+import { still, common } from './still.js';
 import { pass, mrt, normalView, screenUV, builtinAOContext, fog, rangeFogFactor, positionWorld, positionWorldDirection, positionLocal, positionView, cameraPosition, normalize, vec4, vec3, vec2, float, time, mx_noise_float, mx_worley_noise_vec2, viewportLinearDepth, linearDepth, cameraNear, cameraFar, color, mix, smoothstep, transformNormalToView, Fn, dot, exp, pow, uniform, interleavedGradientNoise, screenCoordinate, screenSize, rtt, uv, luminance, textureBicubicLevel, floor, hash, max, texture, equirectUV } from 'three/tsl';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
@@ -36,15 +37,15 @@ export async function createLook(scene, container, files) {
   const look = scene.look, preset = shot ? shot.mean < 0.09 ? SKIES.night : SKIES.day : SKIES[scene.sky] ?? SKIES.day;
   // now: the state at this moment; u: the same as shader inputs. every: all states the scene can get into decide which parts the shaders need.
   const rest = { sky: scene.sky, weather: scene.weather, style: scene.style }, now = weigh(scene, rest, shot), every = [weigh(scene, rest, shot), ...Object.values(scene.moods).map((m) => weigh(scene, { ...rest, ...m }, shot))], any = (k) => every.some((s) => s[k] > 0), most = (k) => Math.max(...every.map((s) => s[k])), styles = [...new Set([scene.style, ...Object.values(scene.moods).map((m) => m.style ?? null)])], drawn = styles.some(Boolean);
-  const u = Object.fromEntries(Object.entries(now).map(([k, v]) => [k, uniform(v)])); if (!drawn && styles.length > 1) styles.length = 1;
+  const u = Object.fromEntries(Object.entries(now).map(([k, v]) => [k, common(v)])); if (!drawn && styles.length > 1) styles.length = 1;
   const renderer = new THREE.WebGPURenderer({ antialias: true, powerPreference: 'high-performance' });
-  await renderer.init();
+  await renderer.init(); const calm = still(renderer);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = TONE[look.tone]; renderer.toneMappingExposure = now.exposure;
   container.appendChild(renderer.domElement);
   const costly = look.gi || look.reflect || look.rays || look.blur || look.motion || look.flare || look.fringe || look.grain || look.warm || look.vivid !== 1;
   const stage = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.1, 600), sunDir = now.sun;
 
-  const bottom = u.horizon, top = u.zenith, flash = uniform(0);
+  const bottom = u.horizon, top = u.zenith, flash = common(0);
   const sunlit = Fn(([dir]) => { const h = dir.y.max(0), glow = dot(dir, u.sun).max(0); return mix(bottom, top, float(1).sub(exp(h.mul(-4.2)))).add(vec3(1, 0.85, 0.6).mul(pow(glow, 40).mul(0.25).add(pow(glow, 6).mul(0.1)))).add(vec3(1, 0.9, 0.7).mul(pow(glow, 900).mul(u.disc))); });
   // Night: moon and stars instead of the sun's glow. Fog hides the sky near the horizon; lightning lights up all of it.
   const nightly = Fn(([dir]) => { const h = dir.y.max(0), m = dot(dir, u.sun).max(0), base = mix(bottom, top, float(1).sub(exp(h.mul(-4.2)))).toVar(); if (any('moon')) base.addAssign(vec3(0.6, 0.75, 1).mul(pow(m, 24).mul(0.16)).add(vec3(1, 0.97, 0.88).mul(smoothstep(0.99925, 0.99945, m)).mul(mx_noise_float(dir.mul(60)).mul(0.25).add(1.5))).mul(u.moon)); return base; });
@@ -84,7 +85,7 @@ export async function createLook(scene, container, files) {
   const settle = () => { for (const k in now) if (typeof now[k] === 'number') u[k].value = now[k]; sun.position.copy(now.sun); sun.intensity = now.power; hemi.intensity = now.fill * view.open; if (!taken) stage.environmentIntensity = now.env; renderer.toneMappingExposure = now.exposure; };
   /** What shiny things mirror and the light of the sky follow. */
   const reflectNow = () => { if (taken) surroundings(view.mirror, view.open); else if (!shot) lens0.fromScene(dome, 0.02, 0.1, 100, { renderTarget: around }); };
-  let turns = 0; const view = { shows, main, open: 1, surroundings, renderer, stage, camera, sun, pipeline, preset, now, u, any, most, sunDir, hemi, flash, ambient: look.ambient, fogColor: air, thin, focus: new THREE.Vector3(), optics, fov(degrees) { lens = degrees; resize(); }, render: () => { if (thrift) sun.shadow.needsUpdate = ++turns % 2 === 0; pipeline.render(); }, tick() {}, turn() {}, rehearse() {},
+  let turns = 0; const view = { shows, main, calm, open: 1, surroundings, renderer, stage, camera, sun, pipeline, preset, now, u, any, most, sunDir, hemi, flash, ambient: look.ambient, fogColor: air, thin, focus: new THREE.Vector3(), optics, fov(degrees) { lens = degrees; resize(); }, render: () => { if (thrift) sun.shadow.needsUpdate = ++turns % 2 === 0; pipeline.render(); }, tick() {}, turn() {}, rehearse() {},
     /** Weak PC: after 1.5 seconds below 50 fps, save on what is slow. Processor (busy: milliseconds our own code took): shadows every other frame, then no contact shadows. Graphics card: lower the resolution one step, at most twice. */
     pace(dt, busy = 0) { seen++; work += busy; since += dt; if (since < 1.5 || seen < 10) return; const rate = seen / since, own = work / seen > 9; /* our own code is what takes so long */ if (rate < (own ? 56 : 50) && document.hasFocus()) { if (own && thrift < 2) view.save(thrift + 1); else if (rate < 50 && quality > (phone ? 0.45 : 0.6)) { quality -= 0.2; resize(); } } seen = work = since = 0; },
     /** 0: everything. 1: shadows every other frame. 2: also no contact shadows, which leaves out a whole pass over the scene. */
@@ -120,7 +121,7 @@ export function waterMaterial(shore = true) {
 }
 
 /** What hides the player opens a soft dithered hole. Solid things do it only while `open` says that something really is in the way; `loose` ones (leaves, decoration: physics cannot see them) by position alone. */
-export const player = { screen: uniform(new THREE.Vector2(0.5, 0.5)), depth: uniform(10), feet: uniform(0), open: uniform(0) };
+export const player = { screen: common(new THREE.Vector2(0.5, 0.5)), depth: common(10), feet: common(0), open: common(0) };
 export function seeThrough(material, loose = false) {
   if (material.isMeshBasicMaterial || material.transparent || material.maskNode) return material;
   const d = screenUV.sub(player.screen).mul(vec2(screenSize.x.div(screenSize.y), 1)).length(), hole = smoothstep(0.2, 0.1, d).mul(loose ? 0.92 : player.open.mul(0.92));

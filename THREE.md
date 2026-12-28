@@ -26,6 +26,8 @@ export function start({ THREE, stage, camera }) {
 }
 ```
 
+What stands still for a moment is recorded and replayed by itself, on WebGPU; moving it, or changing its material, shape or parent, is noticed. Two things to know: a uniform of your own that changes every frame costs least as `uniform(0).setGroup(renderGroup)` (from 'three/tsl'), and if a change is ever not seen, `material.userData.live = true` keeps that material out of the recording.
+
 ## Change the finished picture
 ```js
 // view.js
