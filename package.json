@@ -23,6 +23,11 @@
   "bin": {
     "dango": "dango.js"
   },
+  "exports": {
+    "./parts": "./engine/parts.js",
+    "./package.json": "./package.json",
+    "./*": "./*"
+  },
   "files": [
     "dango.js",
     "engine",

@@ -40,13 +40,14 @@ const KINDS = {
 function step2(edge, x) { return smoothstep(edge, edge + 0.01, x); }
 export const RELIEF = Object.keys(KINDS).filter((k) => k !== 'lawn'), baseTint = (kind) => KINDS[kind].tint;
 
-const baked = new Map(); let quad = null, raw = null, passes = null; const SCALE = 1.7; // factors above 1 have to fit into 8 bit
+const shops = new WeakMap() /* a page may have several renderers, one after the other or side by side */, SCALE = 1.7; // factors above 1 have to fit into 8 bit
 function bake(renderer, kind) {
+  if (!shops.has(renderer)) shops.set(renderer, { baked: new Map(), quad: null, raw: null, passes: null }); const S = shops.get(renderer), { baked } = S;
   if (baked.has(kind)) return baked.get(kind);
   const N = matchMedia('(pointer: coarse)').matches ? 512 : 1024, K = KINDS[kind], keep = renderer.getRenderTarget(), target = (type, mips) => { const t = new THREE.RenderTarget(N, N, { type, depthBuffer: false, generateMipmaps: mips, minFilter: mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping }); t.texture.anisotropy = mips ? 8 : 1; return t; };
-  quad ??= new THREE.QuadMesh(); raw ??= [target(THREE.HalfFloatType, false), target(THREE.HalfFloatType, false)];
+  const quad = S.quad ??= new THREE.QuadMesh(), raw = S.raw ??= [target(THREE.HalfFloatType, false), target(THREE.HalfFloatType, false)];
   const run = (material, to) => { quad.material = material; renderer.setRenderTarget(to); quad.render(renderer); }, flat = (node) => { const m = new THREE.NodeMaterial(); m.fragmentNode = node; m.toneMapped = false; return m; };
-  passes ??= (() => { // shared by all kinds: colour packed to 8 bit, and relief worked out from the height
+  const passes = S.passes ??= (() => { // shared by all kinds: colour packed to 8 bit, and relief worked out from the height
     const a = texture(raw[0].texture), b = texture(raw[1].texture), bump = uniform(0.02), size = uniform(4), rough = uniform(new THREE.Vector2(1, 0.6)), at = (x, y) => b.sample(uv().add(vec2(x, y).div(N))).x;
     const detail = Fn(() => { const h = at(0, 0).toVar(), dx = at(1, 0).sub(at(-1, 0)).add(at(1, 1).sub(at(-1, 1)).mul(0.5)).add(at(1, -1).sub(at(-1, -1)).mul(0.5)).div(4), dy = at(0, 1).sub(at(0, -1)).add(at(1, 1).sub(at(1, -1)).mul(0.5)).add(at(-1, 1).sub(at(-1, -1)).mul(0.5)).div(4), slope = vec2(dx, dy).mul(bump.mul(N).div(size)); let dark = float(0); for (const r of [3, 8, 18]) for (let i = 0; i < 6; i++) { const w = i * 1.047 + r; dark = dark.add(at(Math.cos(w) * r, Math.sin(w) * r).sub(h).max(0)); } const n = vec3(slope.negate(), 1).normalize(); return vec4(n.xy.mul(0.5).add(0.5), clamp(dark.mul(0.16).oneMinus(), 0.25, 1), mix(rough.x, rough.y, smoothstep(0.25, 0.75, h))); })();
     return { pack: flat(vec4(sqrt(clamp(a.rgb.div(SCALE), 0, 1)), a.a)), detail: flat(detail), bump, size, rough };
