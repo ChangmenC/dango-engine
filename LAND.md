@@ -11,7 +11,7 @@
     { "id": "river", "kind": "strip", "path": [[-110, 60], [0, 55], [110, 62]], "width": 11, "water": true },
     { "id": "forest", "kind": "decor", "model": "pine", "scatter": 260, "away": 3, "solid": true } ] }
 ```
-`node dango.js check` reports bends that are too tight and everything misspelt. Example: `showcase/ours/valley`.
+`dango check` reports bends that are too tight and everything misspelt. Example: `showcase/ours/valley`.
 
 - **land** (one per scene, up to 4000 m; `at` = its middle): `hills` metres up and down, `wave` metres from hill to hill (40), `seed` another landscape, `edge` metres the rim rises (a valley that needs no fence), `flat` [[x, z, radius, height?], ...] level places for houses, `skin` (grass, sand, snow, stone, dirt...), `cell` metres per field (1.5). Steep places turn to earth by themselves. Roads and rivers press their bed into it, `blend` metres wide (9).
 - With a land a place may be two numbers `[x, z]`: it then stands on the ground (things, player, models, points of a path).

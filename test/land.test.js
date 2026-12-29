@@ -33,8 +33,8 @@ test('mistakes name their remedy, once each', () => {
 });
 
 test('the picture: grass, road and river; browser and Node agree', { timeout: 90000 }, () => {
-  const out = join(tmpdir(), `dango-land-${process.pid}.png`), log = execFileSync(process.execPath, [join(HOME, 'dango.js'), 'shot', FILE, out, 'right 40'], { encoding: 'utf8' }); assert.match(log, /: same/); const im = decode(readFileSync(out)); let green = 0, dark = 0; for (let i = 0; i < im.d.length; i += 4) { const [r, g, b] = [im.d[i], im.d[i + 1], im.d[i + 2]]; if (g > r + 25 && g > b + 25) green++; if (Math.max(r, g, b) < 75 && Math.abs(r - g) < 25) dark++; }
-  const all = im.d.length / 4; assert.ok(green / all > 0.25, `green ${green / all}`); assert.ok(dark / all > 0.1, `road ${dark / all}`);
+  const out = join(tmpdir(), `dango-land-${process.pid}.png`); try { const log = execFileSync(process.execPath, [join(HOME, 'dango.js'), 'shot', FILE, out, 'right 40'], { encoding: 'utf8' }); assert.match(log, /: same/); const im = decode(readFileSync(out)); let green = 0, dark = 0; for (let i = 0; i < im.d.length; i += 4) { const [r, g, b] = [im.d[i], im.d[i + 1], im.d[i + 2]]; if (g > r + 25 && g > b + 25) green++; if (Math.max(r, g, b) < 75 && Math.abs(r - g) < 25) dark++; }
+  const all = im.d.length / 4; assert.ok(green / all > 0.25, `green ${green / all}`); assert.ok(dark / all > 0.1, `road ${dark / all}`); } finally { rmSync(out, { force: true }); }
 });
 
 test('a wide world: only what is in sight is drawn, however large it is; "view" says how far that is', { timeout: 120000 }, async () => {

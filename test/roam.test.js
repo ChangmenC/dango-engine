@@ -12,7 +12,7 @@ test('a kept test passes, fails with the reason after a change, and is found by 
 });
 test('roam finds the pit without a way out, the broken rule with its line, what grows, and the unreachable coin', () => {
   const pit = [[-6, 0], [6, 0], [0, -6], [0, 6]].map(([x, z], i) => ({ id: `w${i}`, box: x ? [0.5, 6, 12.5] : [12.5, 6, 0.5], at: [x, 3, z] }));
-  const r = run('roam', scene('coin', [...pit, { id: 'out', kind: 'coin', at: [12, 1, 0] }, { id: 'in', kind: 'coin', at: [3, 1, 3] }]), '--runs', '3'); assert.match(r.out, /never reached: 1 of 2 coins: out/); assert.equal(r.code, 0, r.out);
+  const r = run('roam', scene('coin', [...pit, { id: 'out', kind: 'coin', at: [12, 1, 0] }, { id: 'in', kind: 'coin', at: [3, 1, 3] }]), '--runs', '3'); assert.match(r.out, /not reached while roaming \(no proof that it cannot be: play a way there\): 1 of 2 coins: out/); assert.equal(r.code, 0, r.out);
   const hole = run('roam', scene('hole', [], null, { things: [{ id: 'floor', box: [1.1, 1, 1.1], at: [0, -0.5, 0] }, ...[[-0.85, 0], [0.85, 0], [0, -0.85], [0, 0.85]].map(([x, z], i) => ({ id: `w${i}`, box: x ? [0.6, 8, 2.3] : [2.3, 8, 0.6], at: [x, 4, z] }))] }), '--runs', '2'); assert.match(hole.out, /STUCK near \[0, 0, 0\]/); assert.equal(hole.code, 1);
   const rule = run('roam', scene('rule', [], 'let a;\nexport function tick(sim) {\n  if (sim.player.feet[0] > 4) a.b = 1;\n}\n'), '--runs', '3'); assert.match(rule.out, /ERROR .*rule\.js line 3.*frame/); assert.equal(rule.code, 1);
   const more = run('roam', scene('more', [], 'export function tick(sim) { if (sim.state.frame % 20 === 0) sim.spawn({ sphere: 0.1, at: [9, 1, 9], mass: 1 }); }\n'), '--runs', '1'); assert.match(more.out, /MORE AND MORE THINGS/);

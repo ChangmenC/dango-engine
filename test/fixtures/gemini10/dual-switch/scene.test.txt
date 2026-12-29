@@ -1,0 +1,3 @@
+# H09-H10 acceptance tests for Scene A (dual-switch door)
+both switches unlock door and win: right 36; forward 24; back 48; forward 24; right 110 => won && vars.swA == 1 && vars.swB == 1 && vars.doorOpen == 1
+single switch stays blocked by door: right 36; forward 24; back 24; right 110 => !won && vars.swA == 1 && vars.swB == 0 && vars.doorOpen == 0 && x < 8.5

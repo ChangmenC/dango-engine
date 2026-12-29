@@ -20,20 +20,42 @@ export function accept(req, socket, head, { message, gone }) {
   /** Places grow old: somebody whose line is full gets the next ones instead of all of them late. */
   return { end, send(m) { if (over) return 0; if (socket.writableLength > 4e6) { socket.destroy(); return 0; } if (typeof m !== 'string' && socket.writableLength > 60000) return 0; const f = frame(m); socket.write(f); return f.length; } };
 }
-/** server: http server of the page. world(): a sim of the scene without rules, for walls. Address: /play?room=name&name=player. */
+/** server: http server of the page. world(): a sim of the scene without rules, for walls. Address: /play?room=name&name=player&key=secret of the page (what the room gave to that page is told again when it comes back). */
 export function host({ server, scene, world, rules, log = () => {}, fixed = false }) {
-  const rooms = new Map(), stats = { in: 0, out: 0, busy: 0, ticks: 0 }, lines = new Map(), moves = scene.things.some((t) => t.move);
+  const rooms = new Map(), stats = { in: 0, out: 0, busy: 0, ticks: 0 }, lines = new Map(), active = new Set(), moves = scene.things.some((t) => t.move);
   const said = new Map(), fail = (e) => { const n = (said.get(e.message) ?? 0) + 1; if (said.size < 500 || n > 1) said.set(e.message, n); if (n === 1 || n === 1000) log(`ERROR ${e.message}${n > 1 ? ` (${n} times)` : ''}`); }, from = new Map();
-  const open = (name) => { let r = rooms.get(name); if (!r) { const w = world(); r = { room: createRoom({ scene, world: w, rules, wrong: fail, tell: (p, m) => { stats.out += lines.get(p)?.send(m) ?? 0; } }), w, born: performance.now(), empty: 0 }; rooms.set(name, r); } return r; };
-  server.on('upgrade', (req, socket, head) => { socket.on('error', () => {}); try { enter(req, socket, head); } catch (e) { fail(e); socket.destroy(); } });
+  let stopped = false, timer = null;
+  const drop = (name, r) => { if (r.freed) return; r.freed = true; rooms.delete(name); try { r.w.world.free(); } catch (e) { fail(e); } };
+  const open = (name) => {
+    let r = rooms.get(name);
+    if (!r) {
+      const w = world();
+      r = { room: null, w, born: performance.now(), empty: 0, freed: false };
+      rooms.set(name, r);
+      try {
+        r.room = createRoom({ scene, world: w, rules, wrong: fail, tell: (p, m) => { stats.out += lines.get(p)?.send(m) ?? 0; } });
+      } catch (e) {
+        drop(name, r);
+        throw e;
+      }
+      if (stopped || r.freed) { drop(name, r); return null; }
+    }
+    return r;
+  };
+  const onUpgrade = (req, socket, head) => { if (stopped) return; socket.on('error', () => {}); try { enter(req, socket, head); } catch (e) { fail(e); socket.destroy(); } };
+  server.on('upgrade', onUpgrade);
   const enter = (req, socket, head) => {
     const u = URL.canParse(req.url, 'http://x') ? new URL(req.url, 'http://x') : null, name = (u?.searchParams.get('room') ?? 'main').slice(0, 40), who = socket.remoteAddress; if (u?.pathname !== '/play' || !req.headers['sec-websocket-key'] || (!rooms.has(name) && rooms.size >= 200) || (from.get(who) ?? 0) >= scene.online.players * 2 + 20) return socket.destroy();
-    from.set(who, (from.get(who) ?? 0) + 1); socket.once('close', () => { const n = from.get(who) - 1; if (n) from.set(who, n); else from.delete(who); }); let p = null, early = []; const r = open(name);
-    const line = accept(req, socket, head, { message(m) { stats.in += m.length; try { return p ? r.room.receive(p, m) : (early.push(m), early.length < 50); } catch (e) { fail(e); return true; } }, gone() { if (p) try { r.room.leave(p); log(`- ${p.name} (${r.room.players.size})`); } catch (e) { fail(e); } if (p) lines.delete(p); } }); if (!line) return;
+    from.set(who, (from.get(who) ?? 0) + 1); socket.once('close', () => { if (stopped) return; const n = (from.get(who) ?? 0) - 1; if (n > 0) from.set(who, n); else from.delete(who); }); let p = null, early = []; const r = open(name); if (!r || stopped || r.freed) return socket.destroy();
+    const line = accept(req, socket, head, { message(m) { if (stopped || r.freed) return false; stats.in += m.length; try { return p ? r.room.receive(p, m) : (early.push(m), early.length < 50); } catch (e) { fail(e); return true; } }, gone() { active.delete(line); if (p) { lines.delete(p); if (!r.freed) try { r.room.leave(p); log(`- ${p.name} (${r.room.players.size})`); } catch (e) { fail(e); } } } }); if (!line) return;
+    if (stopped || r.freed) return line.end(1001);
+    active.add(line);
     const was = r.room.players.size; if (was >= scene.online.players) { line.send(JSON.stringify({ k: 'full' })); return line.end(1013); }
     // The greeting is sent while the player is made, so the line has to be known by then.
-    const get = lines.get.bind(lines); lines.get = (q) => get(q) ?? line; try { p = r.room.join(u.searchParams.get('name')); if (p) { lines.set(p, line); log(`+ ${p.name}${p.team ? ` ${p.team}` : ''} (${r.room.players.size})`); } } catch (e) { fail(e); line.end(1011); } finally { lines.get = get; } for (const m of early) if (p) r.room.receive(p, m); early = [];
+    const get = lines.get.bind(lines); lines.get = (q) => get(q) ?? line; try { p = r.room.join(u.searchParams.get('name'), u.searchParams.get('key')); if (p && !stopped && !r.freed) { lines.set(p, line); log(`+ ${p.name}${p.team ? ` ${p.team}` : ''} (${r.room.players.size})`); } } catch (e) { fail(e); line.end(1011); } finally { lines.get = get; }
+    if (stopped || r.freed) { line.end(1001); early = []; return; }
+    for (const m of early) if (p && !stopped && !r.freed) r.room.receive(p, m); early = [];
   };
-  let due = performance.now(); const turn = () => { const t0 = performance.now(); let n = 0; while (due <= t0 && n++ < 5) { due += 1000 / 60; for (const [name, r] of rooms) { try { if (moves) { r.w.state.frame = Math.round((t0 - r.born) * 0.06); r.w.step(); r.w.state.status = 'playing'; } r.room.tick(t0 - r.born); } catch (e) { fail(e); } if (r.room.players.size) r.empty = 0; else if (++r.empty > 1800) { r.w.world.free(); rooms.delete(name); } } stats.ticks++; } if (due < t0 - 250) due = t0; stats.busy += performance.now() - t0; timer = setTimeout(turn, Math.max(0, due - performance.now())); }; let timer = setTimeout(turn, 0);
-  return { rooms, stats, stop() { clearTimeout(timer); for (const l of lines.values()) l.end(1001); } };
+  let due = performance.now(); const turn = () => { if (stopped) return; const t0 = performance.now(); let n = 0; while (!stopped && due <= t0 && n++ < 5) { due += 1000 / 60; for (const [name, r] of [...rooms]) { if (stopped) break; try { if (moves) { r.w.state.frame = Math.round((t0 - r.born) * 0.06); r.w.step(); r.w.state.status = 'playing'; } r.room.tick(t0 - r.born); } catch (e) { fail(e); } if (stopped || r.freed) continue; if (r.room.players.size) r.empty = 0; else if (++r.empty > 1800) drop(name, r); } stats.ticks++; } if (due < t0 - 250) due = t0; stats.busy += performance.now() - t0; if (!stopped) timer = setTimeout(turn, Math.max(0, due - performance.now())); }; timer = setTimeout(turn, 0);
+  return { rooms, stats, stop() { if (stopped) return; stopped = true; clearTimeout(timer); timer = null; server.off('upgrade', onUpgrade); for (const l of [...active]) l.end(1001); for (const [name, r] of [...rooms]) { if (r.room) for (const pl of [...r.room.players.values()]) try { r.room.leave(pl); log(`- ${pl.name} (${r.room.players.size})`); } catch (e) { fail(e); } drop(name, r); } lines.clear(); active.clear(); from.clear(); } };
 }

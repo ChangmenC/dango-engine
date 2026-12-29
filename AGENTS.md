@@ -37,7 +37,7 @@ Keep what works: `test scene "bridge: right until x > 8 max 300 => deaths == 0 &
 - `mass` > 0 makes a thing movable. `move.seconds` is the time there AND back; it starts at `at` when `phase` is 0, slows down softly at both ends, and carries the player and crates. Other fields: yaw (degrees), friction, bounce, hidden.
 - `"lang": "en"`: the engine's own words on the screen (default Chinese); any other language: `{ "code": "ja", "won": "クリア" }`, a wrong key lists all words.
 - `hint`: one line at the bottom of the screen; it replaces the built-in key list, so name the keys in it.
-- `win`: goal, all-coins, goal+all-coins, none. `backdrop`: islands (sea, clouds, far islands), sea, clouds, mountains, city, none; default islands, or clouds when a model is loaded. `sky`: day, dawn, sunset, dusk, night, city (night above neon), overcast, storm, snow or "#hex".
+- `win`: goal, all-coins, goal+all-coins, none (all-coins: those of the level; a coin spawned while playing is a bonus, one spawned again with the id of a level coin counts as it; one the rules take away is not taken off the goal). `backdrop`: islands (sea, clouds, far islands), sea, clouds, mountains, city, none; default islands, or clouds when a model is loaded. `sky`: day, dawn, sunset, dusk, night, city (night above neon), overcast, storm, snow or "#hex".
 - The player returns to the start or checkpoint when the FEET go below `killY` (default -12; the sea lies just above it).
 - Defaults: speed 6, jump 9 (1.8 m high, 4.9 m far), gravity -22, `camera` { offset [0, 4.5, 10] }, `look` { exposure 1, bloom 1, ao true, sun [-9, 15, 9], ambient 1 (light without direction; lower it indoors), clouds 0 to 1 (default fits the sky), contrast 1 }. They already look good; change them only for a reason. What stands between the camera and the player turns into a dotted see-through hole: that is intended.
 
@@ -63,7 +63,7 @@ export function tick(sim, input) { // 60 times per second; chance: sim.rnd(from,
 ```
 
 ## Models from Blender, Maya, 3ds Max, C4D...
-`"models": [{ "id": "isl", "file": "island.glb", "at": [0,0,0], "yaw": 0, "scale": 1 }]`. The file must be in the game folder. Convert with `node dango.js import model.blend out.glb` (also fbx bvh obj stl ply usd gltf). A compressed .glb from the web (Draco, meshopt, KTX2): `dango import small.glb plain.glb` unpacks it. What each object is comes from, in order:
+`"models": [{ "id": "isl", "file": "island.glb", "at": [0,0,0], "yaw": 0, "scale": 1 }]`. The file must be in the game folder. Convert with `dango import model.blend out.glb` (also fbx bvh obj stl ply usd gltf). A compressed .glb from the web (Draco, meshopt, KTX2): `dango import small.glb plain.glb` unpacks it. What each object is comes from, in order:
 1. custom properties: `collider` mesh|hull|box|none, `kind`, `mass`, `power`, `hidden`; 2. Blender rigid body settings (.blend only);
 3. the object name, which works in every program: `-col -hull -box -nocol -water -rigid -colonly -convcolonly -coin -goal -hazard -spring -checkpoint`, or in front of it `COL_ UCX_ UBX_` (invisible collision shapes); 4. otherwise the exact mesh.
 Part ids are `model/objectName`.

@@ -27,7 +27,7 @@ The loop, the size of the window, restart and pausing stay with the engine: neve
 import { surface, batch, mirror } from 'dango-engine/parts';
 floor.material = await surface('stone', { renderer, color: '#aaa', world: true }); // needs WebGPURenderer; the same wish gives the same material: clone() before changing it
 const b = await batch(scene);                      // equal meshes that stand still are drawn together, any renderer. b.report says what and why not; mesh.userData.batch = false leaves one out
-b.refresh();                                       // after adding or removing some; b.undo() takes it back
+b.refresh();                                       // after adding or removing some, once after a burst (it builds all again: never each frame); what moves or changes shape leaves by itself; b.undo() takes it back
 const m = await mirror(car, { renderer, scene });  // shiny things mirror the real place around them; m.again() when it has changed
 ```
 

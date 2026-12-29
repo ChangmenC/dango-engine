@@ -1,0 +1,17 @@
+{
+  "name": "gemini10-moving-checkpoint",
+  "seed": 2026102,
+  "win": "goal",
+  "sky": "day",
+  "killY": -5,
+  "logic": "logic.js",
+  "player": { "at": [0, 0.2, 0], "speed": 6, "jump": 9 },
+  "things": [
+    { "id": "p0", "box": [6, 1, 4], "at": [1, -0.5, 0], "color": "#6f826a" },
+    { "id": "shuttle", "box": [4.2, 0.8, 3.2], "at": [5.2, -0.4, 0], "move": { "to": [3.8, 0, 0], "seconds": 4.4 }, "color": "#d98c3f" },
+    { "id": "p1", "box": [12, 1, 4], "at": [16.5, -0.5, 0], "color": "#6a7c8c" },
+    { "id": "cp1", "kind": "checkpoint", "box": [1.8, 1.4, 3.6], "at": [12.5, 0.7, 0], "color": "#3ba375" },
+    { "id": "spike", "kind": "hazard", "box": [1.0, 0.8, 3.8], "at": [16.2, 0.4, 0], "color": "#d63b3b" },
+    { "id": "goalFlag", "kind": "goal", "box": [1.4, 2.2, 1.4], "at": [19.8, 1.1, 0], "color": "#f0b840" }
+  ]
+}

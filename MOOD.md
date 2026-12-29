@@ -29,6 +29,6 @@ Changing while the game runs (nobody stops, nothing reloads):
 - `sim.paint('box', '#c4122f')`, `sim.paint('box', 'gold')`, `sim.paint('box', { finish: 'glass', color: '#aaccee' })` for things without a skin (a repeat's name paints all of them); parts of a model by material or object name: `sim.paint('car', { 'Body*': 'chrome', 'Rim*': '#222222' })`.
 
 Better than any browser can do live: let Blender (free) work it out once.
-- `dango bake scene.json`: soft shadows and bounced light of all lamps and glowing materials go into the `models` (seconds; costs nothing while playing). Again after moving lamps.
+- `dango bake scene.json`: soft shadows and bounced light of all lamps and glowing materials go into the `models` (seconds; costs nothing while playing). Again after moving lamps. Copies of one model in different places get a file each (`room.west.lit.glb`), as their light differs. If a model fails, scene.json changes meanwhile or a file of someone else is in the way, nothing is changed.
 - `dango import x.blend out.glb --materials` (node materials become pictures) `--faces 20000` (fewer triangles) `--sim 1-90` (cloth, falling and breaking things become an animation: `"play": true` in `models`, or `sim.act('modelId')` once when it should happen).
 - `dango render scene.json out.png` shows how it would look with perfect light: compare and correct lamps. Also `render x.blend cover.png|clip.mp4` and `render x.blend sky.hdr --sky` for a background.

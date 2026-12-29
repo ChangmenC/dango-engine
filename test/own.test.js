@@ -6,8 +6,8 @@ const base = { win: 'none', backdrop: 'none', sky: 'dusk', hint: false, view: 'v
 const page = own(normalize(base).scene), code = /```js\n([\s\S]*?)```/.exec(page)[1]; writeFileSync(join(tmp, 'view.js'), code);
 const shot = (name, s, ...more) => { writeFileSync(scene, JSON.stringify(s)); const r = run('shot', scene, join(tmp, name), 'wait 5', ...more); assert.equal(r.status, 0, r.stdout + r.stderr); return decode(readFileSync(join(tmp, name))); }, differ = (a, b) => { let n = 0; for (let i = 0; i < a.d.length; i += 4) if (Math.abs(a.d[i] - b.d[i]) + Math.abs(a.d[i + 1] - b.d[i + 1]) + Math.abs(a.d[i + 2] - b.d[i + 2]) > 40) n++; return n / (a.d.length / 4); };
 
-test('the page is short and carries the light of the scene asked for', () => {
-  assert.ok(page.length < 5600, `${page.length} characters`); assert.match(page, /"sky": "dusk"/); assert.match(page, /tone film/); const night = own(normalize({ ...base, sky: 'night', look: { exposure: 2 } }).scene); assert.match(night, /exposure 2\.5, tone neutral/); writeFileSync(scene, JSON.stringify(base)); const r = run('own', scene); assert.equal(r.status, 0, r.stderr); assert.equal(r.stdout.trim(), page.trim()); assert.equal(run('own').status, 0);
+test('the page is short and carries the light of the scene asked for', async () => {
+  assert.ok(page.length < 5600, `${page.length} characters`); assert.match(page, /"sky": "dusk"/); assert.match(page, /tone film/); const night = own(normalize({ ...base, sky: 'night', look: { exposure: 2 } }).scene); assert.match(night, /exposure 2\.5, tone neutral/); writeFileSync(scene, JSON.stringify(base)); const r = run('own', scene); assert.equal(r.status, 0, r.stderr); assert.equal(r.stdout.trim(), (await import('../attach/cli.js')).runnable(page.trim())); /* the commands in it as they run on this computer */ assert.equal(run('own').status, 0);
 });
 test('its example runs; a picture from anywhere differs from what the player sees', () => {
   const a = shot('a.png', base), b = shot('b.png', base, '--from', '3,1.7,3', '--to', '0,1,-3'); assert.ok(differ(a, b) > 0.2, 'the free camera shows the same');

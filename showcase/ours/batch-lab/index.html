@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>陶坊庭院 · 团子引擎自动合批互动对照</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M5 27 27 5' stroke='%23a9793f' stroke-width='2.4' stroke-linecap='round'/%3E%3Ccircle cx='23' cy='9' r='6' fill='%23ef8fa3'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23fffdf6' stroke='%23e6dfd2'/%3E%3Ccircle cx='9' cy='23' r='6' fill='%2393b858'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:rgba(24,18,34,.82);
+  --bg-solid:#1b1426;
+  --line:rgba(255,255,255,.14);
+  --ink:#f7f4fb;
+  --soft:#c2b8cf;
+  --pink:#ef6b87;
+  --tea:#8bc452;
+  --amber:#f0b24a;
+  --btn:rgba(255,255,255,.10);
+  --btn-hi:rgba(255,255,255,.19);
+  --r:12px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#cfdce8;color:var(--ink);font:13px/1.45 "HarmonyOS Sans SC","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+#stage{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:pointer}
+button{font:inherit;color:var(--ink);background:var(--btn);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;transition:background .12s,border-color .12s;min-height:32px;white-space:nowrap}
+button:hover{background:var(--btn-hi)}
+button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+button:disabled{opacity:.42;cursor:not-allowed}
+button.primary{background:var(--pink);border-color:transparent;color:#fff;font-weight:700}
+button.primary:hover{background:#df5875}
+button.good{background:rgba(139,196,82,.22);border-color:rgba(139,196,82,.55);color:#dff7c4;font-weight:700}
+button.warn{background:rgba(240,178,74,.20);border-color:rgba(240,178,74,.52);color:#ffe4b0}
+.num{font-variant-numeric:tabular-nums}
+
+/* Top-left summary bar: readable within 3 seconds */
+#topbar{
+  position:fixed;top:12px;left:12px;z-index:20;
+  display:flex;align-items:center;gap:10px;flex-wrap:nowrap;
+  padding:7px 11px;border-radius:14px;
+  background:var(--bg);border:1px solid var(--line);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  box-shadow:0 8px 26px rgba(15,10,24,.28);
+  max-width:calc(100vw - 344px);
+}
+.brand{display:flex;flex-direction:column;min-width:0}
+.brand b{font-size:14px;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand span{font-size:11px;color:var(--soft);white-space:nowrap}
+.hero-stat{
+  display:flex;align-items:baseline;gap:6px;
+  padding:4px 10px;border-radius:999px;
+  background:rgba(255,255,255,.08);border:1px solid var(--line);
+  white-space:nowrap;
+}
+.hero-stat small{font-size:11px;color:var(--soft)}
+.hero-stat strong{font-size:18px;font-weight:800;line-height:1}
+.hero-stat.batched strong{color:var(--tea)}
+.hero-stat.plain strong{color:var(--pink)}
+#top-delta{font-size:11px;color:#d6efc0;font-weight:700}
+.seg{display:inline-flex;padding:2px;border-radius:9px;background:rgba(0,0,0,.28);border:1px solid var(--line);gap:2px}
+.seg button{border:0;background:transparent;padding:4px 9px;min-height:28px;font-size:12px;border-radius:7px}
+.seg button[aria-pressed="true"]{background:var(--pink);color:#fff;font-weight:700}
+.seg button[data-mode="batched"][aria-pressed="true"]{background:#598829}
+#btn-drawer{display:none;min-height:30px;padding:4px 9px;font-size:12px}
+
+/* Restrained right-docked inspector on desktop */
+#panel{
+  position:fixed;top:12px;right:12px;z-index:20;
+  width:312px;max-height:calc(100vh - 24px);overflow-y:auto;overscroll-behavior:contain;
+  padding:10px 11px;border-radius:14px;
+  background:var(--bg);border:1px solid var(--line);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  box-shadow:0 10px 30px rgba(15,10,24,.32);
+  display:flex;flex-direction:column;gap:7px;
+}
+.sec{padding-top:7px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:5px}
+.sec:first-child{padding-top:0;border-top:0}
+.sec-h{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sec-h h2{margin:0;font-size:12px;font-weight:700;letter-spacing:.03em;color:#e7dff2}
+.tag{font-size:11px;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.1);color:var(--soft);white-space:nowrap}
+.tag.ok{background:rgba(139,196,82,.2);color:#d7f4b8}
+.tag.warn{background:rgba(240,178,74,.2);color:#ffe4b0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.card{padding:4px 7px;border-radius:8px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08)}
+.card span{display:block;font-size:10.5px;color:var(--soft)}
+.card b{display:block;font-size:13px;font-weight:700;margin-top:1px;white-space:nowrap}
+.row{display:flex;flex-wrap:wrap;gap:5px}
+.row > button{flex:1 1 auto;font-size:12px;padding:4px 8px;min-height:29px}
+.meta{font-size:11px;color:var(--soft);line-height:1.38}
+.meta b{color:var(--ink)}
+.note{font-size:10.5px;color:var(--soft);line-height:1.35;padding:5px 7px;border-radius:8px;background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.07)}
+.k26-box{padding:5px 7px;border-radius:8px;background:rgba(240,178,74,.10);border:1px solid rgba(240,178,74,.28);font-size:10.5px;line-height:1.38;color:#f6e9cc}
+#status-msg{font-size:10.5px;color:#d6e9ff;min-height:14px}
+#error-banner{display:none;position:fixed;inset:16px;z-index:50;background:var(--bg-solid);border:1px solid var(--pink);border-radius:14px;padding:20px;max-width:460px;height:fit-content;margin:auto}
+
+/* Narrow portrait (e.g. 360x640) */
+@media (max-width: 759px){
+  #topbar{top:8px;left:8px;right:8px;max-width:none;padding:6px 8px;gap:6px;justify-content:space-between}
+  .brand{display:none}
+  .hero-stat{padding:3px 7px;gap:4px}
+  .hero-stat strong{font-size:15px}
+  #top-delta{display:none}
+  .seg button{padding:4px 7px;font-size:11.5px}
+  #btn-drawer{display:inline-flex;align-items:center}
+  #panel{
+    top:auto;left:8px;right:8px;bottom:8px;width:auto;
+    max-height:262px;padding:10px;gap:8px;
+  }
+  #panel.collapsed{display:none}
+}
+
+/* Short landscape (e.g. 640x360) */
+@media (max-height: 479px){
+  #topbar{top:8px;left:8px;right:8px;max-width:none;padding:5px 8px;gap:7px;height:40px;justify-content:space-between}
+  .brand span{display:none}
+  .brand b{font-size:12.5px}
+  .hero-stat{padding:2px 7px}
+  .hero-stat strong{font-size:15px}
+  #btn-drawer{display:inline-flex;align-items:center}
+  #panel{
+    top:54px;right:8px;bottom:8px;left:auto;width:248px;
+    max-height:none;padding:9px;gap:7px;
+  }
+  #panel.collapsed{display:none}
+  .card{padding:4px 6px}
+  .card b{font-size:12.5px}
+  button{min-height:28px;padding:4px 7px;font-size:11.5px}
+}
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "/nm/three/build/three.webgpu.js",
+    "three/webgpu": "/nm/three/build/three.webgpu.js",
+    "three/tsl": "/nm/three/build/three.tsl.js",
+    "three/addons/": "/nm/three/examples/jsm/",
+    "dango-engine/parts": "/engine/parts.js"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="stage" aria-label="陶坊庭院三维场景，点击物体可选中"></canvas>
+
+<header id="topbar" aria-label="快速模式切换与调用计数">
+  <div class="brand">
+    <b>陶坊庭院 · 自动合批</b>
+    <span>同场景 · 种子 202607</span>
+  </div>
+  <div id="top-dc-pill" class="hero-stat batched num">
+    <small>绘制调用</small>
+    <strong id="top-dc">--</strong>
+    <span id="top-delta"></span>
+  </div>
+  <div class="seg" role="group" aria-label="合批开关">
+    <button id="btn-plain" data-mode="plain" aria-pressed="false" type="button">原生未合批</button>
+    <button id="btn-batched" data-mode="batched" aria-pressed="true" type="button">团子合批</button>
+  </div>
+  <button id="btn-drawer" type="button" aria-expanded="true" aria-controls="panel">收起面板</button>
+</header>
+
+<aside id="panel" aria-label="合批对照与交互控制面板">
+  <section class="sec">
+    <div class="sec-h">
+      <h2>实时指标（预热后分时取样）</h2>
+      <span id="badge-backend" class="tag ok">初始化中</span>
+    </div>
+    <div class="grid num">
+      <div class="card"><span>绘制调用 (drawCalls)</span><b id="m-calls">--</b></div>
+      <div class="card"><span>合批 / 总网格</span><b id="m-batched">--</b></div>
+      <div class="card"><span>三角面数</span><b id="m-tris">--</b></div>
+      <div class="card"><span>rAF 帧间隔 P50 / P95</span><b id="m-raf">预热中…</b></div>
+    </div>
+    <div class="meta num" id="m-extra">
+      CPU render() P50：<b id="m-cpu">--</b> · 画布 <b id="m-res">--</b> · 样本 <b id="m-samples">0</b>
+    </div>
+    <div class="row">
+      <button id="btn-freeze" type="button" aria-pressed="false">冻结当前帧</button>
+      <button id="btn-diff" type="button">同帧像素对照</button>
+    </div>
+    <div id="diff-out" class="meta num">像素对照：未运行（不计入性能取样）</div>
+    <div class="note">
+      同一套 Three.js 网格、材质、镜头与时钟分时切换（切换清空窗口并预热 20 帧）。rAF 间隔与 CPU render 耗时独立于 GPU 硬件计时。注：原生 Three.js 亦支持手动 InstancedMesh / BatchedMesh，此处对照未手动合批的常规逐 Mesh 场景。
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-h">
+      <h2>单体交互（点选画布任意物体）</h2>
+      <span id="sel-badge" class="tag">未选中</span>
+    </div>
+    <div class="meta" id="sel-info">点击或轻触场景中的柱子、金器、木箱、石板或前景石座</div>
+    <div class="row">
+      <button id="btn-recolor" type="button" disabled>改单体颜色</button>
+      <button id="btn-move" type="button" disabled>移单体位置</button>
+    </div>
+    <div class="row">
+      <button id="btn-undo" type="button" disabled>撤销上一步</button>
+      <button id="btn-reset" type="button">重置场景</button>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-h">
+      <h2>K26 共享几何局部更新（前景 8 石座）</h2>
+      <span id="k26-badge" class="tag ok">8/8 在批</span>
+    </div>
+    <div class="row">
+      <button id="btn-k26-range" class="warn" type="button">改 drawRange</button>
+      <button id="btn-k26-vertex" class="warn" type="button">改顶点位置</button>
+    </div>
+    <div class="row">
+      <button id="btn-k26-refresh" type="button">执行 refresh()</button>
+      <button id="btn-k26-restore" type="button">恢复完整几何</button>
+    </div>
+    <div id="k26-info" class="k26-box num">
+      8 块前景石座共用一份 BoxGeometry + stone 节点材质（BatchedMesh）。局部改动会触发当帧退批以保证画面正确，临时增加 drawCalls。
+    </div>
+  </section>
+
+  <div id="status-msg" aria-live="polite"></div>
+</aside>
+
+<div id="error-banner" role="alert"></div>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

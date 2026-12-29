@@ -1,5 +1,6 @@
 // Not needed to make a game: `dango start` is the manual, `dango how <word>` finds a line in it. Read on only to change the engine itself.
 // Default picture quality: physical sky, sky light, cascaded shadows, ambient occlusion, bloom, water. All from Three.js, wired once.
+import { costly as lensy } from './needs.js';
 import * as THREE from 'three/webgpu';
 import { still, common } from './still.js';
 import { pass, mrt, normalView, screenUV, builtinAOContext, fog, rangeFogFactor, positionWorld, positionWorldDirection, positionLocal, positionView, cameraPosition, normalize, vec4, vec3, vec2, float, time, mx_noise_float, mx_worley_noise_vec2, viewportLinearDepth, linearDepth, cameraNear, cameraFar, color, mix, smoothstep, transformNormalToView, Fn, dot, exp, pow, uniform, interleavedGradientNoise, screenCoordinate, screenSize, rtt, uv, luminance, textureBicubicLevel, floor, hash, max, texture, equirectUV } from 'three/tsl';
@@ -58,7 +59,7 @@ export async function createLook(scene, container, files) {
   await renderer.init(); const calm = still(renderer);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = TONE[look.tone ?? (scene.style || shot ? 'neutral' : preset.tone ?? 'neutral')]; renderer.toneMappingExposure = now.exposure;
   container.appendChild(renderer.domElement);
-  const costly = look.gi || look.reflect || look.rays || look.blur || look.motion || look.flare || look.fringe || look.grain || look.warm || look.vivid !== 1;
+  const costly = lensy(look);
   const stage = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, scene.camera.first ? 0.1 : Math.min(0.4, 0.1 * Math.max(1, scene.look.view / 260)) /* far sight needs a farther near end, or roads flicker through the ground */, Math.max(600, scene.look.view * 2.4)), sunDir = now.sun;
 
   const west = (dir) => every.every((s) => s.away.equals(s.horizon)) ? u.horizon : mix(u.away, u.horizon, dot(dir.xz.normalize(), u.sun.xz.normalize()).mul(0.5).add(0.5).pow(1.6)), bottom = u.horizon, top = u.zenith, flash = common(0);

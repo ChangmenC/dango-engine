@@ -1,0 +1,3 @@
+# H13-H14 acceptance tests for Scene B (moving platform + checkpoint)
+ride shuttle activate checkpoint jump spike and win: right 68; wait 55; right 55; right+jump 24; right 55 => won && deaths == 0 && vars.cpReached == 1
+touch spike after checkpoint respawns at checkpoint not win: right 68; wait 55; right 72; wait 5 => !won && deaths >= 1 && vars.cpReached == 1 && x >= 11.0 && x <= 14.0

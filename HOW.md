@@ -25,3 +25,17 @@ In tick: `const v = sim.player.velocity; if (sim.tapped('fly') && !sim.player.gr
 Write scene.json with a small script of your own (Node: loops, a seed), then `dango check` and `dango roam`: it finds places nobody can reach.
 ## VR, AR
 Not built in. The renderer is plain Three.js (dango three), so its XR examples apply, but walking and the picture effects are not made for it.
+## Take over a game, hand over, summary, what changed
+`dango summary scene.json`: one screen with the levels, the goal, the ids, where the rules and the picture are, the kept tests, and what changed since the last git commit. It runs nothing of the game. `--since <stamp>` says whether an older summary still holds.
+## Change one value, edit, patch, undo
+`dango patch scene.json crate.at.1 2 --was 0.5` changes that one value and leaves the rest of the file as it was written; `--dry` shows it first, `--undo` takes the last one back (only when nobody changed the file since). A value that would make the scene wrong is refused.
+## Replay, record, reproduce, first frame that differs
+`dango play scene.json "steps" --record run.json` writes down all the run needs; `dango replay run.json` plays it again in a fresh process and names the first frame that comes out differently, what differs there and which files changed since.
+## Set up, init, doctor, MCP, Claude Code, Codex, Cursor
+`dango init` sets this folder up for AI clients (MCP entry, two skills, a note in AGENTS.md) and proves it with a real call; `--dry` shows what it would write, `--undo` takes back only its own. `dango doctor` says what is there: node, engine, browser (started: WebGPU or WebGL), Blender (optional, for import, bake and render; `BLENDER_EXE` names one that is not in the usual place), this folder, AI clients. Claude Code asks once before it uses a project's MCP server.
+## Live reload, watch, hot reload
+`dango serve scene.json --watch`: a saved scene goes into the open page, a saved rule or view loads it again; a half written file leaves the game as it was and says why.
+## JSON, machine readable output, exit code, stack
+Any game command with `--json` prints one line: `ok`, `code` (OK, UNTIL_NOT_MET, TEST_FAILED, CHECK_ERRORS, MISSING_IMPORT, NOT_FOUND ...) and its facts (frame, expected, actual, images). `--stack` shows where an error came from. `dango check scene.json --data` looks at the data only and runs nothing of the game.
+## Verify, test the packed file, offline
+`dango pack scene.json game.html --verify` opens the new file offline first (it starts, keys move, R begins again, a kept test that ends in won wins) and replaces the old file only when all of that holds.

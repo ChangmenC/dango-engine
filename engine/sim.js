@@ -14,7 +14,13 @@ import { createAsk } from './ask.js';
 import { createJoints } from './joints.js';
 import { createHook } from './hook.js';
 export const DT = 1 / 60;
-const TOUCH = new Set(['coin', 'goal', 'hazard', 'checkpoint', 'spring', 'trigger']);
+const TOUCH = new Set(['coin', 'goal', 'hazard', 'checkpoint', 'spring', 'trigger']), ORDER = { hazard: 0, coin: 1, spring: 2, checkpoint: 3, trigger: 4, goal: 5 }, STATUS = { playing: 0, won: 1, lost: 2 };
+/** The scene as written, before any rules changed it (sim.scene.player.speed = 10...): every new game of it starts from there, also R in the page. */
+/** WRITTEN: scene -> how it was written (restored when a game begins). OWNER: scene -> { alive } of the game that plays on it in place. */
+const OWNER = new WeakMap(), WRITTEN = new WeakMap(), plain = (v) => !!v && typeof v === 'object' && (Array.isArray(v) || [Object.prototype, null].includes(Object.getPrototypeOf(v)));
+/** Plain data is copied; what is more (the function of an endless road, a picture) is the same thing in both. */
+const copy = (v, deep = 0) => (!plain(v) || deep > 60 ? v : Array.isArray(v) ? v.map((x) => copy(x, deep + 1)) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copy(x, deep + 1)])));
+const refill = (to, from, deep = 0) => { for (const k of Object.keys(to)) if (!(k in from)) delete to[k]; for (const [k, v] of Object.entries(from)) { const o = to[k]; if (plain(v) && plain(o) && Array.isArray(v) === Array.isArray(o) && deep < 60) { if (Array.isArray(v)) o.length = v.length; refill(o, v, deep + 1); } else to[k] = copy(v); } };
 const V = (a) => ({ x: a[0], y: a[1], z: a[2] });
 const A = (v) => [v.x, v.y, v.z], add3 = (p, up) => [p[0], p[1] + up, p[2]];
 /** A place or speed that is not a number spreads silently and ends as a black picture, so it is refused where it comes in. */
@@ -25,9 +31,11 @@ const wave = (t) => { const p = t - Math.floor(t), u = p < 0.5 ? p * 2 : 2 - p *
 /** RAPIER: an initialised rapier3d module. scene: from normalize(). files: { "assets/x.glb": Uint8Array }. logic: optional module. save: what earlier runs and levels kept. */
 /** Names other engines use for the same thing: they would be ignored without a word. */
 const HOOKS = { start: ['init', 'setup', 'begin', 'create', 'onStart', 'ready', 'awake'], tick: ['update', 'step', 'loop', 'frame', 'onTick', 'onUpdate', 'fixedUpdate', 'process'] };
-export function createSim(RAPIER, scene, files = {}, logic = null, save = {}, link = null /* (sim) => sim.net, for scenes with "online" */) {
+export function createSim(RAPIER, scene, files = {}, logic = null, save = {}, link = null /* (sim) => sim.net, for scenes with "online" */, heir = false /* takes over from the game before it (restart): the same scene object, in place */) {
+  /* Each game plays on a scene of its own. The first, and one that takes over (again(), R in the page), plays on the given object, written back as it was: the same objects stay, so the page keeps its hold on them. While another game still plays on it (rooms of a server, two games side by side), a new one gets a copy, made once: what the rules change in one never shows in the other. */
+  const written = WRITTEN.get(scene); if (!written) WRITTEN.set(scene, copy(scene)); else if (!heir && OWNER.get(scene)?.alive) { scene = copy(written); WRITTEN.set(scene, written); } else refill(scene, written); const me = { alive: true }; OWNER.set(scene, me);
   if (scene.seed === 'daily') scene.seed = 0; let luck = (scene.seed ?? 1) | 0; for (const [name, others] of Object.entries(HOOKS)) { const o = !logic?.[name] && others.find((k) => typeof logic?.[k] === 'function'); if (o) throw new Error(`${scene.logic} exports ${o}(), which nobody calls. The engine calls start(sim) once at the beginning and tick(sim, input) 60 times per second: rename it to ${name}.`); }
-  const world = new RAPIER.World({ x: 0, y: scene.gravity, z: 0 }), recount = world.mapNewSoftBodies;
+  const world = new RAPIER.World({ x: 0, y: scene.gravity, z: 0 }), recount = world.mapNewSoftBodies, free = world.free.bind(world); world.free = () => { me.alive = false; free(); }; /* a freed game plays on its scene no more */
   // After every step Rapier's JavaScript looks at each body and collider again, in case a soft body was torn in two. Thousands of trees and no soft body: nothing to look for.
   if (recount) world.mapNewSoftBodies = function () { if (this.softBodies.len()) recount.call(this); };
   world.timestep = DT;
@@ -91,6 +99,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}, li
   /** What touches coins, checkpoints and triggers: the player, or the car they sit in. */
   const hull = () => (driving ? things.get(driving).collider : capsule);
   const drive = (id) => {
+    if (id && things.get(id)?.kind !== 'car') throw new Error(`drive: "${id}" is not a car. There is: ${cars.all().map((t) => t.id).join(', ') || 'none'}.`); if (id && !things.get(id).alive) throw new Error(`drive: "${id}" is gone (removed).`); /* before anything changes: a wrong name leaves the player in the car it is in */
     const old = driving && things.get(driving); driving = null; if (old) { const f = cars.frame(old), low = -old.box[1] / 2 + 0.1, w = old.box[0] / 2 + P.radius + 0.25, l = old.box[2] / 2 + P.radius + 0.25; let to = null; for (const [x, z] of [[-w, 0.3], [w, 0.3], [0, -l], [0, l]]) { const p = [0, 1, 2].map((i) => f.p[i] + f.right[i] * x + f.ahead[i] * z + (i === 1 ? low : 0)); if (!world.intersectionWithShape(V([p[0], p[1] + P.height / 2, p[2]]), { x: 0, y: 0, z: 0, w: 1 }, new RAPIER.Capsule(half, P.radius), RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, capsule)) { to = p; break; } } capsule.setEnabled(true); teleport(to ?? [f.p[0], f.p[1] + old.box[1] / 2 + 0.1, f.p[2]]); emit('out', old.id); }
     hook.off('car', false); if (id) { if (things.get(id)?.kind !== 'car') throw new Error(`drive: "${id}" is not a car. There is: ${cars.all().map((t) => t.id).join(', ') || 'none'}.`); driving = id; capsule.setEnabled(false); sit(); emit('in', id); }
     state.driving = driving;
@@ -98,11 +107,13 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}, li
   /** The player is where the car is. */
   const sit = () => { const t = things.get(driving), f = cars.frame(t), l = Math.sqrt(f.ahead[0] ** 2 + f.ahead[2] ** 2) || 1, at = f.p.map((n, i) => n - f.up[i] * t.box[1] / 2); body.setTranslation({ x: at[0], y: at[1] + P.height / 2, z: at[2] }, true); vel = f.v; state.facing = [f.ahead[0] / l, f.ahead[2] / l]; grounded = t.drive.on.some((x) => x); };
   const teleport = (at) => { hook.off('moved', false); if (driving) { cars.put(things.get(driving), at, Math.atan2(state.facing[0], state.facing[1]) * 180 / Math.PI); return sit(); } body.setTranslation({ x: at[0], y: at[1] + P.height / 2, z: at[2] }, true); body.setNextKinematicTranslation({ x: at[0], y: at[1] + P.height / 2, z: at[2] }); vel = [0, 0, 0]; groundId = null; };
-  const die = (cause) => { state.deaths++; emit('died', cause, { at: feet().map((n) => +n.toFixed(2)) }); if (driving) recover(driving, track || state.spawnYaw === undefined ? null : state.spawn); else teleport(state.spawn); };
+  let dead = -1; const die = (cause) => { if (dead === state.frame) return; dead = state.frame; /* two at once is one death */ state.deaths++; emit('died', cause, { at: feet().map((n) => +n.toFixed(2)) }); if (driving) recover(driving, track || state.spawnYaw === undefined ? null : state.spawn); else teleport(state.spawn); };
   const track = scene.track ? createTrack({ scene, sim: () => api, runners: () => [['player', feet(), vel, 4], ...cars.all().filter((t) => t.id !== driving && t.follow === scene.track.path).map((t) => { const p = t.body.translation(), v = t.body.linvel(); return [t.id, [p.x, p.y, p.z], [v.x, v.y, v.z], 4]; })] }) : null;
   const recover = (id, at) => { const t = things.get(id), me = id === driving ? 'player' : id, [p, yaw] = at ? [at, state.spawnYaw ?? t.yaw] : track?.of[me] ? track.back(me) : t.follow ? (() => { const c = curveOf(scene, t.follow), n = c.near(A(t.body.translation())), q = c.at(n.s, t.side ?? 0); return [q.at, q.yaw]; })() : [[t.at[0], t.at[1] - t.box[1] / 2, t.at[2]], t.yaw]; cars.put(t, add3(p, 0.15), yaw); if (id === driving) sit(); };
   const doomed = []; /* spawned, then removed: forgotten once they have fallen over, or a long game gets slower and slower */
-  const remove = (id, how) => { const t = things.get(id); if (t?.alive) { t.alive = false; if (t.walk) { if (how) { for (const k of Object.keys(how)) if (!['push', 'stay'].includes(k)) throw new Error(`remove: unknown field "${k}". It knows push [x, y, z] and stay (seconds).`); if (how.push) real(how.push, 'remove: push'); if (how.stay !== undefined) within(how.stay, 0, Infinity, 'remove: stay'); } t.fell = { push: how?.push ?? [0, 0, 0], stay: how?.stay ?? 1.9 }; } if (t.spawned) { const at = state.frame + Math.max(120, Math.ceil((t.fell?.stay ?? 0) * 60)); if (at < Infinity) { doomed.push([at, t]); doomed.sort((a, b) => a[0] - b[0]); } } t.collider.setEnabled(false); if (!t.mass && !t.move && t.kind !== 'walker' && !TOUCH.has(t.kind)) walkers.changed(); if (t.kind === 'hazard') walkers.ground.danger(true); } };
+  /** What holds on to a thing lets go at once when it goes, before its body may be freed: the rope (one unhook) and its joints. Read in the same frame, player.hooked and joint() then say so instead of touching a freed body. */
+  const release = (id) => { if (hook.now?.id === id) hook.off('gone'); if (joints.list.some((j) => j.id === id || j.to === id)) joints.unjoin(id); };
+  const remove = (id, how) => { const t = things.get(id); if (t?.kind === 'coin') recheck = true; if (t?.alive && t.walk && how) { for (const k of Object.keys(how)) if (!['push', 'stay'].includes(k)) throw new Error(`remove: unknown field "${k}". It knows push [x, y, z] and stay (seconds).`); if (how.push) real(how.push, 'remove: push'); if (how.stay !== undefined) within(how.stay, 0, Infinity, 'remove: stay'); } /* checked before anything changes: a wrong field leaves it standing */ if (t?.alive) { release(id); if (id === driving) drive(null); t.alive = false; if (t.walk) { t.fell = { push: how?.push ?? [0, 0, 0], stay: how?.stay ?? 1.9 }; } if (t.spawned) { const at = state.frame + Math.max(120, Math.ceil((t.fell?.stay ?? 0) * 60)); if (at < Infinity) { doomed.push([at, t]); doomed.sort((a, b) => a[0] - b[0]); } } t.collider.setEnabled(false); if (!t.mass && !t.move && t.kind !== 'walker' && !TOUCH.has(t.kind)) walkers.changed(); if (t.kind === 'hazard') walkers.ground.danger(true); } };
 
   api = {
     scene, state, events, things, modelStats, world, RAPIER, capsule,
@@ -186,7 +197,8 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}, li
       const one = (w) => { const r = typeof w === 'string' ? (w[0] === '#' ? { color: w } : { finish: w }) : w; if (r.finish && !FINISHES.includes(r.finish)) throw new Error(`paint "${id}": unknown finish "${r.finish}". It is one of ${FINISHES.join(', ')}.`); if (r.color && !/^#[0-9a-f]{3,6}$/i.test(r.color)) throw new Error(`paint "${id}": a colour looks like "#c4122f".`); return r; };
       if (scene.models.some((m) => m.id === id)) { if (typeof what === 'string') what = { '*': what }; return emit('paint', id, { parts: Object.fromEntries(Object.entries(what).map(([k, v]) => [k, one(v)])) }); }
       const list = things.has(id) ? [things.get(id)] : api.ids(id).map((n) => things.get(n)), w = one(what); if (!list.length) throw new Error(`paint: nothing is called "${id}".`);
-      for (const t of list) { if (t.skin && t.skin !== 'plain' || t.kind === 'walker' || t.model) throw new Error(`paint "${t.id}": only things without a skin or with a "finish" can be painted.`); if ('finish' in w) { t.finish = w.finish; t.color = null; /* its own colour, unless one is given */ } if ('color' in w) t.color = w.color; } changes++; state.painted = (state.painted ?? 0) + 1; emit('paint', id);
+      for (const t of list) if (t.skin && t.skin !== 'plain' || t.kind === 'walker' || t.model) throw new Error(`paint "${t.id}": only things without a skin or with a "finish" can be painted.`); /* all checked before one is painted */
+      for (const t of list) { if ('finish' in w) { t.finish = w.finish; t.color = null; /* its own colour, unless one is given */ } if ('color' in w) t.color = w.color; } changes++; state.painted = (state.painted ?? 0) + 1; emit('paint', id);
     },
     /** tapped('dash'): true only on the frame a key of scene.keys goes down */
     tapped: () => false,
@@ -195,9 +207,9 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}, li
       if (velocity) real(velocity, 'spawn: velocity');
       const { scene: one, errors } = normalize({ things: [{ id: `spawn${++spawned}`, ...raw }], figures: scene.figures }, scene.strips.map((s) => s.id)), t = one?.things[0]; if (!errors.length && !t) throw new Error(`spawn: "${raw.kind}" is only for the scene file; while playing, spawn takes boxes, balls, capsules, coins, springs, hazards, checkpoints, triggers and walkers.`);
       if (errors.length || things.has(t.id)) throw new Error(`spawn: ${errors[0] ?? `id "${t.id}" is already used`}`);
-      add(t); things.get(t.id).spawned = true; if (velocity) things.get(t.id).body.setLinvel(V(velocity), true); for (const j of t.join ?? []) joints.join(t.id, j); return t.id;
+      add(t); things.get(t.id).spawned = true; if (velocity) things.get(t.id).body.setLinvel(V(velocity), true); try { for (const j of t.join ?? []) joints.join(t.id, j); } catch (e) { api.despawn(t.id); throw e; } /* all of it or nothing: the thing and the joints made before go again, the same id may be spawned right after */ return t.id;
     },
-    despawn(id) { const t = things.get(id); if (t) { changes++; walkers.wild(); if (t.kind === 'walker') walkers.left(); else if (!still && !t.mass && !t.move && !TOUCH.has(t.kind)) walkers.changed(); if (t.kind === 'hazard') walkers.ground.danger(true); byCollider.delete(t.collider.handle); world.removeRigidBody(t.body); things.delete(id); } },
+    despawn(id) { const t = things.get(id); if (t) { if (t.kind === 'coin') recheck = true; release(id); if (id === driving) drive(null); /* out first, beside where it stood: the car is gone the next moment */ changes++; walkers.wild(); if (t.kind === 'walker') walkers.left(); else if (!still && !t.mass && !t.move && !TOUCH.has(t.kind)) walkers.changed(); if (t.kind === 'hazard') walkers.ground.danger(true); byCollider.delete(t.collider.handle); world.removeRigidBody(t.body); things.delete(id); } },
     /** First thing hit, walkers included; `walls` true: look through walkers; 2: and past the ground of an endless land. */
     ray(from, dir, max = 100, walls = false) {
       const l = Math.hypot(...dir) || 1;
@@ -205,13 +217,17 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}, li
       const hit = world.castRayAndGetNormal(new RAPIER.Ray(V(from), V(dir.map((d) => d / l))), max, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, hull()), d = hit?.timeOfImpact;
       return hit ? { id: byCollider.get(hit.collider.handle), distance: d, at: from.map((v, i) => v + dir[i] / l * d), normal: A(hit.normal) } : null;
     },
+    /** Playing together: the room gave this coin to somebody who was first. What this page counted for it goes back (state.coins, state.got) and the event coin-lost says so. True if there was something to take back. */
+    untake(id) { const t = things.get(id); if (t?.kind !== 'coin' || !taken.delete(id)) return false; state.coins--; if (got.delete(id)) state.got--; emit('coin-lost', id); if (state.status === 'won' && /all-coins/.test(scene.win) && state.got < totalCoins) { state.status = 'playing'; emit('unwon', id); } /* a win made of that coin goes too */ return true; },
+    /** Playing together: the room never got this coin to anybody (too far when it asked): it is out there again. */
+    restore(id) { const t = things.get(id); if (t?.kind !== 'coin' || t.alive) return false; const k = doomed.findIndex(([, x]) => x === t); if (k >= 0) doomed.splice(k, 1); t.alive = true; t.inside = false; /* a player standing on it takes it again, without stepping off first */ t.collider.setEnabled(true); emit('coin-back', id); return true; },
     /** ids("wall") -> every living "wall.0", "wall.1"... made by repeat */
     ids(prefix) { return [...things.values()].filter((t) => t.alive && t.id.startsWith(`${prefix}.`)).map((t) => t.id); },
     position(id) { const t = things.get(id); return id === 'player' ? feet() : !t ? null : t.walk ? walkers.feet(t) : A(t.body.translation()); },
     /** input: { x: -1..1 (right +), z: -1..1 (back +), jump: boolean, action: boolean } */
     step(input = {}) {
       if (state.status !== 'playing') { api.net?.step(); return; }
-      if (input.choose !== undefined) asking.answer(input.choose); else if (state.panel) state.panel.idle = (state.panel.idle ?? 0) + 1; if (state.panel) { if (!state.panel.live) return; input = {}; } else if (input.choose !== undefined) return;
+      if (input.choose !== undefined) asking.answer(input.choose); else if (state.panel) state.panel.idle = (state.panel.idle ?? 0) + 1; if (state.panel) { if (!state.panel.live) { api.net?.step(); return; } input = {}; } /* a window stops this game, not the others: they go on moving and taking on the screen; nothing of this player is sent but where it stands */ else if (input.choose !== undefined) return;
       const names = Object.keys(scene.keys); input = { x: 0, z: 0, jump: false, action: false, ...Object.fromEntries(names.map((k) => [k, false])), ...input };
       state.frame++; while (doomed[0]?.[0] <= state.frame) { const [, t] = doomed.shift(); if (things.get(t.id) === t) api.despawn(t.id); } const old = was; was = {}; for (const k of names) was[k] = !!input[k]; api.tapped = (k) => !!was[k] && !old[k]; if (input.mood) api.mood(input.mood); if (logic?.before) { input = logic.before(api, input) ?? input; if (Number.isNaN(input.x) || Number.isNaN(input.z)) throw new Error(`frame ${state.frame}: before() of ${scene.logic} gave input x ${input.x}, z ${input.z}.`); }
       if (input.look) { const to = Array.isArray(input.look) ? input.look : input.look === 'ahead' ? null : (() => { const t = things.get(input.look); return t ? A(t.body.translation()) : null; })(); if (to) input = { ...input, aim: to.map((v, i) => v - api.eye[i]) }; const [ax, , az] = input.aim ?? api.aim, l = Math.hypot(ax, az) || 1, fx = ax / l, fz = az / l, x = input.x ?? 0, f = -(input.z ?? 0); input = { ...input, x: fx * f - fz * x, z: fz * f + fx * x }; }
@@ -249,23 +265,21 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}, li
       if (driving) sit(); else body.setNextKinematicTranslation({ x: p.x + d.x, y: p.y + d.y, z: p.z + d.z });
       const f = feet(); groundId = null;
       if (grounded) { const under = api.ray([f[0], f[1] + 0.3, f[2]], [0, -1, 0], 0.7, true); groundId = under?.id ?? null; if (!stood) emit('landed', groundId); }
-      for (const t of things.values()) {
-        if (!TOUCH.has(t.kind) || !t.alive) continue;
-        const touching = world.intersectionPair(hull(), t.collider);
-        if (touching && !t.inside) {
-          if (t.kind === 'coin') { state.coins++; remove(t.id); emit('coin', t.id); }
-          else if (t.kind === 'hazard') { die(t.id); break; }
-          else if (t.kind === 'spring') { vel[1] = t.power; grounded = false; emit('spring', t.id); }
-          else if (t.kind === 'checkpoint') { state.spawnYaw = Math.atan2(state.facing[0], state.facing[1]) * 180 / Math.PI; const c = api.position(t.id); state.spawn = [c[0], c[1] - (t.box?.[1] ?? t.size?.[1] ?? 0) / 2 + 0.05, c[2]]; emit('checkpoint', t.id); }
-          else if (t.kind === 'goal') { if (scene.win === 'goal+all-coins' && state.coins < totalCoins) emit('goal-locked', t.id, { coins: `${state.coins}/${totalCoins}` }); else if (scene.win.startsWith('goal')) win(t.id); }
-          else emit('trigger', t.id);
-        }
-        t.inside = touching;
+      // What is touched in one step is settled in one order, whatever the order of the things in the scene: a death first, then what is collected, then the goal, which then knows every coin of this step.
+      const met = []; for (const t of things.values()) { if (!TOUCH.has(t.kind) || !t.alive) continue; const touching = world.intersectionPair(hull(), t.collider); if (touching && (!t.inside || t.locked)) met.push(t); if (!touching) t.locked = false; t.inside = touching; }
+      met.sort((x, y) => ORDER[x.kind] - ORDER[y.kind]);
+      for (const t of met) {
+        if (t.kind === 'hazard') { die(t.id); break; }
+        if (t.kind === 'coin') { state.coins++; if (need.has(t.id) && !got.has(t.id)) { state.got++; got.add(t.id); } /* a coin of the level, also when the rules made it again with its id; once */ taken.add(t.id); remove(t.id); emit('coin', t.id); recheck = true; }
+        else if (t.kind === 'spring') { vel[1] = t.power; grounded = false; emit('spring', t.id); }
+        else if (t.kind === 'checkpoint') { state.spawnYaw = Math.atan2(state.facing[0], state.facing[1]) * 180 / Math.PI; const c = api.position(t.id); state.spawn = [c[0], c[1] - (t.box?.[1] ?? t.size?.[1] ?? 0) / 2 + 0.05, c[2]]; emit('checkpoint', t.id); }
+        else if (t.kind === 'goal') { if (scene.win === 'goal+all-coins' && state.got < totalCoins) { if (!t.locked) emit('goal-locked', t.id, { coins: `${state.got}/${totalCoins}` }); t.locked = true; } else { t.locked = false; if (scene.win.startsWith('goal')) win(t.id); } } // standing in a locked goal: it opens when the last coin comes
+        else emit('trigger', t.id);
       }
-      if (scene.win === 'all-coins' && totalCoins && state.coins >= totalCoins) win();
+      if (scene.win === 'all-coins' && totalCoins && state.got >= totalCoins) win();
       if (feet()[1] < scene.killY) die('fell'); for (const t of cars.all()) if (t.id !== driving && t.body.translation().y < scene.killY) recover(t.id);
       if (track) { track.step(state.frame); const me = track.of.player; if (me.done && scene.win === 'track') win(); }
-      api.net?.step(); logic?.tick?.(api, input);
+      api.net?.step(); logic?.tick?.(api, input); if (recheck || since !== null) { recheck = false; out(); }
     },
     /** Same inputs => same hash, in Node and in the browser. */
     /** Counts up whenever things were added, taken away or painted: the picture looks through them only then. Not part of the game. */
@@ -275,22 +289,25 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}, li
     /** The pieces of endless roads that are there now: { live, version }; null without. */
     get roads() { return roads; },
     /** The same game from the beginning; `save` stays. */
-    again() { return createSim(RAPIER, scene, files, logic, save, link); },
+    again(o = {}) { return createSim(RAPIER, scene, files, logic, o.save ?? save, link, true); }, /* { save }: another save, e.g. a fresh one for a test of its own */
     /** What the hash is made of, with names: tells which value came out differently. */
     values() {
-      const out = [['frame', state.frame], ['coins', state.coins], ['deaths', state.deaths]], put = (name, v) => v.forEach((n, i) => out.push([`${name}.${'xyz'[i]}`, n])); put('player feet', feet()); put('player velocity', vel);
+      const out = [['frame', state.frame], ['status', state.status], ['coins', state.coins], ['deaths', state.deaths]], put = (name, v) => v.forEach((n, i) => out.push([`${name}.${'xyz'[i]}`, n])); put('player feet', feet()); put('player velocity', vel);
       for (const t of things.values()) if (t.mass > 0 || t.move || t.walk) put(t.id, A(t.body.translation())); let n = 0; logic?.hash?.(api, (v) => out.push([`hash() of ${scene.logic}, number ${++n}`, v]));
       const walk = (o, name, deep) => { if (typeof o === 'number') out.push([name, o]); else if (o && typeof o === 'object' && deep < 6) for (const k of Object.keys(o)) { if (out.length > 5000) return; walk(o[k], `${name}.${k}`, deep + 1); } }; walk(state.vars, 'vars', 0); return out.map(([k, v]) => [k, String(v)]);
     },
     hash() {
       let h = 2166136261; const f32 = new Float32Array(1), u8 = new Uint8Array(f32.buffer);
       const put = (n) => { f32[0] = n; for (const b of u8) h = Math.imul(h ^ b, 16777619); };
-      put(state.frame); put(state.coins); put(state.deaths); feet().forEach(put); vel.forEach(put);
+      put(state.frame); put(state.coins); put(state.deaths); put(STATUS[state.status] ?? 3); /* won and lost are not the same game */ feet().forEach(put); vel.forEach(put);
       for (const t of things.values()) if (t.mass > 0 || t.move || t.walk) { const p = t.body.translation(); put(p.x); put(p.y); put(p.z); }
       if (state.panel) { put(state.panel.page); put(state.panel.options.length); } logic?.hash?.(api, put); return (h >>> 0).toString(16).padStart(8, '0');
     },
   };
-  const totalCoins = [...things.values()].filter((t) => t.kind === 'coin').length; state.totalCoins = totalCoins;
+  /* the coins of the level: what all-coins asks for. A coin made while playing is a bonus: one more in state.coins, never one of these (state.got) */ const need = new Set([...things.values()].filter((t) => t.kind === 'coin').map((t) => t.id)), totalCoins = need.size, taken = new Set() /* coins this page counted: sim.untake */, got = new Set() /* coins of the level counted in state.got */;
+  /* all-coins that cannot be won as things are: every coin of the level not yet taken is gone (the rules took it away) and the game goes on. Said once, after the rules of the step and after 5 s, so that a win of their own or a coin hidden for a moment is not taken for a level that cannot be won. Not online: there the room takes coins away. */
+  let recheck = false, told = false, since = null /* the frame since which nothing of the level is left to take */; const out = () => { const left = told || api.net || !/all-coins/.test(scene.win) || !totalCoins || state.status !== 'playing' || state.got >= totalCoins ? [] : [...need].filter((id) => !got.has(id)); if (!left.length || left.some((id) => things.get(id)?.alive)) { since = null; return; } since ??= state.frame; if (state.frame - since < 300) return; /* hidden for a moment is not gone: 5 s first */ told = true; since = null; const q = left.map((id) => `"${id}"`).join(', '), it = left.length > 1 ? 'them' : 'it';
+    emit('coins-out', null, { ids: left, coins: `${state.got}/${totalCoins}` }); console.warn(`"win": "${scene.win}" cannot be won as things are: the rules took away ${q} before the player got ${it}, and for 5 s no other coin of the level has been left to take (${state.got}/${totalCoins}). Meant so: let the rules end the level (sim.win()) or choose another "win". Not meant: bring ${it} back, sim.restore('${left[0]}') or sim.spawn a coin with the id "${left[0]}"; then it counts again.`); }; state.totalCoins = totalCoins; state.got = 0;
   const win = (id) => { if (state.status === 'playing') { state.status = 'won'; emit('won', id, { seconds: +(state.frame * DT).toFixed(2) }); } };
   api.win = (text) => { if (state.status === 'playing') { state.note = text; win(text); } }; api.lose = (why) => { if (state.status === 'playing') { state.note = why; state.status = 'lost'; emit('lost', why, { seconds: +(state.frame * DT).toFixed(2) }); } };
   if (scene.camera.first) { const to = scene.camera.look, d = to ? to.map((v, i) => v - api.eye[i]) : [0, 0, -1], l = Math.hypot(...d) || 1; state.aim = d.map((n) => n / l); }
@@ -302,8 +319,8 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}, li
   for (const t of scene.things) if (t.join) for (const j of t.join) joints.join(t.id, j);
   world.step(); // builds the query structures so frame 1 can already collide
   if (scene.online && link) api.net = link(api);
-  logic?.start?.(api);
-  if (P.drive) drive(P.drive); track?.step(0);
+  try { api.begun = structuredClone(save); } catch { api.begun = null; } /* the save as it was before start(): what a record of this game begins from */
+  try { logic?.start?.(api); if (P.drive) drive(P.drive); track?.step(0); } catch (e) { /* a game that cannot begin holds nothing: its world and line go, the first error stays */ try { api.net?.close?.(); } catch {} try { world.free(); } catch {} throw e; }
   return api;
 }
 
@@ -314,7 +331,7 @@ export function parseInputs(text, keys = {}) {
     const l = /^look\s+(\S+)$/i.exec(raw); const md = /^mood(?:\s+(\S+))?$/i.exec(raw); if (md) { frames.push({ mood: md[1]?.split('+') ?? [], ...(look ? { look: 'ahead' } : {}) }); continue; } if (l) { const p = l[1].split(',').map(Number); look = p.length === 3 && p.every(Number.isFinite) ? p : l[1]; frames.push({ look }); continue; }
     if (/^restart$/i.test(raw)) { frames.push({ restart: true }); look = null; continue; }
     const c = /^choose(?:\s+(\d+))?$/i.exec(raw); if (c) { frames.push({ choose: c[1] === undefined ? true : +c[1] }); continue; }
-    const m = /^([a-z+]+)(?:\s+(\d+))?$/i.exec(raw);
+    const m = /^([a-z]\w*(?:\+[a-z]\w*)*)(?:\s+(\d+))?$/i.exec(raw); /* own keys may be dash2 or dash_alt, as scene.keys allows */
     if (!m) throw new Error(`input "${raw}": write "<keys> <frames>", e.g. "right+jump 20", "look <id>", "choose 2", "mood <name>" or "restart".`);
     const one = {};
     for (const k of m[1].toLowerCase().split('+')) { if (!(k in KEYS)) throw new Error(`input "${raw}": unknown key "${k}". Keys: ${Object.keys(KEYS).join(', ')}.`); if (KEYS[k]) one[KEYS[k][0]] = KEYS[k][1]; }

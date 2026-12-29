@@ -132,13 +132,13 @@ export function createWalkers({ world, RAPIER, things, sim, scene, mover }) {
         w.vel[1] = w.grounded && w.vel[1] <= 0 ? -0.5 : Math.max(w.vel[1] + scene.gravity * DT, -40); if (w.vel[1] > 0) ctl.disableSnapToGround(); else ctl.enableSnapToGround(0.3);
         const ride = mover(w.on); if (w.on !== null && w.grounded && !w.vel[0] && !w.vel[2] && !sx && !sz && !ride[0] && !ride[1] && !ride[2] && (frame + n) % 20) { harm(t, at, hero, r, h); continue; } // stands still: nothing to work out
         const mx = (w.vel[0] + sx) * DT, mz = (w.vel[2] + sz) * DT, here = t.body.translation(); if (w.grounded && w.vel[1] <= 0 && !ride[0] && !ride[1] && !ride[2] && !wild.some((o) => Math.hypot(o[0] - at[0], o[1] - at[2]) < o[2] + r + 0.8)) {
-          const f = ground.plain(at[0] + mx, at[2] + mz, at[1], r, h); if (f !== null) { t.body.setNextKinematicTranslation({ x: here.x + mx, y: f + 0.02 + h / 2, z: here.z + mz }); w.on = -1; if (harm(t, at, hero, r, h)) return; continue; } }
+          const f = ground.plain(at[0] + mx, at[2] + mz, at[1], r, h); if (f !== null) { t.body.setNextKinematicTranslation({ x: here.x + mx, y: f + 0.02 + h / 2, z: here.z + mz }); w.on = -1; harm(t, at, hero, r, h); continue; } }
         ctl.computeColliderMovement(t.collider, { x: (w.vel[0] + sx) * DT, y: w.grounded && w.vel[1] <= 0 ? 0 : w.vel[1] * DT, z: (w.vel[2] + sz) * DT }, F.EXCLUDE_SENSORS, solid);
         const d = ctl.computedMovement(), p = t.body.translation(); w.grounded = ctl.computedGrounded() && w.vel[1] <= 0; if (w.vel[1] > 0 && d.y < 1e-3) w.vel[1] = 0;
         t.body.setNextKinematicTranslation({ x: p.x + d.x + ride[0], y: p.y + d.y + ride[1], z: p.z + d.z + ride[2] });
         w.on = null; if (w.grounded) { const under = world.castRay(new RAPIER.Ray(V([at[0], at[1] + 0.3, at[2]]), { x: 0, y: -1, z: 0 }), 0.8, true, F.EXCLUDE_SENSORS, solid, t.collider); if (under) w.on = under.collider.handle; }
         if (at[1] < scene.killY) { sim().emit('fell', t.id); sim().remove(t.id); continue; }
-        if (harm(t, at, hero, r, h)) return;
+        harm(t, at, hero, r, h);
       }
       while (queue.length && ways > 0) { const t = queue[0]; if (t.alive && things.get(t.id) === t && !work(t)) break; queue.shift(); }
     },

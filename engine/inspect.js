@@ -54,7 +54,7 @@ export function check(sim, rules = '') {
   if (first && !/\.hook\(/.test(rules)) /* a rope reaches farther than a jump */ for (const t of all) if (t.kind === 'coin' || t.kind === 'goal') {
     const b = swept(t);
     const ok = [...seen].some((id) => { const s = boxes.get(id), dy = b.min[1] - s.max[1] - scene.player.height; const d = reach(launch(id), dy, scene); return d >= 0 && gap(s, b) <= d + slack; });
-    if (!ok) notes.push(`WARN ${t.id}: looks unreachable (jump is ${r(jumpStats(scene).height)} m high, ${r(jumpStats(scene).distance)} m far). Move it closer, add a platform, or raise player.jump.`);
+    if (!ok) { const J = jumpStats(scene), under = sim.ray([t.at[0], t.at[1] - 0.5, t.at[2]], [0, -1, 0], 60), floor = under ? t.at[1] - 0.5 - under.distance : null, reach = floor === null ? null : floor + J.height + scene.player.height + 0.3; notes.push(`WARN ${t.id}: looks unreachable (a jump is ${r(J.height)} m high, ${r(J.distance)} m far)${floor !== null && t.at[1] > reach ? `: the floor under it is at y ${r(floor)}, a jumping player touches up to about y ${r(reach)}, it is at y ${r(t.at[1])}` : ''}.${t.kind === 'coin' && scene.win.includes('all-coins') ? ' The win needs every coin, so the game cannot be won like this.' : ''} Move it lower or closer, or put a platform within reach (a higher player.jump changes the whole game).`); }
   }
   for (const [id, s] of Object.entries(sim.modelStats)) { if (s.triangles > 300000) notes.push(`WARN model ${id}: ${s.triangles} triangles is heavy for the web; decimate it.`); if (s.bytes > 15e6) notes.push(`WARN model ${id}: ${r(s.bytes / 1e6)} MB download.`); }
   return notes;
@@ -63,9 +63,9 @@ export function check(sim, rules = '') {
 /** Questions: "under player", "near player 5", "where <id>", "ray x,y,z dx,dy,dz", "state" */
 export function ask(sim, q) {
   const [verb, a, b] = q.trim().split(/\s+/), has = (id) => id === 'player' || sim.things.has(id);
-  if (verb === 'state') { const p = sim.player; return `frame ${sim.state.frame} ${sim.state.status} feet ${rv(p.feet)} vel ${rv(p.velocity)} ${p.grounded ? `on ${p.ground}` : 'in air'} coins ${sim.state.coins}/${sim.state.totalCoins} deaths ${sim.state.deaths}`; }
+  if (verb === 'state') { const p = sim.player; return `frame ${sim.state.frame} ${sim.state.status} feet ${rv(p.feet)} vel ${rv(p.velocity)} ${p.grounded ? `on ${p.ground}` : 'in air'} coins ${sim.state.totalCoins ? sim.state.got ?? sim.state.coins : sim.state.coins}/${sim.state.totalCoins}${sim.state.totalCoins && sim.state.coins > (sim.state.got ?? sim.state.coins) ? ` +${sim.state.coins - sim.state.got}` : ''} deaths ${sim.state.deaths}`; }
   if (verb === 'vars') return `${JSON.stringify(sim.state.vars, (k, v) => typeof v !== 'number' ? v : Number.isFinite(v) ? +v.toFixed(2) : String(v)).slice(0, 1500)} hud "${sim.state.hud}" things ${sim.things.size}`;
-  if (verb === 'ray') { const h = sim.ray(a.split(',').map(Number), b.split(',').map(Number)); return h ? `${h.id} at ${r(h.distance)} m` : 'nothing'; }
+  if (verb === 'ray') { const v = (s) => s?.split(',').map(Number), from = v(a), dir = v(b); if (!(from?.length === 3 && dir?.length === 3 && [...from, ...dir].every(Number.isFinite))) return 'ray needs a place and a direction: ray 0,1,0 1,0,0'; const h = sim.ray(from, dir); return h ? `${h.id} at ${r(h.distance)} m` : 'nothing'; }
   if (!['under', 'near', 'where'].includes(verb)) return `unknown question "${q}". Use: state | vars | where <id> | under <id> | near <id> <radius> | ray x,y,z dx,dy,dz`;
   if (!has(a)) return `no thing called "${a}".`;
   const at = sim.position(a);
