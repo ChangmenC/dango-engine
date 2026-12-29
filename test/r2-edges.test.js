@@ -55,3 +55,11 @@ test('knobs without names says so and how, instead of an empty list', () => {
 test('a record with parts of the wrong kind is damaged, not a crash', () => {
   const d = game(); try { for (const [rec, why] of [[{ dango: 2, inputs: 'oops' }, /"inputs" is not a list/], [{ dango: 2 }, /"scene" is missing/], [[1, 2], /no "dango" format number/]]) { writeFileSync(join(d, 'bad.json'), JSON.stringify(rec)); const r = run(d, 'replay', 'bad.json'); assert.equal(r.code, 2, r.out); assert.match(r.out, why); assert.doesNotMatch(r.out, /Cannot convert|TypeError/); } } finally { rmSync(d, { recursive: true, force: true }); }
 });
+test('MCP game with its args missing or misnamed: a short error that says how, not the whole help as a success', async () => {
+  const { spawn } = await import('node:child_process'), { createInterface } = await import('node:readline'), d = game(), p = spawn(process.execPath, [join(dirname(dirname(fileURLToPath(import.meta.url))), 'attach/mcp.js')], { cwd: d }), wait = new Map(); let id = 0;
+  createInterface({ input: p.stdout }).on('line', (l) => { const m = JSON.parse(l); wait.get(m.id)?.(m.result); }); const ask = (method, params) => new Promise((r) => { wait.set(++id, r); p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'); });
+  try { await ask('initialize', {});
+    for (const a of [{}, { command: 'check scene.json' }, { args: '' }, { args: 42 }]) { const r = await ask('tools/call', { name: 'game', arguments: a }); assert.equal(r.isError, true, JSON.stringify(a)); assert.match(r.content[0].text, /^game needs "args"/, JSON.stringify(a)); assert.ok(r.content[0].text.length < 400, `${JSON.stringify(a)}: ${r.content[0].text.length} letters`); }
+    const h = await ask('tools/call', { name: 'game', arguments: { args: 'help' } }); assert.equal(h.isError, false, 'help asked for by name still works'); assert.ok(h.content[0].text.length > 1000);
+  } finally { const gone = new Promise((r) => p.once('exit', r)); p.stdin.end(); p.kill(); await gone; rmSync(d, { recursive: true, force: true, maxRetries: 5 }); }
+});

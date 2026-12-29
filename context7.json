@@ -9,7 +9,6 @@
     "docs",
     "debug",
     "promo",
-    "乃基米审查",
     ".github",
     "release"
   ],
@@ -19,13 +18,7 @@
     "README.md",
     "CLAUDE.md",
     "CONTRIBUTING.md",
-    "性能体检.md",
-    "计划.md",
-    "维护手册.md",
-    "团子引擎-产品路线与能力规划.md",
-    "团子引擎-开发总览与任务派发.md",
-    "GPT-Astra审查与开发计划.md",
-    "宣传片脚本.md"
+    "性能体检.md"
   ],
   "rules": [
     "Use the installed dango CLI. Check dango doctor --quick and dango start first. Use dango how <topic> for focused examples.",
