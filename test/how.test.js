@@ -42,7 +42,7 @@ test('looks with many names: a card that works comes first, the same for Chinese
 test('a question with a word nobody knows says which; nothing found gives what the engine has and has not for looks', () => {
   const a = ask('量子 跳跃'); assert.match(a.split('\n')[0], /^\(not understood: 量子; the rest:\)$/); assert.match(a, /jump/);
   assert.doesNotMatch(ask('怎么打包'), /not understood/, 'words of asking are no subject');
-  const none = ask('量子纠缠'); assert.match(none, /^nothing found/); assert.match(none, /Not there yet: height or displacement maps, video on a surface, ray tracing while playing/); assert.match(none, /Looks it has: "finish"/); assert.match(none, /^Games: physics \(Rapier\).*Not there: accounts, login, cloud saves, leaderboards/m, 'and for whole games: what is there and what is not'); assert.ok(none.length < 1350, `${none.length} letters (looks and whole games)`);
+  const none = ask('量子纠缠'); assert.match(none, /^nothing found/); assert.match(none, /Not there yet: height or displacement maps, video on a surface, ray tracing while playing/); assert.match(none, /Looks it has: "finish"/); assert.match(none, /^Games: physics \(Rapier\).*Not there: accounts, login, cloud saves, leaderboards/m, 'and for whole games: what is there and what is not'); assert.ok(none.length < 1450, `${none.length} letters (looks and whole games, with the names that are asked for)`); assert.match(none, /carpaint chrome steel gold/, 'the names of the materials stay: a word for one of them finds it here');
 });
 
 test('looks that would be silently dropped on one thing are refused, with what to do instead: finish with picture, finish with glow', async () => {
