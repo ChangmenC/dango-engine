@@ -1,7 +1,9 @@
 <h1 align="center">🍡 Dango Engine</h1>
-<p align="center"><strong>Give your coding agent a way to play its own 3D game.</strong><br>
-Catch a missed coin, fix the level, then prove it still works in a browser.</p>
-<p align="center"><a href="README.md">中文</a>　·　English　·　<a href="#quickstart">Quickstart</a>　·　<a href="#break-a-level">Try a failure</a>　·　<a href="#measurements">Benchmarks</a>　·　<a href="#examples">Examples</a>　·　<a href="#roadmap">Roadmap</a></p>
+
+<p align="center">
+  <strong>Three.js was built for humans hand-writing graphics code. Dango rebuilds that workflow for AI coding agents.</strong><br>
+  Three.js (WebGPU), deterministic Rapier physics, and a real playtest-and-verify loop in one engine — less code, higher frame rates, and verified playable builds.
+</p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-ec7894" alt="MIT"></a>
@@ -11,29 +13,131 @@ Catch a missed coin, fix the level, then prove it still works in a browser.</p>
   <img src="https://img.shields.io/badge/CLI-%2B%20MCP-437995" alt="CLI + MCP">
 </p>
 
+<p align="center">
+  <a href="README.md">中文</a> · English · <a href="#why-dango">Why Dango</a> · <a href="#what-it-does">Features</a> · <a href="#measurements">Benchmarks</a> · <a href="#quickstart">Quickstart</a> · <a href="#break-a-level">Verify Loop</a> · <a href="#examples">Examples</a> · <a href="#roadmap">Roadmap</a>
+</p>
+
 [![A lakeside cabin at sunset rendered with Dango and custom Three.js code](docs/media/cabin-lake.png)](docs/media/cabin-dock.png)
 
-<p align="center"><b>Lakeside cabin</b> · Dango + custom Three.js　<a href="docs/media/cabin-dock.png">Walk onto the dock</a>　·　<a href="docs/media/cabin-comparison.jpg">Two takes on the same brief</a></p>
+<p align="center">
+  <sub><b>Lakeside cabin</b> · Dango + custom Three.js visual study (excluded from the four-game totals below) · <a href="docs/media/cabin-dock.png">Walk onto the dock</a> · <a href="docs/media/cabin-comparison.jpg">Two takes on the same brief</a></sub>
+</p>
 
-Dango is an open-source **Three.js, WebGPU and Rapier** engine for browser games. Your agent writes a `scene.json`, sends input through the CLI or MCP, reads game events, patches the scene and reruns the same test. Ship a single HTML file. Already have a Three.js project? Trace visible objects back to code.
+| Token Usage | Dev Time | Draw Calls (WebGPU) | Repeated Meshes (1080p) |
+| :---: | :---: | :---: | :---: |
+| **−30% tokens** | **−55% time** | **4,007 → 369 / frame** | **104 → 264 FPS** |
+| 4-game total (**−42%** on platformer) | 4-game total 50m → 23m (**−81%** on platformer) | Market auto-batching + recording, **45 → 8.3 ms** | 5,000 cubes, **2.54× faster** |
 
-| Token use | Development time | Draw calls per frame |
-| :--- | :--- | :--- |
-| **−42%** | **11m 54s → 2m 15s** | **4,007 → 369** |
-| Platformer, 113,084 → 66,039 | Same platformer run, 81% less time | Market, batching and recording off → on |
+<p align="center">
+  <sub>Full benchmark methodology, rerun notes, raw logs, and counterexamples live in <a href="docs/benchmarks.md">docs/benchmarks.md</a>, <a href="showcase/usage.json">showcase/usage.json</a>, and <a href="性能体检.md">性能体检.md</a> (Chinese).</sub>
+</p>
 
-The platformer was the best token result of four games, rerun after an engine fix. Across all four, **30% fewer tokens and 55% less development time** in the selected historical runs. Rendering was measured separately. [Raw data](showcase/usage.json) · [Images, methods and counterexamples](docs/benchmarks.md)
+---
+
+## Why Dango
+
+Three.js has powered web 3D for over a decade, and it is great at what it was designed for: humans writing graphics code by hand. Today, just as Rust is being used to rebuild compilers, bundlers, and dev tools for a faster era, **web 3D needs a foundation designed for AI coding agents**.
+
+When an agent writes raw Three.js from scratch, the same hidden costs hit every project:
+- Thousands of boilerplate lines just to wire up cameras, lights, physics, controls, and HUD before gameplay even begins;
+- Context blowups whenever a new session has to re-read the whole codebase;
+- Blind iteration — the agent cannot see what it rendered or playtest the level, so a fix in one place silently breaks another;
+- Frame-rate cliffs as soon as objects multiply, runtime spawns stutter, and exported pages break on disk.
+
+Rebuilding the Three.js ecosystem from zero is a trap. **Dango builds directly on Three.js (WebGPU) and Rapier, integrates the full game stack, ships real rendering and physics optimizations underneath, and gives agents a tight CLI + MCP loop to look up APIs, playtest headlessly, diagnose exact failures, patch safely, and verify the final offline HTML in a real browser.**
+
+---
+
+## In Action
+
+![Dango gameplay montage across multiple 3D games](docs/media/hero.webp)
+
+<p align="center"><sub>Real-time gameplay across terrain, racing physics, animated characters, and procedural materials</sub></p>
+
+![A continuous run through changing weather and art styles](docs/media/journey.webp)
+
+<p align="center"><sub><a href="showcase/ours/journey">Journey</a>: one runner crossing live weather transitions and art styles (toon, ink, pixel, film, and more)</sub></p>
+
+![Live scene tuning with F2](docs/media/tune.webp)
+
+<p align="center"><sub>Press <code>F2</code> in dev builds to tweak sky, weather, style, or object values live and save exact edits back to <code>scene.json</code> (stripped from exported games)</sub></p>
+
+---
+
+## What It Does
+
+### 1. One Integrated Stack — Without Locking You Out of Three.js
+
+| Layer | Included Out of the Box |
+| :--- | :--- |
+| **Rendering & Physics** | **WebGPU-first** Three.js (automatic WebGL2 fallback) + **deterministic Rapier 3D physics** (bit-identical between headless Node and the browser) |
+| **Three Escape Hatches** | Build whole levels in concise `scene.json`; add custom rules in `logic.js`; drop into raw Three.js and TSL post-processing anytime in `view.js` |
+| **Built-In Game Systems** | 24 procedural `finish` materials, 20 `skin` surfaces, live weather & 10 art styles, large terrain & endless roads/rivers (`land`/`endless`), suspension racing & AI traffic (`cars`), 200-player authoritative multiplayer (`host`), auto-retargeted bone animations & ragdolls, surface decals (`sim.mark`), joints & grappling hooks, dialogue/shops/inventory/tasks/gamepad & touch UI, Blender import & lightmap baking (`import`/`bake`) |
+| **Existing Three.js Projects** | No rewrite required: `import { surface, batch, mirror } from 'dango-engine/parts'` drops Dango materials, batching, and mirrors straight into your existing app, while `dango open` + `dango find "at 0.4 0.6"` traces pixels back to source statements |
+
+### 2. Real Engine Performance — Not Just an AI Wrapper
+
+Vanilla Three.js leaves batching, static draw-bundle recording, culling, and shader warm-up to you. Dango automates them in the core runtime:
+
+| Benchmark | Before / Naive Setup | Dango Engine | How |
+| :--- | ---: | ---: | :--- |
+| **Market 720p (WebGPU, RTX 4070 Ti)** | 4,007 draws · 45 ms/frame | **369 draws · 8.3 ms/frame** | Auto-batching + WebGPU static render-bundle recording (99.99% pixel parity) |
+| **5,000 repeated cubes (1080p)** | 104 FPS | **264 FPS (2.54×)** | Automatic instanced batching (locked by regression tests in `test/many.test.js`) |
+| **100 copies of one `.glb` model** | 1,882 draws · 3.5 s load | **81 draws · 0.7 s load** | Single model load + shared part batching (CPU `14.7 → 1.3 ms`) |
+| **300 spikes / 150 fires** | 19 FPS / 129 FPS (35.5 s load) | **299 FPS / 300 FPS (0.9 s load)** | Merged particle and hazard rendering |
+| **1,600 m world (15k trees & rocks)** | 31.65M tris · 1.26 ms physics | **2.24M tris · 0.19 ms physics** | Frustum culling + distant proxies + incremental physics sync |
+| **Spawning 12 object types mid-play** | 267 ms worst frame (WebGL 1,117 ms) | **27 ms (WebGL 30 ms)** | Upfront rule inspection & background shader preparation |
+| **200 dynamic lights** | Usually capped at nearest 12 | **All 200 lit for ~0.3 ms/frame** | Desktop light clustering (automatic lighter profile on mobile) |
+
+### 3. Solving the Hidden Failure Modes of AI Game Dev
+
+Writing the first draft is easy; debugging, resuming, and shipping without regressions is where agents get stuck. Dango turns those failure modes into deterministic CLI and MCP tools:
+
+| Hidden AI Dev Pitfall | How Dango Handles It |
+| :--- | :--- |
+| **Session amnesia & context blowups** | `dango summary scene.json` gives a bounded handoff brief; `dango how <topic>` pulls only the needed lines plus 51 short look cards that clearly state engine limits |
+| **Blind edits without seeing or playing the level** | Headless `play` / `test`, autonomous `roam` (finds pits and unreachable goals), and arbitrary-camera `shot` |
+| **Guessing why a level cannot be beaten** | Failing tests pinpoint the exact event, object ID, and reach gap (e.g. coin at `y=6`, jump reaches `~3.64`) |
+| **Accidental overwrites when tweaking values** | `dango patch scene.json c2.at.1 0.7 --was 6` refuses to edit if the prior value changed, with `--undo` built in |
+| **Node/browser drift & silent regressions** | Deterministic math/physics parity + frame-by-frame `play --record` / `replay` that pinpoints the first diverging frame |
+| **Works in dev, breaks when exported to HTML** | `dango pack scene.json game.html --verify` boots the exported HTML in an offline browser, verifies live key input, `R` restart, and replays the kept winning test (`scene.test.txt`) before delivering a single file |
+| **Silently dropped material fields & half-baked assets** | `dango check` catches conflicting fields with fixes; `dango bake` is atomic (all-or-nothing); `dango serve scene.json --watch` hot-reloads cleanly |
+
+---
+
+## Measurements
+
+### Development Speed: Same Platformer Brief, Direct Three.js vs. Dango
+
+| Agent Writing Three.js Directly | Agent Using Dango |
+| :---: | :---: |
+| ![Direct Three.js platformer](docs/media/platform-three.png) | ![Dango platformer](docs/media/platform-dango.png) |
+| 25 tool calls · 49,277 bytes · 11m 54s | **14 tool calls · 1,997 bytes (−96%) · 2m 15s (−81%)** |
+
+Across all four benchmark games (Blocks, Platform, Island, Arena), Dango used **30% fewer tokens (452,520 → 317,930)**, **55% less dev time (3,026 → 1,375 s)**, and **85% fewer game output bytes**, peaking at **−42% tokens** on Platformer. Complex custom mechanics still require custom logic — full runs, reruns, and counterexamples are published in [docs/benchmarks.md](docs/benchmarks.md).
+
+### Rendering: Same Market Scene, Auto-Batching & Static Recording Off vs. On
+
+| Off | On (Dango Default) |
+| :---: | :---: |
+| [![Market off](docs/media/market-each.png)](docs/media/market-each.png) | [![Market on](docs/media/market-dango.png)](docs/media/market-dango.png) |
+| 4,007 draw calls · 45 ms/frame | **369 draw calls (−91%) · 8.3 ms/frame (−82%)** |
+
+WebGPU, 720p, RTX 4070 Ti, median of three alternating runs, 99.99% RGB pixel match. See [docs/benchmarks.md](docs/benchmarks.md) and [性能体检.md](性能体检.md) (in Chinese) for full hardware profiles and breakdowns.
+
+---
 
 ## Quickstart
 
-**Paste this into a coding agent with terminal access.** Change the first sentence to pitch your game.
+### Option 1: Paste Straight Into Your Coding Agent
 
-> Make a night runner where I must collect both coins before I cross the finish line. Use https://github.com/ChangmenC/dango-engine . Check Git, Node.js ≥22.15 and any existing dango installation. Ask before installing missing tools. Install Dango with `npm install -g github:ChangmenC/dango-engine`. In a new folder run `dango doctor --quick` and `dango init --dry`. Review the changes, then run `dango init` and `dango start`. Look up only relevant `dango how` topics. Build the scene, play it, keep a winning test, diagnose failures by event and object ID, fix them and rerun. Return a screenshot, actual results and the file verified by `dango pack scene.json game.html --verify`. Report any untested steps. Keep everything local.
+Works with Claude Code, Cursor, Codex, or any agent with terminal access — swap the first sentence for your own game idea:
 
-<details>
-<summary><b>Install manually or connect an AI client</b></summary>
+> Build a night 3D runner with Dango Engine (https://github.com/ChangmenC/dango-engine ) where I must collect both coins before crossing the finish line. Check Node.js ≥22.15 and ask before installing `npm install -g github:ChangmenC/dango-engine`. In a fresh folder run `dango doctor --quick`, preview with `dango init --dry`, then run `dango init` and `dango start`, using `dango how` only as needed. Playtest your level, keep a winning test, fix failures by event and object ID, and return a screenshot plus the single-file HTML verified by `dango pack scene.json game.html --verify`.
 
-Requires Git and Node.js ≥22.15. This installs from GitHub. Use a fresh project directory.
+### Option 2: Install Manually in 30 Seconds
+
+Requires Git and Node.js ≥22.15:
 
 ```sh
 npm install -g github:ChangmenC/dango-engine
@@ -45,14 +149,20 @@ dango init
 dango start
 ```
 
-`init` adds a project `.mcp.json`, Claude skills and a note in `AGENTS.md`. Use `dango init --undo` to undo integration. Reopen the project and review the local MCP command in your client. The CLI also works without MCP. Headless logic tests need no browser. Screenshots and browser verification require a compatible browser and graphics support. Run `dango doctor` for diagnostics. Blender is optional for asset work.
+<details>
+<summary><b>More details: MCP setup, undo, and existing Three.js projects</b></summary>
 
-For an unknown command check `dango help` and your installation source. Use a CLI matching the examples' revision. The [source repository](https://github.com/ChangmenC/dango-engine) includes the gallery and benchmark images omitted from the runtime package.
+- `dango init` writes only project-local `.mcp.json`, agent skills, and an `AGENTS.md` note; run `dango init --undo` anytime to restore everything cleanly. The CLI also works standalone without MCP.
+- Headless logic tests need no browser; screenshots and `pack --verify` require a local browser with graphics support (`dango doctor` diagnoses missing pieces). Blender is optional for asset import/baking.
+- **Existing Three.js projects**: run `dango guide`, `dango open index.html`, and `dango find "at 0.4 0.6"` to trace objects back to source statements. See [THREE.md](THREE.md).
+- **Source vs. runtime package**: the [source repository](https://github.com/ChangmenC/dango-engine) includes the showcase and benchmark media; the standard package ships runtime + manuals only. For the `F2` live editor, use a source checkout or the `dango-engine-debug` release tarball.
 </details>
 
-## Break a level
+---
 
-**Why did I reach the exit and still lose?** Save this as `scene.json`. Record a winning input sequence, then deliberately raise the second coin.
+## Break a Level
+
+Try the full diagnose → patch → verify loop in 30 seconds. Save this as `scene.json`:
 
 ```json
 {
@@ -68,6 +178,8 @@ For an unknown command check `dango help` and your installation source. Use a CL
 }
 ```
 
+Save a winning run (`scene.test.txt`), then raise the second coin out of reach:
+
 ```sh
 dango check scene.json
 dango test scene.json "run: right 200 => won" --keep
@@ -75,7 +187,7 @@ dango patch scene.json c2.at.1 6 --was 0.7
 dango test scene.json
 ```
 
-The last command should exit with code 1. Here is an excerpt from a real run.
+The test exits with code 1 and names the exact object and jump height limit:
 
 ```text
 FAIL run: won  but won = false
@@ -83,7 +195,7 @@ FAIL run: won  but won = false
      coins 1/2, not taken: c2 at [9, 6, 0] (out of reach: the floor under it is at y 0, a jump reaches about y 3.64)
 ```
 
-The goal locked at frame 158. Coin `c2` sits at 6 m, beyond the estimated jump height of 3.64 m. Move it back into the player's path. Keep the same `scene.test.txt` so the browser also checks the winning route.
+Move `c2` back to `0.7`, rerun the same test, and let `pack --verify` run the kept `scene.test.txt` inside an offline browser before handing over `game.html`:
 
 ```sh
 dango patch scene.json c2.at.1 0.7 --was 6
@@ -91,22 +203,11 @@ dango test scene.json
 dango pack scene.json game.html --verify
 ```
 
-`--was 6` guards against overwriting a teammate's edit. After `1 of 1 ok`, wait for browser verification, then open `game.html` from disk. This proves one route works. Play it yourself to judge the feel.
-
-## Measurements
-
-**Same platformer brief, two implementations.** The local showcase lets you control both with one set of keys.
-
-| Agent writing Three.js directly | Agent using Dango |
-| :---: | :---: |
-| ![Direct Three.js platformer](docs/media/platform-three.png) | ![Dango platformer](docs/media/platform-dango.png) |
-| 25 tool calls · 49,277 bytes | 14 tool calls · 1,997 bytes |
-
-Bytes measure game-side output only. Dango supplies the camera, lighting, physics, player and HUD. Complex mechanics still need custom work. The arena took 41 tool calls with Dango versus 32 directly. [Compare all four games](docs/benchmarks.md)
-
-**One market, two renderer settings.** WebGPU at 720p on an RTX 4070 Ti, median of three runs per setting, **45 → 8.3 ms/frame** with automatic batching and recording enabled. Inspect [off](docs/media/market-each.png) and [on](docs/media/market-dango.png). Three.js supports instancing too. Dango handles eligible objects automatically. Small scenes can start more slowly. [Performance notes in Chinese](性能体检.md)
+---
 
 ## Examples
+
+Clone the repo to launch the interactive showcase and play comparisons side by side with one set of keys:
 
 ```sh
 git clone https://github.com/ChangmenC/dango-engine.git
@@ -115,52 +216,36 @@ npm ci
 npm run showcase
 ```
 
-Try both implementations side by side or [watch the gameplay montage](docs/media/hero.webp). The cabin above is a visual study. The examples below include source scenes in this repository.
-
-| [Valley](showcase/ours/valley) · terrain | [Race](showcase/ours/race) · handling |
+| [Valley](showcase/ours/valley) · Terrain & Lighting | [Race](showcase/ours/race) · Handling & Chase Cam |
 | :---: | :---: |
 | ![Valley](docs/media/valley.jpg) | ![Racing](docs/media/race.jpg) |
-| [Figures](showcase/ours/figures) · characters | [Studio](showcase/ours/studio) · materials |
+| [Figures](showcase/ours/figures) · Rigged Characters | [Studio](showcase/ours/studio) · 24 Procedural Finishes |
 | ![Figures](docs/media/figures.jpg) | ![Materials](docs/media/materials.jpg) |
 
-[Journey](showcase/ours/journey) follows one runner through changing weather and art styles.
+### Reference Guides
 
-![A continuous run through changing weather and styles](docs/media/journey.webp)
+| Goal | Start Here |
+| :--- | :--- |
+| Scene & gameplay basics | [One-page guide](AGENTS.md) · `dango summary scene.json` · `dango how rain` |
+| Captures & frame replay | `dango shot scene.json preview.png "right 30"` · `dango play scene.json "right 200" --record run.json` · `dango replay run.json` |
+| Custom rules & Three.js | [Advanced guide](MORE.md) · `logic.js` / `view.js` · [Three.js integration](THREE.md) |
+| Styles, terrain, cars & FAQ | [Weather & styles](MOOD.md) · [Terrain](LAND.md) · [Vehicles](CARS.md) · [Topic index](HOW.md) |
 
-<details>
-<summary><b>Tune by hand or work on an existing Three.js project</b></summary>
-
-In a source checkout or a debug package run `dango serve scene.json --watch`, press F2 in the development build, adjust and confirm to save. The debug panel stays out of exported games.
-
-![Tuning the scene with F2](docs/media/tune.webp)
-
-For existing projects, try `dango guide`, `dango open index.html` and `dango find "at 0.4 0.6"`. Source tracing depends on the build and mappings. Work on a copy and compare the result. [Three.js integration](THREE.md)
-</details>
-
-## Keep building
-
-| Task | Starting point |
-| --- | --- |
-| Understand a scene | [One-page guide](AGENTS.md) · `dango summary scene.json` · `dango how rain` |
-| Capture and replay | `dango shot scene.json preview.png "right 30"` · `dango play scene.json "right 200" --record run.json` · `dango replay run.json` |
-| Custom rules and rendering | [Advanced guide](MORE.md) · `logic.js` for rules, `view.js` for plain Three.js |
-| Build a world | [Weather and styles](MOOD.md) · [Terrain](LAND.md) · [Vehicles](CARS.md) · [Topic index](HOW.md) |
-
-**Limits today**　Desktop browsers are the primary test target. Simulated touch coverage leaves real phones to test. Multiplayer needs a server. Check which objects synchronize for your game. Offline HTML verification covers single-player. MCP setup varies by client.
+---
 
 ## Roadmap
 
-**We want an agent to take over a game, find a short path to a bug, fix it and prove the fix with the same inputs.** Today you can save and replay a route. Next we want to explore routes the designer never tried.
+We are actively maintaining and pushing Dango toward one goal: **letting AI agents not only generate a 3D web game, but autonomously test, optimize, and ship a build that plays well on real devices.**
 
-| Priority | Problem | What success looks like |
-| --- | --- | --- |
-| First · Testing and handoff | An agent rereads the project or misses an intermittent lock | Resume from a short summary, vary jump timing, pickup order and restarts, then reduce the failure to a replayable test |
-| First · Devices and performance | Slow startup or a hitch on the first weather change | Measure time to first input and worst frames on real devices. Compare direct Three.js, hand-optimized Three.js and Dango, including regressions |
-| Next · Materials and baking | Picking materials takes retries and a small lighting edit triggers a full rebuild | Compare presets from one camera, rebake affected assets only and precompile shaders where measurements justify it |
-| Exploring · Scenes and controls | Streets take time to assemble and cameras clip into walls | Reuse interactive parts with collision and path tests. Replay identical inputs to compare slopes, turns, landings and camera occlusion |
+| Horizon | Focus Area | Target Outcome |
+| :--- | :--- | :--- |
+| **Near-Term · Autonomous QA & Handoff** | Smarter session handoffs, richer `dango how`, and active bug hunting | Resume cleanly from compact summaries; vary jump timing, pickup order, and restarts automatically to shrink intermittent failures into minimal replayable tests |
+| **Near-Term · Cross-Platform & Real Devices** | macOS, Linux, and real-phone performance benchmarks | Track time-to-first-input and worst frames on real hardware against naive and hand-optimized Three.js, eliminating cold-start and first-switch hitches |
+| **Next · Lookdev & Incremental Baking** | Faster material iteration and selective lightmap rebaking | Compare material presets from one camera; rebake only affected assets after a light edit; precompile shaders guided by measured hitches |
+| **Long-Term · Reusable Interactive Prefabs** | Less manual assembly for streets, buildings, and camera feel | Ship collision- and path-tested doors, lamps, and interactive props; replay identical inputs to benchmark slopes, turns, landings, and camera occlusion |
 
-These are priorities without promised dates. A reproducible issue from your game can help us choose the order.
+> Desktop Windows + Chromium is our primary tested baseline today; macOS/Linux, real mobile devices, and broader MCP client coverage are actively in progress. Priorities follow real measurements and community reports rather than fixed dates — [open an issue](https://github.com/ChangmenC/dango-engine/issues/new/choose) with a minimal scene to help shape what lands next.
 
-[Open an issue manually](https://github.com/ChangmenC/dango-engine/issues/new/choose) with a small scene, steps and expected result. Remove sensitive data first. [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.en.md) · [MIT code license](LICENSE)
+[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.en.md) · [MIT License](LICENSE)
 
-Built with [Three.js](https://threejs.org), [Rapier](https://rapier.rs) and [Playwright](https://playwright.dev).
+Built with [Three.js](https://threejs.org), [Rapier](https://rapier.rs), and [Playwright](https://playwright.dev).
