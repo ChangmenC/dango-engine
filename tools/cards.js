@@ -28,12 +28,12 @@ Relief without files: the skins stone, plaster, brick, roof, wood have it. A mod
   { zh: ['材质', '质感', '材料', '表面'], en: ['material', 'materials'], ask: ['finish'], text: `[materials | "finish", "skin", "picture"]
 One of three on a thing: "finish": "gold" (24 shiny ones by a word: carpaint chrome gold glass frosted marble jade velvet lava hologram...), "skin": "wood" (surfaces with relief: stone brick tiles asphalt concrete metal...), "picture": own textures.
 A model, by material or object name: "finish": { "Window*": "glass" }. A plain Three.js page: surface() from 'dango-engine/parts' needs a WebGPURenderer, not a WebGLRenderer. More: dango how frosted, dango how wood, dango mood.` },
-  { zh: ['不锈钢', '拉丝金属', '金光闪闪', '银光闪闪', '金灿灿', '亮锃锃', '镀铬', '镀金', '金属感', '金属', '黄铜', '黄金', '白银', '金色', '银色', '锃亮', '铬', '铜'], en: ['brushed metal', 'stainless steel', 'anisotropic', 'anisotropy', 'metallic', 'metal', 'chrome', 'brushed', 'gold', 'silver', 'copper', 'brass'], ask: ['chrome'], uses: ['finish'], family: 'metal', text: `[metal | "finish": chrome, steel, gold, silver, copper]
+  { zh: ['不锈钢', '拉丝金属', '金光闪闪', '银光闪闪', '金灿灿', '亮锃锃', '镀铬', '镀金', '金属感', '金属', '黄铜', '黄金', '白银', '金色', '银色', '锃亮', '钢铁', '铬', '铜', '钢', '铁'], en: ['brushed metal', 'stainless steel', 'anisotropic', 'anisotropy', 'metallic', 'metal', 'chrome', 'brushed', 'gold', 'silver', 'copper', 'brass'], ask: ['chrome'], uses: ['finish'], family: 'metal', text: `[metal | "finish": chrome, steel, gold, silver, copper]
 { "id": "rail", "box": [4, 0.1, 0.1], "at": [0, 1, 0], "finish": "steel" }: steel is brushed (fine scratches), chrome a mirror, gold, silver, copper polished; "color" tints them (brass: "gold" with "#d8b25a").
 Metal mirrors what is around it: shinier with "look": { "reflect": 1 } and "mirror": [x, y, z] where the shiny things are (dango mood). A metal floor or wall with relief: "skin": "metal". Rust or patina is not a finish: a "picture" with "color", "normal", "rough".` },
   { zh: ['自发光', '霓虹灯', '发光', '灯牌', '荧光', '霓虹'], en: ['emissive', 'glowing', 'glow', 'neon', 'luminous'], ask: ['glow'], uses: ['glow'], text: `[glow | "glow", kind "neon", lights]
 A thing that shines: { "id": "sign", "box": [2, 0.5, 0.1], "at": [0, 3, -4], "color": "#ff4fa3", "glow": 3 }. A sign with letters: { "id": "n", "kind": "neon", "text": "酒場", "at": [0, 3, -4], "color": "#ff4fa3" }.
-Shining materials: "finish": "lava", "hologram" or "shield". Light that falls on others needs a light (kind "light", dango mood); "look": "light" turns the glow off.` },
+Shining materials: "finish": "lava", "hologram" or "shield". Light that falls on others needs a lamp: { "id": "l", "kind": "light", "at": [0, 3, -3.5], "color": "#ff4fa3", "power": 2 }; "look": "light" turns the glow off.` },
   { zh: ['屏幕空间反射', '实时反射', '镜面反射', '反射探针', '环境探针', '立方体贴图', '倒影', '镜面', '镜子', '反射', '反光'], en: ['screen space reflections', 'screen space reflection', 'ssr', 'reflection', 'reflections', 'reflective', 'mirror', 'reflection probe', 'cubemap', 'cube map'], ask: ['reflect'], text: `[reflections | "look", "mirror", "finish"]
 "look": { "reflect": 1 } (shiny floors and metal mirror the picture) and "mirror": [x, y, z], the place they are photographed from, once; set by itself when a "finish" is used. Shiny things: "finish": "chrome", "glass", "porcelain".
 Water mirrors by itself. It is not ray traced while playing: one mirror place, not every angle; for a path traced picture: dango render.` },
@@ -42,7 +42,7 @@ Water mirrors by itself. It is not ray traced while playing: one mirror place, n
 There is no opacity number for a thing yet: one of these finishes, or "hidden": true to show nothing. A model keeps the transparency of its own materials.` },
   { zh: ['纹理贴图', '图片贴图', '贴图', '纹理'], en: ['texture', 'textures', 'image texture'], ask: ['picture'], uses: ['picture'], text: `[pictures | "picture"]
 A thing: "picture": "wall.jpg", or { "color": "w.jpg", "normal": "w_n.jpg", "rough": "w_r.jpg", "tile": 2 } (one copy every 2 m; without "tile" it is stretched). .png .jpg .webp .avif in the game folder.
-Not together with "skin" or "finish". A model (.glb) keeps its own pictures; a poster on a wall: kind "picture" (dango mood). Video is not a picture yet.` },
+Not together with "skin" or "finish". A model (.glb) keeps its own pictures; a poster on a wall: { "id": "p", "kind": "picture", "file": "poster.png", "at": [0, 2, -4.9], "size": 1.4 }. Video is not a picture yet.` },
   { zh: ['次表面散射', '皮肤质感', '温润', '玉质', '玉器', '透光', '玉石', '蜡', '玉'], en: ['subsurface', 'sss', 'jade', 'wax', 'skin shading'], ask: ['jade'], uses: ['finish'], family: 'jade', text: `[light seeping through | "finish": jade, skin]
 { "id": "vase", "sphere": 0.4, "at": [0, 1, 0], "finish": "jade", "color": "#9fd6b0" }: light seeps through (jade, wax, soap); "finish": "skin" gives a warm living tone.
 An approximation in one word, not a measured subsurface scattering: thin parts glow a little, thick ones stay solid.` },
@@ -64,13 +64,13 @@ A light seen in the air: a spotlight with "to": [x, y, z] and "beam": 1. About 4
   { zh: ['软阴影', '阴影', '投影', '影子', '环境光遮蔽', '接触阴影'], en: ['shadows', 'shadow', 'soft shadows', 'ambient occlusion', 'ssao', 'contact shadows'], ask: ['shadow'], text: `[shadows | lights, dango bake]
 The sun throws shadows by itself. A lamp too with "shadow": true: { "id": "l", "kind": "light", "at": [0, 3, 0], "shadow": true } (a few lamps only; hundreds without it are fine).
 Soft shadows of many lamps on models, free while playing: dango bake scene.json (Blender). "look": "light" drops the soft contact shadows on weak machines.` },
-  { zh: ['天空盒', '全景天空', '环境贴图', '体积云', '云层', '云朵', '天空', '夜晚', '夜景', '晚上', '深夜', '阴天', '白天'], en: ['skybox', 'sky box', 'hdri', 'hdr sky', 'panorama', 'environment map', 'volumetric clouds', 'clouds', 'sky', 'night', 'overcast', 'daytime'], ask: ['sky'], text: `[sky and clouds | "sky", "look", "backdrop"]
-{ "sky": "sunset" } (day dawn sunset dusk overcast night city storm snow) brings its own light and clouds; how many clouds: { "look": { "clouds": 0.8 } } (0 to 1).
+  { zh: ['天空盒', '全景天空', '环境贴图', '体积云', '云层', '云朵', '天空', '夜晚', '夜景', '晚上', '深夜', '阴天', '白天', '星空', '星星', '满天星'], en: ['skybox', 'sky box', 'hdri', 'hdr sky', 'panorama', 'environment map', 'volumetric clouds', 'clouds', 'sky', 'night', 'overcast', 'daytime', 'stars', 'starry sky', 'night sky'], ask: ['sky'], text: `[sky and clouds | "sky", "look", "backdrop"]
+{ "sky": "sunset" } (day dawn sunset dusk overcast night city storm snow) brings its own light and clouds ("night" has stars); how many clouds: { "look": { "clouds": 0.8 } } (0 to 1).
 Own sky picture: "sky": "evening.hdr" (or .exr, .jpg; 2:1, in the game folder) lights the scene and finds its own sun. One from Blender: dango render x.blend sky.hdr --sky.
 Not there: volumetric clouds to fly into. Far clouds all round: "backdrop": "clouds".` },
   { zh: ['海浪', '波浪', '大海', '海洋', '海面', '湖面', '湖泊', '池塘', '水面', '河流', '小河'], en: ['ocean', 'waves', 'sea', 'lake', 'pond', 'river', 'water surface'], ask: ['water'], text: `[sea, rivers, lakes | "backdrop", kind "strip", view.js]
 Sea all round: { "backdrop": "sea" } ("islands": sea with far islands); it mirrors the sky by itself. A river: { "id": "river", "kind": "strip", "path": [[0, 0, 0], [40, 0, 10]], "width": 8, "water": true } (dango land).
-A still lake or pond: a plane in view.js with mirror() (dango three).
+A still lake or pond: a plane in view.js, const m = await mirror(0.02, { size: 0.5 }); then pond.material.emissiveNode = m.rgb.mul(0.6) (dango three).
 Not there: waves that throw things, splashes, swimming, things that float.` },
   { zh: ['焦散', '水底光纹', '光纹'], en: ['caustics', 'caustic'], ask: ['mirror'], alone: true, text: `[caustics | not while playing]
 Not drawn while playing. Nearest, still: a light pattern on the pool floor, { "id": "floor", "box": [6, 0.1, 6], "at": [0, -1, 0], "picture": { "color": "caustics.png", "glow": 0.6 } }.
@@ -81,7 +81,7 @@ Beams in the air: "look": { "rays": 1 } (sun), a spotlight with "beam": 1, "effe
   { zh: ['卡通渲染', '赛璐璐', '二次元', '轮廓线', '像素风', '描边发光', '选中高亮', '外发光', '描边', '卡通', '水墨', '油画', '素描', '漫画风', '黑白', '老电影', '复古', '怀旧', '老电视', '显像管', '手绘', '水彩', '梦幻'], en: ['cel shading', 'toon shading', 'toon', 'outline', 'outlines', 'anime', 'pixel art', 'ink', 'sketch', 'comic', 'noir', 'black and white', 'retro', 'vintage', 'crt', 'vhs', 'hand drawn', 'watercolor', 'watercolour', 'painterly', 'dreamy', 'outline glow', 'highlight'], ask: ['style'], text: `[drawing styles | "style"]
 { "style": "toon" } draws the whole picture in bands of colour with dark outlines; also ink, oil, pixel, comic, sketch, crt (old TV), film, noir (black and white), dream. Watercolour: nearest "ink" or "oil". Changing while playing: "moods" and sim.mood('ink') (dango mood).
 Not there: a style or an outline for one thing only; for that, plain Three.js in view.js (dango three).` },
-  { zh: ['彩虹色', '镭射', '幻彩', '珠光', '肥皂泡', '七彩', '炫彩'], en: ['iridescent', 'iridescence', 'pearlescent', 'soap bubble', 'thin film', 'holographic foil'], ask: ['finish'], uses: ['finish'], family: 'pearl', text: `[rainbow sheen | "finish": pearl, crystal]
+  { zh: ['彩虹色', '镭射', '幻彩', '珠光', '肥皂泡', '七彩', '炫彩', '泡泡'], en: ['iridescent', 'iridescence', 'pearlescent', 'soap bubble', 'thin film', 'holographic foil'], ask: ['finish'], uses: ['finish'], family: 'pearl', text: `[rainbow sheen | "finish": pearl, crystal]
 { "id": "orb", "sphere": 0.5, "at": [0, 1, 0], "finish": "pearl" } shimmers in rainbow colours as it turns; "crystal" is clear with rainbow edges; "hologram" glows, see-through.
 A soap bubble or oil film with colours of its own: not a finish; plain Three.js (dango three).` },
   { zh: ['粗糙度', '金属度', '光滑度', '光泽度', '磨砂感', '哑光感', '哑光', '亮面', '光泽', '粗糙'], en: ['roughness', 'metalness', 'glossiness', 'glossy', 'matte', 'shininess', 'shiny'], ask: ['finish'], uses: ['finish'], text: `[how shiny | "finish", "picture"]
@@ -158,7 +158,7 @@ No LUT files. A whole look by a word: "style" (film, noir, dream...).` },
 Not there: AO, specular, height and separate emissive maps. A model (.glb) keeps all its own maps.` },
   { zh: ['赛博朋克', '霓虹都市', '雨夜街道', '雨夜'], en: ['cyberpunk', 'neon city', 'rainy night'], ask: ['neon'], text: `[rainy neon night | "sky", "weather", kind "neon", "look"]
 { "sky": "night", "weather": "rain" } (wet streets mirror by themselves); signs: { "id": "n", "kind": "neon", "text": "酒場", "at": [0, 3, -4], "color": "#ff4fa3" }; more mirror and glow: { "look": { "reflect": 1, "bloom": 1.5 } }.
-Lamps that light the street: kind "light" (dango mood).` },
+Lamps that light the street: { "id": "l", "kind": "light", "at": [0, 3, 0], "color": "#ffd9a0", "power": 2 }.` },
 ];
 const HAN = /\p{Script=Han}/u, terms = CARDS.flatMap((c) => [...c.zh.map((t) => [t, c, true]), ...c.en.map((t) => [t, c, false])]).sort((a, b) => b[0].length - a[0].length);
 /** Two looks asked for together that one thing cannot have: said first, with the way round it. Only what check says too. */
