@@ -1,15 +1,38 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "dango-engine",
-  "description": "A 3D browser game engine on Three.js (WebGPU) and Rapier physics, made for AI coding agents. A game is one scene.json plus optional logic; checked, played and photographed from the command line or over MCP. Also finds and edits objects in existing Three.js projects.",
-  "excludeFolders": ["node_modules", "showcase", "test", "docs"],
-  "excludeFiles": ["CHANGELOG.md", "CHANGELOG.en.md", "README.md", "CLAUDE.md", "CONTRIBUTING.md", "性能体检.md"],
+  "description": "Dango Engine is a Three.js and Rapier 3D browser game engine for AI coding agents. Build scene.json games, play and test headlessly, trace missed goals, patch objects, replay inputs and verify single-file HTML exports with the CLI or MCP. Includes WebGPU rendering and tools for existing Three.js projects.",
+  "excludeFolders": [
+    "node_modules",
+    "showcase",
+    "test",
+    "docs",
+    "debug",
+    "promo",
+    "乃基米审查",
+    ".github",
+    "release"
+  ],
+  "excludeFiles": [
+    "CHANGELOG.md",
+    "CHANGELOG.en.md",
+    "README.md",
+    "CLAUDE.md",
+    "CONTRIBUTING.md",
+    "性能体检.md",
+    "计划.md",
+    "维护手册.md",
+    "团子引擎-产品路线与能力规划.md",
+    "团子引擎-开发总览与任务派发.md",
+    "GPT-Astra审查与开发计划.md",
+    "宣传片脚本.md"
+  ],
   "rules": [
-    "Install with npm install -g github:ChangmenC/dango-engine, then run dango start: it prints the whole manual on one page.",
-    "A new game is one scene.json. Run dango check scene.json after every change: it names each mistake and says what to write instead.",
-    "Ask dango how <word> (enemy, rain, door, online, publish) instead of reading the source files of the engine.",
-    "dango play tests a level without a browser; dango shot takes a picture; dango pack makes one HTML file to publish.",
-    "What the manual does not cover is written in plain Three.js in view.js: see dango three.",
-    "Existing Three.js project: dango guide, then dango open <file>."
+    "Use the installed dango CLI. Check dango doctor --quick and dango start first. Use dango how <topic> for focused examples.",
+    "For a new project, review dango init --dry before dango init writes the project MCP and agent files. The CLI also works independently.",
+    "For a game, start with scene.json and optional logic.js. Use dango summary scene.json to resume an existing game.",
+    "Check the scene, then use dango test with a winning input sequence and --keep. Diagnose the first failing event by object ID, patch with --was, and rerun the same test.",
+    "Use dango shot for visual checks and dango pack scene.json game.html --verify to test the exported page. Report which checks actually ran.",
+    "For existing Three.js pages, use dango guide and dango open <file>. For custom rendering, see dango three."
   ]
 }

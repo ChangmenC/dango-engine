@@ -1,240 +1,166 @@
-<p align="center"><img src="docs/media/hero.webp" width="100%" alt="团子引擎做出来的几个场景"></p>
-
-<h1 align="center">🍡 团子引擎 dango-engine</h1>
-
-<p align="center"><b>给 AI 用的网页 3D 游戏引擎。</b><br>你说想做什么，AI 用它来做：更省 token，更快，画面不打折。</p>
-
-<p align="center"><i>A 3D browser game engine on Three.js and WebGPU, made for AI coding agents. </i><a href="README.en.md">Read this in English →</a></p>
+<h1 align="center">🍡 团子引擎 · Dango Engine</h1>
+<p align="center"><strong>让 AI 自己玩一遍它写的 3D 游戏。</strong><br>
+从“为什么赢不了”到“修好了，浏览器里也能赢”。</p>
+<p align="center">中文　·　<a href="README.en.md">English</a>　·　<a href="#上手">交给 AI</a>　·　<a href="#亲手试错">复现一次失败</a>　·　<a href="#对比">实测对比</a>　·　<a href="#示例">可玩示例</a>　·　<a href="#发展路线">发展路线</a></p>
 
 <p align="center">
-<a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-ef7f98"></a>
-<img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A5%2022.15-93b858">
-<img alt="Three.js" src="https://img.shields.io/badge/three.js-r188%20WebGPU-1c1328">
-<img alt="Rapier" src="https://img.shields.io/badge/physics-Rapier-c99554">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-ec7894" alt="MIT"></a>
+  <img src="https://img.shields.io/badge/Node.js-%E2%89%A522.15-699948" alt="Node.js 22.15+">
+  <img src="https://img.shields.io/badge/Three.js-WebGPU-332848" alt="Three.js WebGPU">
+  <img src="https://img.shields.io/badge/physics-Rapier-c99554" alt="Rapier">
+  <img src="https://img.shields.io/badge/CLI-%2B%20MCP-437995" alt="CLI + MCP">
 </p>
 
-<p align="center"><a href="#上手">上手</a>　·　<a href="#例子">例子</a>　·　<a href="#数据">数据</a>　·　<a href="#能做什么">能做什么</a>　·　<a href="#常见问题">常见问题</a>　·　<a href="README.en.md">English</a></p>
+[![团子引擎渲染的湖边小屋，夕阳映在码头和水面上](docs/media/cabin-lake.png)](docs/media/cabin-dock.png)
 
----
+<p align="center"><b>湖边小屋</b> · 团子引擎 + 自定义 Three.js 场景　<a href="docs/media/cabin-dock.png">走近码头</a>　·　<a href="docs/media/cabin-comparison.jpg">看同一需求的两种实现</a></p>
 
-AI 直接写 Three.js，大半的 token 花在重复的事情上：搭渲染器、调灯光、写物理和镜头，再一遍遍截图找问题。团子引擎把这些都做好了，AI 只写这个游戏特有的部分。
+基于 **Three.js、WebGPU 和 Rapier** 的开源网页游戏引擎。你设计玩法，AI 写 `scene.json`，用命令行或 MCP 操作游戏、读事件、改场景、重跑测试。最后交付一个能双击打开的 HTML。已有 Three.js 项目也能从画面找代码。
 
-它不是要取代 Three.js，而是加在 Three.js 上面的一层：不改它的源码，需要时随时能直接写原生的 Three.js 代码。
+| 少写多少 | 少等多久 | 一帧画多少次 |
+| :--- | :--- | :--- |
+| **−42% token** | **11 分 54 秒 → 2 分 15 秒** | **4,007 → 369 次** |
+| 跳台样例，113,084 → 66,039 | 同一组跳台开发记录，耗时少 81% | 同一集市，开关自动合批与录制 |
 
-它有两种用法：
-
-- **做新游戏**：关卡写在一个 `scene.json` 里，最后打包成一个网页文件，双击就能玩，手机也行。
-- **改旧项目**：任何 Three.js 项目都能接手。点一下画面里的东西，AI 就知道它在哪个文件的哪一行；改完自动对比前后画面，看有没有碰坏别的。
-
-## 哪里是专门为 AI 做的
-
-AI 写网页 3D 有三个难处：看不见画面，一句话改动要翻很多代码，而且每次都从零搭一遍。这个引擎就是照着这三点设计的：
-
-| AI 的难处 | 直接写 Three.js | 用团子 |
-|---|---|---|
-| 看不见画面 | 反复截图，每张图都花 token | 游戏过程、画面亮度、前后差别都用文字告诉它 |
-| 找不到该改哪 | 整份代码翻一遍 | 点一下画面，直接给出文件和行号，能当场改值写回源码 |
-| 不知道哪里错了 | 黑屏，自己猜 | 每条报错都写明怎么改，比如 `Did you mean "gold"?` |
-| 总在重写同样的东西 | 灯光、物理、镜头、材质每次重来 | 一个词就有，说明书按需翻，不占平时的 token |
-| 复查不可靠 | 每次运行结果都不一样 | 同样的操作永远得到同样的结果 |
-
-## 数据
-
-同一个 AI，同一份需求，一边直接写 Three.js，一边用团子引擎。每个格子是一次完整制作的结果，AI 每次发挥会有波动，请看趋势。
-
-| 游戏 | token，直接写 | token，用团子 | 少 | 时间，直接写 | 时间，用团子 | 少 |
-|---|---|---|---|---|---|---|
-| 撞积木 | 79,048 | **56,215** | 29% | 4.8 分钟 | **1.7 分钟** | 64% |
-| Blender 小岛 | 95,627 | **59,286** | 38% | 5.5 分钟 | **1.4 分钟** | 74% |
-| 跳台 | 113,084 | **66,039** | 42% | 11.9 分钟 | **2.3 分钟** | 81% |
-| 守住庭院（第一人称，两关，会绕路的敌人） | 164,761 | **136,390** | 17% | 28.2 分钟 | **17.5 分钟** | 38% |
-| **合计** | **452,520** | **317,930** | **30%** | **50.4 分钟** | **22.9 分钟** | **55%** |
-
-AI 要写的代码少 85%。最复杂的“守住庭院”省得最少，因为它的一半工作是设计关卡和角色，这部分谁都省不掉。
-
-<details>
-<summary>这些数字是怎么来的，哪里要打折扣</summary>
-
-- 直接写 Three.js 的一边，每个游戏做了一次。用团子的一边做过不止一轮：第一轮更省，但画面输了，所以给引擎补了美术素材再重做，表里是重做后的。
-- 跳台重做时先撞上引擎的一个 bug，用了 99,999 token；修好后再做一次，才是表里的 66,039。按撞上 bug 的那次算，合计少 22%。
-- 守住庭院的第一轮用了 131,709 token，画面不如左边，所以没有采用。拍这张对比图之前，引擎的草地、天空和光照又改进过，关卡文件没有动。
-- token 是整个制作过程的总用量，包括 AI 读说明书和看截图。引擎本身的开发成本不在里面。
-
-</details>
-
-前三个游戏两边画面接近；**“守住庭院”用团子的一边画面明显更弱**：地面和墙面的层次、院子里的陈设都不如左边，所以它省下的 17% 不能当成同等画质下的节省。我们正在补这一块，补完会重做重拍。左边直接写，右边用团子：
-
-![同一个需求，两边做出来的样子](docs/media/arena.jpg)
-
-改现成的项目，同样 5 处修改：
-
-| 项目 | 什么都不装 | 用团子 |
-|---|---|---|
-| 夜晚便利店 | 272,940 token | **184,822（少 32%）** |
-| FF14 风格对战页 | 242,532 token | **189,349 和 201,100，跑了两次（少 17% 到 22%）** |
-
-也有不占便宜的地方：
-
-- 在测试用的电脑上（RTX 4070 Ti，1080p，不限帧数）追平了手写，四个游戏两边都在 300 帧左右。处理器很慢时会落后，因为我们默认多画了接触阴影、光晕和两层影子：模拟慢 4 倍的电脑，跳台 65 到 99 帧（手写 104），小岛 62（手写 173），守住庭院约 55（手写 134 到 240）。面向旧电脑和手机时写一句 `"look": "light"`，每帧处理器时间再少约三成。还没在真的低配电脑和手机上测过。
-- 东西越多，差距越往回收：引擎会自动把同样的东西合并绘制。2000 个方块时，团子 300 帧，普通写法的 Three.js 202 帧；同一个模型放 100 份，每帧只画 81 次。
-- 小场景加载要多等 0.4 到 1 秒，用来把特效提前准备好，换玩的时候不卡。完整数字见[性能体检](性能体检.md)。
-- 只做一个很小的东西，直接写 Three.js 也够用。项目越复杂、改得越多，用它越划算。
+前两项是四个游戏里节省 token 比例最高的一次对照，跳台修过引擎后重做过。四款合计 **token 少 30%，制作耗时少 55%**。集市单独测渲染。查看[原始记录](showcase/usage.json)和[测试条件、对照图与慢下来的场景](docs/benchmarks.md)。
 
 ## 上手
 
-需要 Node.js 22.15 以上。
+**把下面这段发给能运行终端的 AI。** 把第一句换成你的点子就行。
 
-```bash
+> 做个夜间跑酷游戏，吃齐两枚金币再冲线。用 https://github.com/ChangmenC/dango-engine ，先检查 Git、Node.js ≥22.15 和现有 dango。缺少时说明安装动作，经我同意再装，团子安装命令是 `npm install -g github:ChangmenC/dango-engine`。在新目录运行 `dango doctor --quick`、`dango init --dry`，确认写入范围后运行 `dango init`、`dango start`。只查需要的 `dango how` 主题。写好场景后自己试玩，保存一条能赢的测试，遇到失败先看事件和对象 ID，修复后重跑。给我截图、实际测试结果和通过 `dango pack scene.json game.html --verify` 的文件。没跑通的地方明确告诉我。不要上传文件。
+
+<details>
+<summary><b>自己安装，或接到现有 AI 客户端</b></summary>
+
+需要 Git 和 Node.js ≥22.15。以下命令从 GitHub 安装当前版本，示例目录请选一个新名字。
+
+```sh
 npm install -g github:ChangmenC/dango-engine
-npx playwright-core install chromium     # AI 看画面用的浏览器，只装一次
+mkdir my-game
+cd my-game
+dango doctor --quick
+dango init --dry
+dango init
+dango start
 ```
 
-在你的项目文件夹里运行一次：
+`init` 写入项目级 `.mcp.json`、Claude 技能和 `AGENTS.md` 提示，可用 `dango init --undo` 撤销接入。重开项目，按客户端提示核对本地 MCP 命令。只支持终端的助手也能走 CLI。测试逻辑可无浏览器运行，截图和导出验收需要浏览器及相应图形支持。缺浏览器时先读 `dango doctor` 输出。Blender 仅部分资产工作流需要。
 
-```bash
-dango install
-```
+遇到未知命令先查 `dango help` 和安装来源。源码示例请和同一提交的 CLI 配套使用。[完整仓库](https://github.com/ChangmenC/dango-engine)包含示例和图表，安装包只带运行所需内容与随包手册。
+</details>
 
-Claude Code、Codex、Cursor、Gemini 都会知道怎么用它。然后直接说你想做什么，比如：
+## 亲手试错
 
-> 用 dango 做一个雨夜街道的跳台小游戏，收集 5 个金币，到终点赢。
-
-## 例子
-
-### 做一个新游戏
-
-这就是一个完整的关卡，天空、海、云、光影、物理、角色、镜头、计分和重来都不用写：
+**终点就在眼前，为什么还赢不了？** 新建 `scene.json`，先存下一次能赢的操作，再故意把第二枚金币升高。
 
 ```json
-{ "name": "Demo", "sky": "sunset", "weather": "petals", "player": { "at": [-3, 0.1, 0] },
+{
+  "win": "goal+all-coins",
+  "sky": "night",
+  "player": {"at": [0, 0, 0]},
   "things": [
-    { "id": "start", "box": [12, 1, 7], "at": [0, -0.5, 0], "skin": "grass" },
-    { "id": "ferry", "box": [3.4, 0.4, 3.4], "at": [8, -0.2, 0], "move": { "to": [4, 0, 0], "seconds": 5 } },
-    { "id": "mid", "box": [14, 1, 7], "at": [21, -0.5, 0], "skin": "grass" },
-    { "id": "coin", "kind": "coin", "at": [0, 1, 0], "repeat": { "count": [3, 1, 1], "step": [1.4, 0, 0] } },
-    { "id": "end", "kind": "goal", "at": [26, 1, 0] } ] }
+    {"id": "floor", "box": [40, 1, 12], "at": [12, -0.5, 0]},
+    {"id": "c1", "kind": "coin", "at": [4, 0.7, 0]},
+    {"id": "c2", "kind": "coin", "at": [9, 0.7, 0]},
+    {"id": "end", "kind": "goal", "at": [16, 1, 0]}
+  ]
+}
 ```
 
-AI 用文字试玩和检查，大多数时候不需要截图：
-
-```bash
-dango check scene.json                                  # 找错，并说明怎么改
-dango play  scene.json "right 60; right+jump 20"        # 不开浏览器跑一遍，打印发生了什么
-dango shot  scene.json out.png "right 60 | wait 30"     # 需要看时，几个瞬间拼成一张图
-dango pack  scene.json game.html                        # 打包成一个文件
+```sh
+dango check scene.json
+dango test scene.json "run: right 200 => won" --keep
+dango patch scene.json c2.at.1 6 --was 0.7
+dango test scene.json
 ```
 
-### 加敌人和自己捏的角色
+最后一条应该失败，并返回退出码 1。这里截取了实际输出。
 
-角色用零件描述，走、跑、跳、出招、倒下的动作都是现成的，也会自己绕开墙：
-
-```json
-"figures": { "ronin": { "legs": "#1d1b22", "hair": "none", "stance": "ready", "parts": [
-  { "on": "head",  "cone": [0.34, 0.2], "at": [0, 1.8, 0], "color": "#b08d52" },
-  { "on": "handR", "box": [0.02, 0.05, 1], "at": [-0.25, 0.8, 0.5], "metal": true } ] } },
-"things": [ { "id": "foe", "kind": "walker", "figure": "ronin", "at": [9, 0, -4], "color": "#7a2f2a" } ]
+```text
+FAIL run: won  but won = false
+     frame 200, playing, feet [19.55, 0.01, 0], last: 1 landed floor; 39 coin c1; 158 goal-locked end
+     coins 1/2, not taken: c2 at [9, 6, 0] (out of reach: the floor under it is at y 0, a jump reaches about y 3.64)
 ```
 
-![用零件捏出来的角色](docs/media/figures.jpg)
+第 158 帧碰到终点时还少一枚。金币在 6 米，跳跃只到约 3.64 米。把它放回路线，沿用原测试。方才保存的 `scene.test.txt` 也会用来验证网页。
 
-规则写在 `logic.js` 里，这样一句就能让他追着玩家走：
-
-```js
-export function start(sim) { sim.walk('foe', 'player', { stop: 1.4 }); }
+```sh
+dango patch scene.json c2.at.1 0.7 --was 6
+dango test scene.json
+dango pack scene.json game.html --verify
 ```
 
-### 接手一个现成的 Three.js 项目
+`--was 6` 能防止覆盖别人刚调过的值。看到 `1 of 1 ok` 后，还要等浏览器验收通过，再双击 `game.html`。这条测试证明给定路线能赢，手感和画面仍值得你亲手玩一次。
 
-```bash
-dango open index.html             # 打开它，代码一行都不用改
-dango find "at 0.4 0.6"           # 画面这个位置是什么？-> body，carMat.js 第 64 行，以及它的参数
-dango set 134 material.roughness 0.6 --save    # 改一个值，直接写回源码
-dango diff before                 # 和改之前比，指出哪里变了
-```
+## 对比
 
-## 能做什么
+**同一份跳台需求，两种实现。** 左右都是项目保留的原图。可在下方展示台同时操作两边。
 
-| | |
-|---|---|
-| **画面** | 9 种天空、会动的云和雾气、柔和阴影、光晕、倒影；石板、砖、木、瓦、金属等 20 种表面 |
-| **材质** | 24 种，写一个词就行：车漆、玻璃、黄金、大理石、丝绸、皮革、熔岩、能量护盾等；也能贴自己的图 |
-| **光影** | 聚光灯和光柱、发光面板、屏幕反射、光线反弹、景深、运动模糊；`"look": "cinema"` 一次全开；可以用自己的 HDR 天空 |
-| **Blender** | 实时做不好的交给它算一次：柔和光影烘焙、节点材质转贴图、布料和倒塌转动画、减面、渲染封面和视频 |
-| **天气** | 雨、雪、雾、花瓣、落叶、萤火虫、闪电；下雨会打湿地面，屋檐能挡雨 |
-| **大地形** | 山丘、道路和赛道、河流、护栏、沿路的灯，几千棵树的森林，各写一行；路基会自己压进地里，敌人会翻山找路（`dango land`） |
-| **走不到头的世界** | 写一个函数说明“一块地里有什么”，引擎在玩家周围铺开、收走；走多远都不变慢，拿走的东西不会再出现 |
-| **开车** | 五种车身或自己的 .glb；悬挂、抓地、手刹甩尾、胎痕、引擎声都自带；对手自己跑圈、超车；计圈、排名、小地图、跟车镜头各一个词（`dango cars`） |
-| **画风** | 一个词切换：卡通、水墨、油画、像素、漫画、素描、老电视、胶片、黑白、梦境 |
-| **当场变换** | 游戏不停：`sim.mood("rain")` 换天色、天气、画风，`sim.paint("car", "#c4122f")` 换颜色和材质 |
-| **物理** | Rapier；推箱子、移动平台、弹簧、机关。同样的操作永远得到同样的结果，方便 AI 复查 |
-| **人物** | 寻路、跟随、血条、对话气泡、击退；自己捏的角色或带动画的 .glb |
-| **联机** | 场景里加一个词，`dango host` 给出网址，朋友打开就能一起玩；最多 200 人一个房间，分队、比分、命中判定都有。推动的箱子和敌人暂时还不同步 |
-| **视角** | 跟随、可旋转、第一人称（手里可以拿东西）；手机触屏按钮自动出现 |
-| **声音** | 内置音效，也能放自己的音乐；声音有左右远近，音量可调 |
-| **操作** | 键盘、鼠标、触屏、手柄；按 P 暂停 |
-| **模型** | .blend、FBX、OBJ、STL、PLY、USD 一条命令转进来，碰撞自动生成；网上下载的压缩 .glb 也能解开 |
-| **不设限** | 引擎没有的功能，直接写 Three.js 和 Rapier；旧的 GLSL 着色器一条命令转换（`dango three`） |
-| **调试** | `dango perf --why` 告诉你每样效果花多少时间；开发时按 F2 可以点东西、拖滑块 |
-| **AI 接口** | 命令行、MCP、Claude Code 技能，说明书按需翻，不占平时的 token |
+| AI 直接写 Three.js | AI 使用团子引擎 |
+| :---: | :---: |
+| ![直接写的跳台](docs/media/platform-three.png) | ![团子跳台](docs/media/platform-dango.png) |
+| 25 次工具调用 · 49,277 字节 | 14 次工具调用 · 1,997 字节 |
 
-![一个词一种材质](docs/media/materials.jpg)
+字节只计游戏侧产物。引擎封装了相机、光照、物理、角色和界面。复杂玩法还要自己写，守住庭院一例工具调用从 32 次增加到 41 次。[四组画面与数据](docs/benchmarks.md)
 
-![一个词换一种画风](docs/media/styles.jpg)
+**同一个集市，自动合并重复绘制。** WebGPU、720p、RTX 4070 Ti，同一渲染器里开关合批与录制，三次中位数 **45 → 8.3 毫秒/帧**。放大查看[关闭时](docs/media/market-each.png)和[开启时](docs/media/market-dango.png)。Three.js 也支持实例化，团子替你处理适合合并的对象。简单场景可能启动更慢。[性能体检](性能体检.md)
 
-山谷、环形赛道、护栏、路灯、河和 260 棵树，整个场景 12 行数据（`showcase/ours/valley`）：
+## 示例
 
-![几行数据写出来的山谷和赛道](docs/media/valley.jpg)
-
-把大小写成 `"endless"`，再用十几行规则说明每块地里长什么，就能一直走下去（`showcase/ours/wander`）：
-
-![走不到头的山林](docs/media/wander.jpg)
-
-山谷再加六行，就是三圈的赛车：六个对手、排名、小地图、引擎声，没有一行代码（`showcase/ours/race`）：
-
-![用数据写出来的赛车](docs/media/race.jpg)
-
-同一次奔跑，天色、天气和画风一路换，没有剪辑（代码在 `showcase/ours/journey`）：
-
-![一路换世界](docs/media/journey.webp)
-
-它也能做更复杂的东西。下面这段是用它做的十二人小战场，占点、技能、队友都在里面（演示画面，代码不在仓库里）：
-
-![十二人小战场](docs/media/frontier.webp)
-
-### 自己动手调
-
-开发时在游戏里按 F2，时间停住，点画面里的东西，拖滑块。位置、大小、颜色、跳力、天空和天气都是当场就变；点“确定”，改动只写回场景文件里的那几个数字。
-
-![按 F2 拖滑块，天气和天空当场变](docs/media/tune.webp)
-
-AI 拿不准的地方，也能反过来把几个滑块递给你：
-
-```
-dango knobs scene.json crate.box player.jump weather.rain sky     # 你按 F2 就看到这几项
-dango notes scene.json                                            # AI 读你调成了什么、写了什么话
-```
-
-打包出来的正式版里没有这套界面。
-
-## 看演示
-
-```bash
-git clone https://github.com/ChangmenC/dango-engine && cd dango-engine && npm install
+```sh
+git clone https://github.com/ChangmenC/dango-engine.git
+cd dango-engine
+npm ci
 npm run showcase
 ```
 
-网页里可以玩到两边做的同一个游戏，用一套按键同时控制，自己比。
+展示台可以用一套按键同时试玩两份实现。[看游戏动图](docs/media/hero.webp)也能先了解效果。首页的湖边小屋是画质研究，下面这些才是随源码提供的示例，点名字看关卡。
 
-## 常见问题
+| [山谷](showcase/ours/valley) · 地形与光照 | [赛车](showcase/ours/race) · 操控与镜头 |
+| :---: | :---: |
+| ![山谷](docs/media/valley.jpg) | ![赛车](docs/media/race.jpg) |
+| [角色](showcase/ours/figures) · 造型 | [材质棚](showcase/ours/studio) · 表面与光泽 |
+| ![角色](docs/media/figures.jpg) | ![材质](docs/media/materials.jpg) |
 
-**要会写代码吗？** 不用。你说需求，AI 写。想自己调也行：开发时按 F2，点画面里的东西，拖滑块。打包出来的正式版里没有这套界面。
+[一路换世界](showcase/ours/journey)里，同一个角色穿过不同天气与画风。
 
-**Three.js 升级了怎么办？** 引擎没有改 Three.js 的源码，只是用它。升级后运行 `npm test`，有问题会直接指出来。
+![同一段跑动中的天气和画风变化](docs/media/journey.webp)
 
-**杀毒软件报警？** 它会在后台打开一个没有窗口的浏览器来看画面，有的杀毒软件会误报，放行即可。
+<details>
+<summary><b>我想自己调画面，或接手已有的 Three.js 项目</b></summary>
 
-**手机上能玩吗？** 打包好的文件带触屏按钮，会按手机性能自动降低清晰度。目前只在模拟的手机屏幕上测过。
+GitHub 源码版或带 debug 的安装包运行 `dango serve scene.json --watch`，按 F2 调整，确认后保存。导出的游戏去掉调试面板。
 
-## 许可
+![F2 调整效果演示](docs/media/tune.webp)
 
-代码是 [MIT](LICENSE)，随便用。底层用了 [Three.js](https://threejs.org)（MIT）、[Rapier](https://rapier.rs)（Apache-2.0）、[Playwright](https://playwright.dev)（Apache-2.0）。
+已有项目先运行 `dango guide`、`dango open index.html`，再试 `dango find "at 0.4 0.6"`。能否追到源码取决于构建和映射。先在副本上试，改后核对画面。[接手指南](THREE.md)
+</details>
+
+## 继续做游戏
+
+| 你要做的事 | 从这里开始 |
+| --- | --- |
+| 快速了解场景和规则 | [一页手册](AGENTS.md) · `dango summary scene.json` · `dango how rain` |
+| 拍图和复盘输入 | `dango shot scene.json preview.png "right 30"` · `dango play scene.json "right 200" --record run.json` · `dango replay run.json` |
+| 扩展玩法与渲染 | [进阶](MORE.md) · `logic.js` 写规则，`view.js` 可直接用 Three.js |
+| 调天空、做地形、开车 | [天气和画风](MOOD.md) · [地形](LAND.md) · [车辆](CARS.md) · [按主题查](HOW.md) |
+
+**当前边界**　优先验证桌面浏览器。触屏模拟不能代替手机实测。联机需单独运行服务，先核对玩法需要的对象同步范围。单机 HTML 的离线验收不覆盖联机。不同客户端的 MCP 接入体验也会有差异。
+
+## 发展路线
+
+**我们想让 AI 接手一款正在开发的游戏，自己找到最短的失败步骤，修好后拿同一段操作证明结果。** 现在可以保存和重放指定路线。下一步要让它主动找出设计者没想到的路线。
+
+| 顺序 | 想解决的问题 | 怎样才算做好 |
+| --- | --- | --- |
+| 近期 · 测试与交接 | 换个 AI 又得从头读代码，偶发卡关难复现 | 用场景摘要和少量查询接手，改变跳跃时机、拾取顺序和重开点，缩短失败录像，留下可重跑的测试 |
+| 近期 · 设备与性能 | 开场很慢，第一次换材质或天气会卡 | 真机记录首次可操作时间和最慢帧。分别对照直接写、手工优化的 Three.js 和团子，公开慢下来的例子 |
+| 下一步 · 美术与烘焙 | 选材质要反复试，改一盏灯要重做整场 | 同一镜头预览少量材质预设，只重烘受影响的资源。按实测决定哪些着色器需要提前编译 |
+| 探索 · 场景与操作 | 搭一条街太费工，角色和镜头不好调 | 复用带碰撞和通路测试的门窗、路灯与交互件。用同一段输入比较坡道、转向、落地和镜头遮挡 |
+
+这些是开发优先级，尚无承诺日期。欢迎带着一个能复现的问题来影响排序。
+
+遇到卡点可以[手动提交 Issue](https://github.com/ChangmenC/dango-engine/issues/new/choose)，附上最小场景、操作和预期结果，先删掉私密信息。[贡献指南](CONTRIBUTING.md) · [版本记录](CHANGELOG.md) · [MIT 代码许可](LICENSE)
+
+感谢 [Three.js](https://threejs.org)、[Rapier](https://rapier.rs) 和 [Playwright](https://playwright.dev)。
