@@ -2,7 +2,34 @@
 
 [中文](CHANGELOG.md)
 
-## Not released yet
+## 0.3.0 (2026-12-30)
+
+This version lets an agent take over a game, find what goes wrong, fix it and verify the fix, each step with a command that can be checked again.
+
+Take over, fix, verify
+- `dango doctor` checks the setup and names the next step; `dango init --dry` shows the MCP and agent files it would write, `dango init` writes them, `--undo` puts everything back as it was.
+- `dango summary scene.json`: the page to read first when taking over a game (rules file, kept tests, next command); bounded output, `--full` for all of it.
+- `dango test … --keep` keeps a winning run. A failure names the object and the reason (a coin at y 6, a jump reaches about 3.64) and a command that reruns only that test; several bad lines in a test file are reported at once.
+- `dango patch scene.json c2.at.1 0.7 --was 6`: change one value by object id, refused when the old value differs; `--dry` shows, `--undo` takes it back.
+- `dango play --record` records the inputs, `dango replay` compares frame by frame and says what it compared; a damaged record exits with 2.
+- `dango pack scene.json game.html --verify` opens the exported file in a browser cut off from the network: does it start, do keys change the game (against no input), does R restart, does the kept winning test win in the page. When a kept test fails nothing is handed over and the old file stays.
+- `dango serve --watch` reloads on save; commands print `--json` on request.
+- Scene, rules, kept tests and source files are never overwritten: an output that would hit one is refused. A syntax error in the rules or view.js is reported by `check` with file and line, and `pack` refuses it.
+- `dango how` has 47 short cards for looks and materials, in Chinese and English: a line that works first; what the engine does not have is said plainly with the nearest way; two looks that cannot be on one thing are said first.
+
+Playing together
+- After a broken line, coins the room confirmed to you stay yours; unconfirmed ones go back. Matched by page, never by name. After a server restart, coins others took are out there again.
+- Two players touching one coin: one gets it, the other's count goes back with `coin-lost`; a coin the server finds too far away comes back.
+- R while the line is down no longer breaks the page; empty rooms are cleared away.
+
+Fixed and improved
+- `dango bake` finishes completely or changes no file at all; copies of one model in different places get their own light.
+- `finish` together with `picture`, or `glow` on a `finish` or `picture`, used to drop the latter silently; `check` now says so and shows the way.
+- Rules that take a level coin away so that all coins can no longer be collected get one notice while developing; a coin spawned again with the id of a level coin counts as it.
+- Keys are released on rotation or when the page goes to the background; a dialog open on one page does not stop the other player.
+- On Windows, a temp folder with non-ASCII letters no longer keeps temporary files of bake and release.
+
+Pushed to main before and released with this version:
 
 Getting started
 - `dango start` prints the manual on one page, `dango guide` the one for existing Three.js projects. `dango install` sets up two skills (new games, existing projects) and writes full paths when dango is not installed globally.
