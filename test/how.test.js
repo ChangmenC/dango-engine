@@ -42,7 +42,7 @@ test('looks with many names: a card that works comes first, the same for Chinese
 test('a question with a word nobody knows says which; nothing found gives what the engine has and has not for looks', () => {
   const a = ask('量子 跳跃'); assert.match(a.split('\n')[0], /^\(not understood: 量子; the rest:\)$/); assert.match(a, /jump/);
   assert.doesNotMatch(ask('怎么打包'), /not understood/, 'words of asking are no subject');
-  const none = ask('量子纠缠'); assert.match(none, /^nothing found/); assert.match(none, /Not there yet: height or displacement maps, video on a surface, ray tracing while playing/); assert.match(none, /Looks it has: "finish"/); assert.ok(none.length < 1400, `${none.length} letters`);
+  const none = ask('量子纠缠'); assert.match(none, /^nothing found/); assert.match(none, /Not there yet: height or displacement maps, video on a surface, ray tracing while playing/); assert.match(none, /Looks it has: "finish"/); assert.match(none, /^Games: physics \(Rapier\).*Not there: accounts, login, cloud saves, leaderboards/m, 'and for whole games: what is there and what is not'); assert.ok(none.length < 1800, `${none.length} letters (looks and whole games)`);
 });
 
 test('looks that would be silently dropped on one thing are refused, with what to do instead: finish with picture, finish with glow', async () => {
@@ -64,4 +64,11 @@ test('V04 r4: things the engine lacks or has only nearly get a card whose first 
   for (const c of CARDS) for (const t of c.zh) assert.equal(t, t.toLowerCase(), `${c.ask}: "${t}" has capitals, but questions are matched in small letters`);
   assert.doesNotMatch(ask('磨砂玻璃材质'), /^\((together|on one thing|one "finish")/, 'a look and the word for looks: nothing to say about them together'); assert.doesNotMatch(ask('磨砂玻璃 透明度'), /^\(one "finish"/, 'two names of glass are one finish');
   const err = (t) => normalize({ win: 'none', things: [{ id: 'x', box: [1, 1, 1], at: [0, 0, 0], ...t }] }).errors.join(); for (const t of [{ finish: 'frosted', skin: 'stone' }, { skin: 'wood', picture: 'w.jpg' }]) assert.match(err(t), /keep one of/, 'the card says what check says'); assert.match(err({ finish: 'frosted', glow: 2 }), /"glow" does not light a "finish"/);
+});
+
+test('V04 r7: the half of a question no card takes goes to the manual; a thing the engine has not, of a whole game, gets a clear no even when the question half matches', () => {
+  for (const q of ['磨砂玻璃窗 和 路灯', 'frosted glass and street lamps']) { const a = ask(q); assert.match(a.split('\n')[0], /^\[glass, clear or frosted/, q); assert.match(a, /\(the manual on [^)]*lamps?:\)/, `${q}: the lamps too`); }
+  for (const q of ['排行榜', 'leaderboard']) { const a = ask(q); assert.match(a, /^nothing found/); assert.match(a, /Not there: accounts, login, cloud saves, leaderboards/, q); }
+  for (const [q, w] of [['语音聊天', 'voice chat'], ['打包成安卓app', 'phone or desktop apps'], ['云存档', 'cloud saves'], ['多人匹配', 'matchmaking'], ['关卡编辑器', 'scene editor']]) { const a = ask(q), line = a.split('\n').slice(0, 3).join('\n'); assert.match(line, /: Not there: /, `${q}: said in the first lines`); assert.ok(line.includes(w), `${q}: ${w}`); }
+  for (const q of ['跳跃 平台', 'enemy follow player', 'coin']) assert.doesNotMatch(ask(q), /Not there: accounts/, `${q}: the engine has it, no list of what it has not`);
 });

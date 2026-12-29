@@ -64,7 +64,7 @@ A light seen in the air: a spotlight with "to": [x, y, z] and "beam": 1. About 4
   { zh: ['软阴影', '阴影', '投影', '影子', '环境光遮蔽', '接触阴影'], en: ['shadows', 'shadow', 'soft shadows', 'ambient occlusion', 'ssao', 'contact shadows'], ask: ['shadow'], text: `[shadows | lights, dango bake]
 The sun throws shadows by itself. A lamp too with "shadow": true: { "id": "l", "kind": "light", "at": [0, 3, 0], "shadow": true } (a few lamps only; hundreds without it are fine).
 Soft shadows of many lamps on models, free while playing: dango bake scene.json (Blender). "look": "light" drops the soft contact shadows on weak machines.` },
-  { zh: ['天空盒', '全景天空', '环境贴图', '体积云', '云层', '云朵', '天空', '夜晚', '夜景', '晚上', '深夜', '阴天', '白天', '云'], en: ['skybox', 'sky box', 'hdri', 'hdr sky', 'panorama', 'environment map', 'volumetric clouds', 'clouds', 'sky', 'night', 'overcast', 'daytime'], ask: ['sky'], text: `[sky and clouds | "sky", "look", "backdrop"]
+  { zh: ['天空盒', '全景天空', '环境贴图', '体积云', '云层', '云朵', '天空', '夜晚', '夜景', '晚上', '深夜', '阴天', '白天'], en: ['skybox', 'sky box', 'hdri', 'hdr sky', 'panorama', 'environment map', 'volumetric clouds', 'clouds', 'sky', 'night', 'overcast', 'daytime'], ask: ['sky'], text: `[sky and clouds | "sky", "look", "backdrop"]
 { "sky": "sunset" } (day dawn sunset dusk overcast night city storm snow) brings its own light and clouds; how many clouds: { "look": { "clouds": 0.8 } } (0 to 1).
 Own sky picture: "sky": "evening.hdr" (or .exr, .jpg; 2:1, in the game folder) lights the scene and finds its own sun. One from Blender: dango render x.blend sky.hdr --sky.
 Not there: volumetric clouds to fly into. Far clouds all round: "backdrop": "clouds".` },
@@ -169,6 +169,10 @@ export function clash(cards) {
   if (cards.some((c) => c.ask[0] === 'shadow') && cards.some((c) => ['glass', 'crystal', 'ice', 'hologram', 'shield'].includes(c.family))) return '(together: a thing with a see-through finish (glass, frosted, crystal, ice) or a shining one (hologram, shield) throws no shadow while playing)';
   if (u.has('glow') && (u.has('finish') || u.has('picture'))) return `(together on one thing: "glow" does not light a "finish" or a "picture". A finish that shines: "lava", "hologram", "shield"; light through frosted glass: a glowing thing just behind it; a picture that shines: "picture": { "color": "a.png", "glow": 2 })`;
   return null;
+}
+/** What is left of a question once the names the cards matched are taken out: the other half of it, for the manual. */
+export function leftover(asked, cards) {
+  let left = ` ${asked.toLowerCase()} `; for (const [t, c, zh] of terms) if (cards.includes(c)) left = zh ? left.split(t).join(' ') : left.replace(new RegExp(`(^|[^\\p{L}\\p{N}])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[^\\p{L}\\p{N}])`, 'gu'), ' '); return left.trim();
 }
 /** The cards a question is about, the best first (the longest name it matched), at most three. */
 export function cardsFor(asked) {

@@ -15,7 +15,7 @@ Take over, fix, verify
 - `dango pack scene.json game.html --verify` opens the exported file in a browser cut off from the network: does it start, do keys change the game (against no input), does R restart, does the kept winning test win in the page. When a kept test fails nothing is handed over and the old file stays.
 - `dango serve --watch` reloads on save; commands print `--json` on request.
 - Scene, rules, kept tests and source files are never overwritten: an output that would hit one is refused. A syntax error in the rules or view.js is reported by `check` with file and line, and `pack` refuses it.
-- `dango how` has 51 short cards for looks and materials, in Chinese and English: a line that works first; what the engine does not have is said plainly with the nearest way; two looks that cannot be on one thing are said first.
+- `dango how` has 51 short cards for looks and materials, in Chinese and English: a line that works first; what the engine does not have is said plainly with the nearest way; two looks that cannot be on one thing are said first; asked for something the engine lacks (accounts, leaderboards, cloud saves, voice, phone apps...), it says so.
 
 Playing together
 - After a broken line, coins the room confirmed to you stay yours; unconfirmed ones go back. Matched by page, never by name. After a server restart, coins others took are out there again.
