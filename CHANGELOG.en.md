@@ -2,7 +2,7 @@
 
 [中文](CHANGELOG.md)
 
-## 0.3.1 (candidate, unreleased)
+## 0.3.1 (2026-12-31)
 
 Fixes
 - No more black blocks where the sky is mirrored. Car paint, walls and metal could show hard-edged black blocks at sunset, by day and at night, and a sun straight overhead (such as `"sun": [0, 30, 0]`) turned the whole picture black. Fixed on WebGPU and WebGL2.
