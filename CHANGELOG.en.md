@@ -2,6 +2,21 @@
 
 [中文](CHANGELOG.md)
 
+## 0.3.1 (candidate, unreleased)
+
+Fixes
+- No more black blocks where the sky is mirrored. Car paint, walls and metal could show hard-edged black blocks at sunset, by day and at night, and a sun straight overhead (such as `"sun": [0, 30, 0]`) turned the whole picture black. Fixed on WebGPU and WebGL2.
+- `dango init --dry --undo` used to really take the setup back, in either order and with `--json` too. The pair is now refused before anything is touched: exit code 1, and `code` is `BAD_OPTION` in `--json`. `dango patch --dry --undo` is refused the same way.
+- `--help` or `-h` after any command shows that command's help and does nothing else. `dango init --help` used to install.
+- `dango init` stops at an unknown option or an extra word, says so and writes nothing.
+- The parameters in the address of an online game are no longer lost. An online page opened with `?manual` is stepped by a script while the other players stay in the same room.
+- `"map": false` is accepted in a scene and means the same as leaving it out.
+- `sim.mood({ "sky": "night" })` now says to put these settings into `moods` in the scene under a name and to use that name.
+- `dango how` has four new short cards: a blurry picture, a picture that is too dark, frame drops, and how to make a game look better. Chinese and English questions each find their own card instead of all landing on the finest picture.
+- MORE.md has an example of an HTML menu of your own: clicks and keys on the menu do not reach the game, closing it gives the focus back, R shows it again, and a key held meanwhile does not stay stuck. A test runs the example as written.
+- MOOD.md documents `"look": { "resolution": 1 }` and that the engine lowers it by itself on a slow machine.
+- `dango how` has a new card for the finest picture: asking for better graphics, film quality or next-gen looks, in Chinese or English, leads to writing the picture yourself (`dango own`, `view.js`) and to baking.
+
 ## 0.3.0 (2026-12-30)
 
 This version lets an agent take over a game, find what goes wrong, fix it and verify the fix, each step with a command that can be checked again.

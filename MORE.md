@@ -77,3 +77,22 @@ export function start(ctx) { const { THREE, stage, camera, scene, art, puffs, to
 ```
 `stage` is the THREE.Scene, `scene` the level data. view.js may import other files. `k`: how far this picture is between the last two steps, 0 to 1; draw things that logic.js moves at `old + (now - old) * k`, or they stutter on fast screens (keep the old place in vars). `shot` runs the view through all its moments. `dt` is 0 when a picture is only drawn again; animate with `clock`, never with performance.now. `art.hero(stage, color)` makes one more figure; `puffs.burst` takes `{ size: 0.08, sp: 3, up: 3, life: 0.7 }` as last argument.
 `events`: those of this frame, `{ type, id, ... }`: the built-in ones and your `sim.emit('hit', id, { any: 1 })`. Only draws; rules stay in logic.js (which may `import` other files; levels can share one). Use `ctx.sim` (not a copy: restart makes a new one). `puffs.dust(x, y, z, size, color)` = soft smoke, `puffs.flash(x, y, z, size, color)` a star of light for one moment (muzzle, hit, spell). `screen([x,y,z])` -> [px, py] or null for HTML labels. `model('id')` = a model of the scene as a Three.js object, to move or change by hand (do not search the stage for it: copies are drawn together). `puffs.burst(x, y, z, 12, ['#fff'])`.
+A menu of your own (HTML buttons over the game). The game listens on the whole page: a mouse button is the action, R a new run, Space a jump. A plain canvas game needs nothing; a menu keeps its own presses (tested as written):
+```js
+// view.js: a menu of your own over the game
+export function start(ctx) {
+  const menu = document.createElement('div'); menu.id = 'menu';
+  menu.style.cssText = 'position:fixed;inset:0;display:grid;place-content:center;gap:12px;background:#0008;z-index:9';
+  menu.innerHTML = '<button data-go="play">Play</button><button data-go="board">Scores</button>';
+  document.body.append(menu);
+  // 1. A press on the menu stays in it. Only presses are stopped: letting go (pointerup, keyup) passes on,
+  //    so a key held when the menu opened is let go in the game too.
+  for (const t of ['pointerdown', 'click', 'keydown']) menu.addEventListener(t, (e) => e.stopPropagation());
+  const open = () => { menu.hidden = false; menu.querySelector('button').focus(); };
+  // 2. Closing gives the focus back. Hidden, the browser drops it anyway; a menu that only fades out keeps it, and Space or Enter press its button again.
+  const close = () => { menu.hidden = true; document.activeElement?.blur(); };
+  menu.addEventListener('click', (e) => { if (e.target.dataset.go === 'play') close(); /* 'board': show the scores */ });
+  open();
+  return { tick() {}, restart() { open(); } }; // 3. R (a new run) shows it again
+}
+```
