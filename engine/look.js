@@ -62,8 +62,11 @@ export async function createLook(scene, container, files) {
   const costly = lensy(look);
   const stage = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, scene.camera.first ? 0.1 : Math.min(0.4, 0.1 * Math.max(1, scene.look.view / 260)) /* far sight needs a farther near end, or roads flicker through the ground */, Math.max(600, scene.look.view * 2.4)), sunDir = now.sun;
 
-  const west = (dir) => every.every((s) => s.away.equals(s.horizon)) ? u.horizon : mix(u.away, u.horizon, dot(dir.xz.normalize(), u.sun.xz.normalize()).mul(0.5).add(0.5).pow(1.6)), bottom = u.horizon, top = u.zenith, flash = common(0);
-  const toSun = (dir) => dot(dir.xz.normalize(), u.sun.xz.normalize()).mul(0.5).add(0.5), evening = Fn(([dir]) => { const y = dir.y.max(0), w = toSun(dir), s = dot(dir, u.sun).max(0); // warm far up on the side of the sun, blue only high above and behind
+  /** Which way along the ground, as a unit vector; (0, 0) straight up or down. normalize() of (0, 0) is 0/0 = NaN, and a NaN or a
+   *  base below 0 under a fractional pow() spreads through the reflections into black blocks (ENG-11; a sun straight overhead made the whole picture black). */
+  const alongGround = (v) => v.xz.div(v.xz.length().max(1e-6));
+  const west = (dir) => every.every((s) => s.away.equals(s.horizon)) ? u.horizon : mix(u.away, u.horizon, toSun(dir).pow(1.6)), bottom = u.horizon, top = u.zenith, flash = common(0);
+  const toSun = (dir) => dot(alongGround(dir), alongGround(u.sun)).mul(0.5).add(0.5).clamp(0, 1), evening = Fn(([dir]) => { const y = dir.y.max(0), w = toSun(dir), s = dot(dir, u.sun).max(0); // warm far up on the side of the sun, blue only high above and behind
     return mix(mix(mix(u.away, u.horizon, w.pow(u.soft.mul(1.8).add(2.2))), mix(u.midAway, u.mid, w.pow(2)), smoothstep(0, 0.26, y)), mix(u.zenithAway, u.zenith, w), smoothstep(0.14, 0.85, y)).add(vec3(1, 0.5, 0.17).mul(pow(s, 5).mul(u.soft.mul(-0.42).add(0.42)))).add(mix(vec3(1, 0.62, 0.3).mul(pow(s, 90).mul(0.9).add(smoothstep(0.99965, 0.9998, s).mul(u.disc.mul(5.2)))), vec3(1.2, 0.5, 0.16).mul(pow(s, 30).mul(0.5)).add(vec3(2.4, 1.25, 0.5).mul(pow(s, 300)).add(vec3(3, 2, 1.1).mul(pow(s, 3500))).mul(u.disc.mul(0.2))), u.soft)); /* soft: no edge anywhere */ });
   const sunlit = Fn(([dir]) => { const h = dir.y.max(0), glow = dot(dir, u.sun).max(0); return mix(west(dir), top, float(1).sub(exp(h.mul(-4.2)))).add(vec3(1, 0.85, 0.6).mul(pow(glow, 40).mul(0.25).add(pow(glow, 6).mul(0.1)))).add(vec3(1, 0.9, 0.7).mul(pow(glow, 900).mul(u.disc))); });
   // Night: moon and stars instead of the sun's glow. Fog hides the sky near the horizon; lightning lights up all of it.

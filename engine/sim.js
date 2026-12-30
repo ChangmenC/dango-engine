@@ -188,7 +188,7 @@ export function createSim(RAPIER, scene, files = {}, logic = null, save = {}, li
     act(id, clip) { emit('act', id, { clip }); },
     /** Turn sky, weather and art style into those of scene.moods while playing: mood('night'), mood(['night', 'ink'], { seconds: 3, how: 'wipe' }); mood() goes back to the scene as written. */
     mood(names = [], o = {}) {
-      const l = [names ?? []].flat(), lost = l.find((n) => !scene.moods[n]), of = (k) => o[k] ?? l.map((n) => scene.moods[n]?.[k]).findLast((v) => v !== undefined); if (typeof o === 'number') o = { seconds: o };
+      const l = [names ?? []].flat(), at = l.findIndex((n) => typeof n !== 'string'); if (at >= 0) { const given = JSON.stringify(l[at]) ?? String(l[at]); throw new Error(l[at] && typeof l[at] === 'object' ? `mood: ${given} is a setting, not a name. Give it a name in scene.json: "moods": { "evening": ${given} }, then sim.mood('evening').` : `mood: ${given} is not a name out of scene.moods; sim.mood() without anything goes back to the scene as written.`); } const lost = l.find((n) => !scene.moods[n]), of = (k) => o[k] ?? l.map((n) => scene.moods[n]?.[k]).findLast((v) => v !== undefined); if (typeof o === 'number') o = { seconds: o };
       if (lost !== undefined) throw new Error(`mood: "${lost}" is not in scene.moods. It has: ${Object.keys(scene.moods).join(', ') || 'none; add e.g. "moods": { "night": { "sky": "night" } }'}.`); if (of('how') && !WAYS.includes(of('how'))) throw new Error(`mood: "how" is one of ${WAYS.join(', ')}.`);
       state.mood = l; emit('mood', l.join('+') || 'scene', { names: l, seconds: state.frame ? of('seconds') ?? 1.5 : 0, how: of('how') ?? 'fade' });
     },

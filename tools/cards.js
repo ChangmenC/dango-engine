@@ -5,6 +5,32 @@ export const CARDS = [
 A box, sphere or capsule: { "id": "pane", "box": [2, 2, 0.05], "at": [0, 1, 0], "finish": "frosted" } ("glass" is clear; "color" tints it).
 A model: by object name only that object changes, by material name every part that uses it: "models": [{ "id": "house", "file": "house.glb", "finish": { "WindowLeft": "frosted" } }].
 Not together with "skin" or "picture" on one thing (check: "keep one of"). A plain Three.js page: import { surface } from 'dango-engine/parts'; await surface('frosted', { renderer }) needs a WebGPURenderer.` },
+  { zh: ['更好的画面效果', '更好的画面', '最好的画面', '更好看的画面', '好看的画面', '画面不够好', '画面不好看', '画面要更好', '画面要最好', '画面更好', '画面好看', '高级的画面', '画面更高级', '照片级', '电影级画质', '电影级', '次世代', '更高级', '高级感', '写实', '画面质量', '画质', '自己写画面', '自己画画面', '手写画面', '自定义画面', '3a画质', '3a级'], en: ['photorealistic', 'photoreal', 'photo realistic', 'realistic graphics', 'better graphics', 'best graphics', 'high quality graphics', 'next gen', 'nextgen', 'film quality', 'movie quality', 'aaa graphics', 'custom rendering', 'showpiece'], ask: ['showpiece'], text: `[the finest picture | dango own, view.js]
+Built by hand: dango own scene.json prints one page, then the main picture is written in plain Three.js/TSL in view.js: own shapes, materials, shaders, post-processing, all that Three.js can do. The engine still does walking, collision, light, sky, test and pack. About as many tokens as Three.js alone: for the one place that must look its best.
+First, for a few words each: "look": "cinema" (dango mood), "finish" for materials, "sky": "evening.hdr" (a photo of a sky lights the scene), dango bake scene.json (soft shadows and bounced light in .glb models, needs Blender).
+Old GLSL: dango glsl fx.frag fx.js. An art style (ink, comic, pixel): "style". Weak machines: "look": "light".` },
+  { zh: ['画面太糊', '画面很糊', '画面糊', '太糊', '糊糊的', '画面模糊', '很模糊', '模糊', '不清晰', '不够清晰', '看不清楚', '清晰度', '更清晰', '分辨率', '锯齿', '发虚'], en: ['blurry', 'blurred', 'not sharp', 'sharper', 'sharpness', 'crisper', 'fuzzy', 'resolution', 'low res', 'jaggies', 'jagged edges', 'aliasing'], ask: ['blur'], text: `[a sharper picture | what makes it soft]
+Most often first: 1. The machine is slow: below 50 frames a second the engine lowers the resolution by itself (down to 60 %). dango perf scene.json --why says what costs; fixed, it stays sharp.
+2. Film effects: "blur" (background out of focus), "motion", or "look": "cinema". Without them: "look": { "blur": 0, "motion": 0 }.
+3. Air: fog in "weather", "mist", or the soft evenings "dusk" and "dawn": { "look": { "sky": { "mist": 0.5, "soft": 0.3 } } }; "sunset" is the crisp one.
+4. A sharp screen (200 % zoom): the picture is drawn at most 1.5 times; { "look": { "resolution": 1.33 } } draws 2 times (more work for the graphics card).
+Edges are smoothed already (antialias). A "picture" on a big thing: more pixels, or "tile".` },
+  { zh: ['画面太暗', '画面很暗', '画面偏暗', '画面暗', '太暗了', '太暗', '偏暗', '黑乎乎', '暗沉沉', '看不见东西', '亮一点', '亮一些', '调亮一点', '提亮', '更亮'], en: ['too dark', 'underexposed', 'brighter', 'brighten', 'not bright enough'], ask: ['exposure'], text: `[too dark | sky first, then lamps]
+1. The sky sets the light: "day" and "overcast" are brightest; "night" and "dusk" are meant to be dark (dango shot prints how bright at sunset and dusk: 20-35 % is right; by day 40-55 %).
+2. Dark places (inside, night): a few small warm lamps, { "id": "l", "kind": "light", "at": [0, 3, 0], "power": 1, "reach": 8 }; a lit window: "panel": [w, h].
+3. All of it a little brighter: "look": { "exposure": 1.2 } (steps of 0.1); light from every side: "ambient" 1.3.
+4. A black block, or a whole black picture, is a mistake, not darkness: dango shot scene.json out.png, then report it.` },
+  { zh: ['画面掉帧', '掉帧', '卡顿', '很卡', '好卡', '太卡', '有点卡', '帧数低', '帧率低', '帧数', '帧率', '不流畅', '不够流畅', '性能优化', '优化性能', '性能'], en: ['frame drops', 'dropped frames', 'low fps', 'fps drops', 'stutter', 'stutters', 'stuttering', 'lag', 'lags', 'lagging', 'laggy', 'choppy', 'framerate', 'frame rate', 'performance'], ask: ['perf'], text: `[frame drops | dango perf scene.json --why]
+dango perf scene.json --why measures and names what costs most, with what to do. The usual ones:
+many different things: equal ones as "repeat" (drawn at once); "look": "light" (no soft contact shadows, no glow, about a third less processor time); lamps with "shadow": true, a few only; "look": "cinema" costs about 4 ms; far sight "look": { "view": 160 } (260 by default).
+Weak machines save by themselves while playing (shadows or resolution). The first second loads: measure after it, and on a page alone (other windows share the graphics card).` },
+  { zh: ['怎样让游戏更好看', '让游戏更好看', '游戏更好看', '游戏好看', '更好看', '好看一点', '好看一些', '美化画面', '画面美化', '美化', '提升画面', '画面提升', '氛围感', '有氛围'], en: ['look better', 'looks better', 'better looking', 'prettier', 'more beautiful', 'nicer looking', 'polish the look', 'atmosphere'], ask: ['atmosphere'], text: `[a better-looking game | dango mood, one line each]
+1. Sky and hour: "sky": "sunset" (crisp, long shadows) or "dusk" (soft, lamps count); the sun low and behind what one looks at.
+2. Materials instead of flat colours: "skin" on boxes (stone, wood, brick, tiles...), "finish" for shiny ones (carpaint, glass, marble...).
+3. Light: a few warm lamps and lit windows in the dark parts, not one strong light.
+4. Air and life: "weather" (rain wets the ground), kind "effect" (fire, mist), "look": "cinema" for film effects.
+5. Models: dango bake scene.json (soft shadows and bounced light in .glb, needs Blender).
+dango mood: all of it, and what the pictures people liked have in common. Further than presets: the finest-picture card (dango how 画面要更好).` },
   { zh: ['车身漆', '汽车漆', '金属漆', '车漆', '烤漆', '亮漆', '清漆'], en: ['car paint', 'carpaint', 'metallic paint', 'clear coat', 'clearcoat'], ask: ['carpaint'], uses: ['finish'], family: 'paint', text: `[car paint | "finish": "carpaint"]
 A box or ball: { "id": "body", "box": [1.8, 0.6, 4], "at": [0, 0.5, 0], "finish": "carpaint", "color": "#b01020" }. A car: { "kind": "car", ..., "finish": "carpaint", "color": "#b01020" } (dango cars).
 A model's body: "finish": { "Body*": "carpaint" } (* stands for the rest of a material or object name; its pictures stay).` },

@@ -72,3 +72,21 @@ test('V04 r7: the half of a question no card takes goes to the manual; a thing t
   for (const [q, w] of [['语音聊天', 'voice chat'], ['打包成安卓app', 'phone or desktop apps'], ['云存档', 'cloud saves'], ['多人匹配', 'matchmaking'], ['关卡编辑器', 'scene editor']]) { const a = ask(q), line = a.split('\n').slice(0, 3).join('\n'); assert.match(line, /\(not in the engine: /, `${q}: said in the first lines`); assert.ok(line.includes(w), `${q}: ${w}`); assert.ok(line.length < 900, `${q}: only what is missing, not the whole list`); }
   for (const q of ['跳跃 平台', 'enemy follow player', 'coin']) assert.doesNotMatch(ask(q), /Not there: accounts|not in the engine/, `${q}: the engine has it, no list of what it has not`);
 });
+test('asked in Chinese for a finer picture: the way of building it yourself, baking or old shaders', () => { // E06
+  for (const q of ['画面要更好 更高级', '电影级画质', '画质', '画面不够好看', '更好的画面效果', '写实', '次世代画面', '高级感', '自己写画面', '想要最好的画面', '照片级']) { const a = ask(q); assert.match(a, /dango own/, `${q}\n${a.slice(0, 300)}`); assert.doesNotMatch(a, /^nothing found/, q); assert.ok(a.length < 3500, `${q}: ${a.length} letters`); }
+  for (const q of ['烘焙', '烘焙光照', '光照烘焙', '光照贴图']) assert.match(ask(q), /dango bake/, q); for (const q of ['着色器', '自定义着色器', '移植着色器']) assert.match(ask(q), /dango glsl|TSL/, q);
+  for (const q of ['better graphics', 'next-gen graphics', 'next gen', 'film quality', 'photorealistic']) assert.match(ask(q).split('\n')[0], /dango own/, q);
+  for (const q of ['画风', '水墨画风', '像素画面']) assert.doesNotMatch(ask(q).split('\n')[0], /dango own/, `${q}: an art style is not a picture of one's own`);
+});
+test('blurry, too dark, frame drops, a better-looking game: each its own card, in Chinese and in English, not all the finest picture', () => { // review 23: these four found nothing
+  const first = (q) => ask(q).split('\n')[0];
+  const want = [[/a sharper picture/, ['画面太糊', '画面好模糊啊', '画面不清晰', '锯齿很明显', 'the picture is blurry', 'not sharp enough', 'jaggies on edges']],
+    [/too dark/, ['画面太暗', '游戏画面偏暗', '夜里黑乎乎的', '画面调亮一点', 'my game is too dark', 'make it brighter']],
+    [/frame drops/, ['画面掉帧', '开车的时候卡顿', '帧率低', '不流畅', 'frame drops when driving', 'low fps', 'the game stutters']],
+    [/a better-looking game/, ['怎样让游戏更好看', '游戏怎么更好看', '美化画面', '想要有氛围感', 'how to make my game look better', 'prettier game']]];
+  for (const [card, qs] of want) for (const q of qs) { const a = ask(q); assert.match(a.split('\n')[0], card, `${q}\n${a.slice(0, 300)}`); assert.ok(a.length < 3500, `${q}: ${a.length} letters`); }
+  for (const q of ['画面太糊', '画面太暗', '画面掉帧', '怎样让游戏更好看']) assert.doesNotMatch(first(q), /finest picture/, `${q}: not the finest-picture card`);
+  assert.match(ask('画面太糊'), /"resolution": 1\.33/); assert.match(ask('画面掉帧'), /dango perf scene\.json --why/); assert.match(ask('画面太暗'), /"exposure": 1\.2/); assert.match(ask('怎样让游戏更好看'), /dango mood/);
+  // the cards that were there before keep their questions
+  for (const [q, card] of [['调亮度', /colour of the picture/], ['运动模糊', /picture effects/], ['景深', /picture effects/], ['水墨画风', /drawing styles/], ['画面要更好', /finest picture/], ['更好看的画面', /finest picture/], ['better graphics', /finest picture/]]) assert.match(first(q), card, q);
+});

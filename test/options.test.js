@@ -40,3 +40,34 @@ test('--json for every command that ends: its fields or all it printed, never an
   const got = spawnSync(process.execPath, [fileURLToPath(new URL('../attach/mcp.js', import.meta.url)), '--root', dir], { input: asks, encoding: 'utf8', timeout: 200000, maxBuffer: 64e6 }).stdout.trim().split('\n').map((l) => JSON.parse(l)).sort((a, b) => a.id - b.id);
   for (const [i, [c, code]] of want.entries()) { const m = got[i].result, mj = JSON.parse(m.content[0].text); assert.equal(mj.code, code, `over MCP: ${c}`); assert.equal(m.isError, !mj.ok, c); }
 });
+test('--help after a command shows what that command does and does nothing', async () => { // E05: "dango init --help" set the folder up
+  const { mkdirSync, readdirSync } = await import('node:fs'), empty = join(dir, 'untouched'); mkdirSync(empty); const at = (...a) => new Promise((r) => execFile(process.execPath, [X, ...a], { cwd: empty }, (e, out, err) => r({ code: e?.code ?? 0, out: out.trim(), err: err.trim() })));
+  for (const [cmd, says] of [['init', /--dry \| --undo/], ['pack', /game\.html/], ['test', /expectation/], ['shot', /--labels/], ['how', /manual about something/], ['bake', /--size 2048/], ['doctor', /--quick/], ['open', /--build/], ['find', /near x y z/], ['close', /skill, MCP/]]) for (const flag of ['--help', '-h']) {
+    const r = await at(cmd, flag); assert.equal(r.code, 0, `${cmd} ${flag}: ${r.err}`); assert.match(r.out, says, cmd); assert.equal(r.err, '', cmd); assert.ok(r.out.split('\n').length <= 6, `${cmd}: only its own lines, not the whole help\n${r.out}`); }
+  const late = await at('init', '--quick', '--help'); assert.equal(late.code, 0); assert.match(late.out, /--undo/); const json = JSON.parse((await at('init', '--help', '--json')).out); assert.equal(json.ok, true); assert.match(json.text, /--undo/); assert.deepEqual(readdirSync(empty), [], 'nothing was written');
+  const none = await at('nosuch', '--help'); assert.equal(none.code, 1); assert.match(none.err, /no command "nosuch"/);
+});
+test('init stops at an option or a word it does not know, before it writes', async () => {
+  const { mkdirSync, readdirSync } = await import('node:fs'), empty = join(dir, 'untouched too'); mkdirSync(empty); const at = (...a) => new Promise((r) => execFile(process.execPath, [X, ...a], { cwd: empty }, (e, out, err) => r({ code: e?.code ?? 0, out: out.trim(), err: err.trim() })));
+  for (const [args, says] of [[['init', '--dyr'], /^ERROR init has no option --dyr\. Options: --dry --undo --quick$/], [['init', 'help'], /^ERROR init takes no "help".* init --help/], [['init', '--lan'], /^ERROR init has no option --lan/]]) { const r = await at(...args); assert.equal(r.code, 1, args.join(' ')); assert.match(r.err, says, args.join(' ')); assert.deepEqual(readdirSync(empty), [], args.join(' ')); }
+});
+test('init --dry with --undo is refused before anything is touched, in either order, also with --json; --undo alone still takes the setup back', async () => { // E07: the pair used to run --undo
+  const { mkdirSync, readdirSync, readFileSync } = await import('node:fs'), { createHash } = await import('node:crypto'), { install } = await import('../attach/cli.js');
+  const look = (d) => readdirSync(d, { recursive: true, withFileTypes: true }).map((e) => { const p = join(e.parentPath, e.name); return `${p.slice(d.length + 1)} ${e.isFile() ? createHash('sha256').update(readFileSync(p)).digest('hex') : 'dir'}`; }).sort();
+  const empty = join(dir, 'e07 empty'), own = join(dir, 'e07 own'); mkdirSync(empty); mkdirSync(own);
+  writeFileSync(join(own, 'AGENTS.md'), 'Our own rules for this project.\n'); writeFileSync(join(own, '.mcp.json'), JSON.stringify({ mcpServers: { other: { command: 'other-tool', args: [] } } }, null, 2));
+  for (const d of [empty, own]) { install(d); const at = (...a) => new Promise((r) => execFile(process.execPath, [X, ...a], { cwd: d }, (e, out, err) => r({ code: e?.code ?? 0, out: out.trim(), err: err.trim() }))), before = look(d);
+    assert.ok(before.some((l) => l.startsWith('.mcp.json ')) && before.length >= 5, 'the setup is there to lose');
+    for (const args of [['--dry', '--undo'], ['--undo', '--dry'], ['--dry', '--undo', '--json'], ['--undo', '--dry', '--json']]) { const r = await at('init', ...args), what = `${d} init ${args.join(' ')}`;
+      assert.equal(r.code, 1, what); assert.deepEqual(look(d), before, `${what}: every file as it was`);
+      if (args.includes('--json')) { assert.equal(r.out.split('\n').length, 1, what); const j = JSON.parse(r.out); assert.equal(j.ok, false); assert.equal(j.code, 'BAD_OPTION'); assert.match(j.text, /do not go together/); } else assert.match(r.err, /^ERROR init --dry and --undo do not go together, so nothing was done/, what); }
+    const undo = await at('init', '--undo'); assert.equal(undo.code, 0, undo.err); assert.ok(!existsSync(join(d, '.claude', 'dango-install.json')), 'undo alone still works'); }
+  assert.match(readFileSync(join(own, 'AGENTS.md'), 'utf8'), /Our own rules for this project\./); assert.ok(JSON.parse(readFileSync(join(own, '.mcp.json'), 'utf8')).mcpServers.other, 'the other server stays');
+});
+test('patch --dry with --undo is refused and leaves the scene as it is', async () => { // same pair, same mistake: --undo used to win
+  const { mkdirSync, readFileSync } = await import('node:fs'), d = join(dir, 'e07 patch'); mkdirSync(d); writeFileSync(join(d, 'scene.json'), JSON.stringify({ player: { at: [0, 0, 0] }, win: 'none', things: [{ id: 'crate', box: [1, 1, 1], at: [0, 0.5, 0] }] }));
+  const at = (...a) => new Promise((r) => execFile(process.execPath, [X, ...a], { cwd: d }, (e, out, err) => r({ code: e?.code ?? 0, out: out.trim(), err: err.trim() })));
+  assert.equal((await at('patch', 'scene.json', 'crate.at.1', '2')).code, 0); const patched = readFileSync(join(d, 'scene.json'), 'utf8');
+  for (const args of [['--undo', '--dry'], ['--dry', '--undo', '--json']]) { const r = await at('patch', 'scene.json', ...args); assert.equal(r.code, 1, args.join(' ')); assert.equal(readFileSync(join(d, 'scene.json'), 'utf8'), patched, args.join(' ')); if (args.includes('--json')) assert.equal(JSON.parse(r.out).code, 'BAD_OPTION'); else assert.match(r.err, /do not go together/); }
+  assert.equal((await at('patch', 'scene.json', '--undo')).code, 0); assert.match(readFileSync(join(d, 'scene.json'), 'utf8'), /"at":\[0,0\.5,0\]/, '--undo alone still takes it back');
+});
