@@ -1,6 +1,6 @@
 {
   "name": "dango-engine",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "A 3D browser game engine on Three.js made for AI coding agents: fewer tokens, less time, text-based testing.",
   "keywords": [
     "threejs",
