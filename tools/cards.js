@@ -10,7 +10,7 @@ Built by hand: dango own scene.json prints one page, then the main picture is wr
 First, for a few words each: "look": "cinema" (dango mood), "finish" for materials, "sky": "evening.hdr" (a photo of a sky lights the scene), dango bake scene.json (soft shadows and bounced light in .glb models, needs Blender).
 Old GLSL: dango glsl fx.frag fx.js. An art style (ink, comic, pixel): "style". Weak machines: "look": "light".` },
   { zh: ['画面太糊', '画面很糊', '画面糊', '太糊', '糊糊的', '画面模糊', '很模糊', '模糊', '不清晰', '不够清晰', '看不清楚', '清晰度', '更清晰', '分辨率', '锯齿', '发虚'], en: ['blurry', 'blurred', 'not sharp', 'sharper', 'sharpness', 'crisper', 'fuzzy', 'resolution', 'low res', 'jaggies', 'jagged edges', 'aliasing'], ask: ['blur'], text: `[a sharper picture | what makes it soft]
-Most often first: 1. The machine is slow: below 50 frames a second the engine lowers the resolution by itself (down to 60 %). dango perf scene.json --why says what costs; fixed, it stays sharp.
+Most often first: 1. The machine is slow: if frame rate stays low while the game has focus, the engine can reduce render width and height to about 40% of their initial values, until the page is opened again. dango perf scene.json --why says what costs.
 2. Film effects: "blur" (background out of focus), "motion", or "look": "cinema". Without them: "look": { "blur": 0, "motion": 0 }.
 3. Air: fog in "weather", "mist", or the soft evenings "dusk" and "dawn": { "look": { "sky": { "mist": 0.5, "soft": 0.3 } } }; "sunset" is the crisp one.
 4. A sharp screen (200 % zoom): the picture is drawn at most 1.5 times; { "look": { "resolution": 1.33 } } draws 2 times (more work for the graphics card).

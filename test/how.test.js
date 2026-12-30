@@ -86,7 +86,7 @@ test('blurry, too dark, frame drops, a better-looking game: each its own card, i
     [/a better-looking game/, ['怎样让游戏更好看', '游戏怎么更好看', '美化画面', '想要有氛围感', 'how to make my game look better', 'prettier game']]];
   for (const [card, qs] of want) for (const q of qs) { const a = ask(q); assert.match(a.split('\n')[0], card, `${q}\n${a.slice(0, 300)}`); assert.ok(a.length < 3500, `${q}: ${a.length} letters`); }
   for (const q of ['画面太糊', '画面太暗', '画面掉帧', '怎样让游戏更好看']) assert.doesNotMatch(first(q), /finest picture/, `${q}: not the finest-picture card`);
-  assert.match(ask('画面太糊'), /"resolution": 1\.33/); assert.match(ask('画面掉帧'), /dango perf scene\.json --why/); assert.match(ask('画面太暗'), /"exposure": 1\.2/); assert.match(ask('怎样让游戏更好看'), /dango mood/);
+  assert.match(ask('画面太糊'), /"resolution": 1\.33/); assert.match(ask('画面太糊'), /about 40% of their initial values/); assert.doesNotMatch(ask('画面太糊'), /60 ?%/, 'E09: it goes down to about 40 %, as measured'); assert.match(ask('画面掉帧'), /dango perf scene\.json --why/); assert.match(ask('画面太暗'), /"exposure": 1\.2/); assert.match(ask('怎样让游戏更好看'), /dango mood/);
   // the cards that were there before keep their questions
   for (const [q, card] of [['调亮度', /colour of the picture/], ['运动模糊', /picture effects/], ['景深', /picture effects/], ['水墨画风', /drawing styles/], ['画面要更好', /finest picture/], ['更好看的画面', /finest picture/], ['better graphics', /finest picture/]]) assert.match(first(q), card, q);
 });
